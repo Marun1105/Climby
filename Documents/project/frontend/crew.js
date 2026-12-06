@@ -117,7 +117,7 @@ const Crew = (() => {
     live: !!p.live, liveMin: p.live_minutes || 0, mutual: p.mutual || 0,
     // a friend who has not chosen to share their points shows none (not zero)
     sharesPoints: p.shares_points !== false,
-    shareLive: !!p.share_live, sharePoints: !!p.share_points,
+    shareLive: !!p.share_live, sharePoints: !!p.share_points, sharePhoto: !!p.share_photo,
     photo: safePhoto(p.avatar), hue: hueOf(p.username), request: p.request || null,
   });
 
@@ -531,6 +531,7 @@ const Crew = (() => {
         <p class="crew-sharing-title">${esc(t('crew.sharingTitle'))}</p>
         <label class="crew-share-row"><input type="checkbox" data-share="live"${p.shareLive ? ' checked' : ''}><span>${esc(t('crew.shareLive'))}</span></label>
         <label class="crew-share-row"><input type="checkbox" data-share="points"${p.sharePoints ? ' checked' : ''}><span>${esc(t('crew.sharePoints'))}</span></label>
+        <label class="crew-share-row"><input type="checkbox" data-share="photo"${p.sharePhoto ? ' checked' : ''}><span>${esc(t('crew.sharePhoto'))}</span></label>
         <p class="crew-sharing-note">${esc(t('crew.sharingNote'))}</p>
       </div>` : ''}
       ${!isMe && p.mutual ? `<div class="crew-mutual"><span class="crew-mutual-faces">${mutual.map(m => `<span class="crew-mini" style='--avatar-bg:${grad(m.hue)}'>${esc(initial(m))}</span>`).join('')}</span>${esc(t('crew.mutual', { n: p.mutual }))}</div>` : ''}
@@ -583,7 +584,13 @@ const Crew = (() => {
       const r = await api('/crew/sharing', { method: 'POST', body: JSON.stringify({ [box.dataset.share]: box.checked }) });
       if (!r.ok) { box.checked = !box.checked; say(card, detail(r)); return; }
       if (box.dataset.share === 'live') { p.shareLive = box.checked; data.me.shareLive = box.checked; }
-      else { p.sharePoints = box.checked; data.me.sharePoints = box.checked; }
+      else if (box.dataset.share === 'points') { p.sharePoints = box.checked; data.me.sharePoints = box.checked; }
+      else {
+        // On: the photo from Settings goes up now. Off: the server has
+        // already deleted its copy.
+        p.sharePhoto = box.checked; data.me.sharePhoto = box.checked; photoShared = box.checked;
+        if (box.checked) await uploadPhoto();
+      }
       say(card, t('crew.sharingSaved'));
     }));
     const edit = card.querySelector('[data-act="edit"]');
@@ -767,6 +774,7 @@ const Crew = (() => {
     if (r.data.needs) { gate(r.data.needs, r); return; }
     mode = 'live';
     closeGate();
+    photoShared = !!(r.data.me && r.data.me.share_photo);
     const d = fromApi(r.data);
     const before = seen();
     const total = d.me.holdsTotal;
@@ -849,7 +857,6 @@ const Crew = (() => {
         if (!res.ok) { say(card, detail(res)); return; }
         if (window.Auth && Auth.updateUser) Auth.updateUser({ ...(Auth.getUser() || {}), username });
         burst(go);
-        uploadPhoto();
         closeGate();
         load();
       });
@@ -878,12 +885,22 @@ const Crew = (() => {
   }
 
   // ---------------------------------------------------------------- the rest of the app
-  // The photo from Settings is the one friends see.
+  // The photo from Settings is the one friends see — but only once the
+  // student has switched on "Show my photo to friends" (PRI-02). Until then it
+  // never leaves the device. null: not known yet for this account.
+  let photoShared = null;
+  async function photoIsShared() {
+    if (photoShared === null) {
+      const r = await api('/crew');
+      photoShared = !!(r.ok && r.data && r.data.me && r.data.me.share_photo);
+    }
+    return photoShared;
+  }
   async function uploadPhoto() {
     if (!window.Auth || !Auth.isLoggedIn() || !window.ProfilePhoto) return;
     const photo = safePhoto(ProfilePhoto.get());
-    if (photo) await api('/crew/avatar', { method: 'POST', body: JSON.stringify({ data: photo }) });
-    else await api('/crew/avatar', { method: 'DELETE' });
+    if (!photo) { await api('/crew/avatar', { method: 'DELETE' }); return; }
+    if (await photoIsShared()) await api('/crew/avatar', { method: 'POST', body: JSON.stringify({ data: photo }) });
   }
 
   // A focus session running: friends see it glow. A heartbeat every minute;
@@ -923,7 +940,7 @@ const Crew = (() => {
       else { stopHeadlines(); if ($('crewCardWrap')) closeCard(); }
     });
     window.addEventListener('climby:lang-changed', () => { if (visible()) shown(); });
-    window.addEventListener('climby:auth-changed', () => { if (visible()) shown(); });
+    window.addEventListener('climby:auth-changed', () => { photoShared = null; if (visible()) shown(); });
     window.addEventListener('climby:photo-changed', () => {
       uploadPhoto().then(() => { if (visible()) shown(); });
     });

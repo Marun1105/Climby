@@ -137,13 +137,14 @@ def _person(u: User, p: SocialProfile, h: dict, mutual: int = 0, own: bool = Fal
     live_until = _as_utc(p.live_until)
     show_live = own or bool(p.share_live)
     show_points = own or bool(p.share_points)
+    show_photo = own or bool(p.share_photo)
     live = bool(show_live and live_until and live_until > now)
     since = _as_utc(p.live_since)
     out = {
         "username": u.username,
         "name": u.display_name,
         "grade": u.grade,
-        "avatar": p.avatar,
+        "avatar": p.avatar if show_photo else None,
         "holds_week": h.get("week", 0) if show_points else 0,
         "holds_total": h.get("total", 0) if show_points else 0,
         "streak": h.get("streak", 0) if show_points else 0,
@@ -155,6 +156,7 @@ def _person(u: User, p: SocialProfile, h: dict, mutual: int = 0, own: bool = Fal
     if own:
         out["share_live"] = bool(p.share_live)
         out["share_points"] = bool(p.share_points)
+        out["share_photo"] = bool(p.share_photo)
     return out
 
 
@@ -320,6 +322,9 @@ def set_avatar(body: AvatarIn, request: Request,
     profile = db.get(SocialProfile, user.id)
     if profile is None:
         raise HTTPException(403, {"needs": "setup"})
+    # Nothing is uploaded until the student has chosen to show it (PRI-02).
+    if not profile.share_photo:
+        raise HTTPException(409, "Turn on \"Show my photo to friends\" first.")
     m = re.match(r"^data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$", body.data or "")
     if not m:
         raise HTTPException(400, "That is not a picture.")
@@ -547,11 +552,12 @@ def live(body: LiveIn, request: Request, user: User = Depends(get_current_user),
 class SharingIn(BaseModel):
     live: Optional[bool] = None
     points: Optional[bool] = None
+    photo: Optional[bool] = None
 
 
 @router.post("/sharing")
 def sharing(body: SharingIn, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """What friends may see of you. Both start off; each is its own switch."""
+    """What friends may see of you. All three start off; each is its own switch."""
     rate_limit.enforce(request, "crew-sharing", max_calls=60, window_seconds=3600,
                        message="That's a lot of changes at once. Please wait a moment.", user=user)
     profile = _me(db, user)
@@ -561,8 +567,13 @@ def sharing(body: SharingIn, request: Request, user: User = Depends(get_current_
             profile.live_since = profile.live_until = None
     if body.points is not None:
         profile.share_points = body.points
+    if body.photo is not None:
+        profile.share_photo = body.photo
+        if not body.photo:                     # off means no copy on the server, not a hidden one
+            profile.avatar = None
     db.commit()
-    return {"share_live": bool(profile.share_live), "share_points": bool(profile.share_points)}
+    return {"share_live": bool(profile.share_live), "share_points": bool(profile.share_points),
+            "share_photo": bool(profile.share_photo)}
 
 
 @router.post("/break")

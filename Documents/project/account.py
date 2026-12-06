@@ -216,6 +216,7 @@ def _crew_export(db: Session, user: User) -> dict:
         "set_up": True,
         "birth": f"{profile.birth_year}-{profile.birth_month:02d}",
         "photo": profile.avatar,
+        "photo_shown_to_friends": bool(profile.share_photo),
         "parent_approved_at": _iso(profile.parent_approved_at),
         "friends": names(friends),
         "requests_sent_to": names(r.to_user_id for r in db.query(FriendRequest).filter(FriendRequest.from_user_id == user.id)),

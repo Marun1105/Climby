@@ -404,6 +404,10 @@ class SocialProfile(Base):
     # and streak. Off is the default for everyone under 18 — which is everyone.
     share_live = Column(Boolean, nullable=False, default=False, server_default=false())
     share_points = Column(Boolean, nullable=False, default=False, server_default=false())
+    # The photo the same way (PRI-02): a child's face goes to other children only
+    # after "Show my photo to friends" is switched on. Off, the server holds no
+    # copy at all; the photo stays on the device for the student's own screens.
+    share_photo = Column(Boolean, nullable=False, default=False, server_default=false())
     created_at = Column(DateTime(timezone=True), default=_now)
 
 

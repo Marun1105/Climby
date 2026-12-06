@@ -213,6 +213,21 @@ def _add_nullable_column(table: str, column: str, ddl_type: str) -> bool:
     return True
 
 
+def _add_share_photo() -> bool:
+    """The photo switch (PRI-02), and what to do with photos already uploaded.
+
+    Friends used to upload the profile photo without asking. Those copies were
+    never chosen, so they are removed in the same step that adds the switch
+    (off); the photo is still on each student's device and goes back up the
+    moment they turn the switch on.
+    """
+    if not _add_false_column("social_profiles", "share_photo"):
+        return False
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE social_profiles SET avatar = NULL"))
+    return True
+
+
 def _add_role_chosen_at(ts: str) -> bool:
     """The role lock (SEC-01), and who already counts as having chosen.
 
@@ -637,6 +652,8 @@ def run() -> list:
             if _tolerantly(f"social_profiles.{col}",
                            lambda c=col: _add_false_column("social_profiles", c)):
                 applied.append(f"social_profiles.{col}")
+        if _tolerantly("social_profiles.share_photo", _add_share_photo):
+            applied.append("social_profiles.share_photo")
         # Accounts from before the Terms existed stay NULL: they never ticked it.
         ts = "TIMESTAMP WITH TIME ZONE" if _dialect_name() == "postgresql" else "TIMESTAMP"
         if _tolerantly("users.terms_accepted_at",

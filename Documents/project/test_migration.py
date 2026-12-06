@@ -602,3 +602,23 @@ def test_existing_accounts_count_as_having_chosen_their_role(old_engine):
     assert "users.role_chosen_at" not in migrations.run()
     with old_engine.begin() as conn:
         assert conn.execute(text("SELECT role_chosen_at FROM users WHERE id = 'g1'")).scalar() is None
+
+
+def test_photos_uploaded_without_asking_are_removed_with_the_switch(old_engine):
+    """PRI-02: the switch arrives off, and the copies nobody chose go with it."""
+    _make_old_schema(old_engine)
+    with old_engine.begin() as conn:
+        conn.execute(text(
+            "CREATE TABLE social_profiles (user_id VARCHAR PRIMARY KEY, birth_year INTEGER NOT NULL, "
+            "birth_month INTEGER NOT NULL, avatar VARCHAR, created_at DATETIME)"
+        ))
+        conn.execute(text(
+            "INSERT INTO social_profiles (user_id, birth_year, birth_month, avatar) "
+            "VALUES ('u1', 2012, 3, 'data:image/jpeg;base64,AAAA')"
+        ))
+    assert "social_profiles.share_photo" in migrations.run()
+    with old_engine.begin() as conn:
+        row = conn.execute(text("SELECT avatar, share_photo FROM social_profiles WHERE user_id = 'u1'")).one()
+    assert row[0] is None and not row[1]
+    with old_engine.begin() as conn:
+        conn.execute(text("DROP TABLE social_profiles"))

@@ -418,12 +418,44 @@ def test_live_runs_out_without_a_heartbeat():
 def test_the_photo_must_be_a_small_picture():
     _, h = _login("crew-photo@example.com")
     _setup(h, "photo_one")
+    client.post("/crew/sharing", json={"photo": True}, headers=h)
     assert client.post("/crew/avatar", json={"data": TINY_JPEG}, headers=h).status_code == 200
     assert client.get("/crew", headers=h).json()["me"]["avatar"] == TINY_JPEG
     assert client.post("/crew/avatar", json={"data": "data:image/jpeg;base64,aGVsbG8="}, headers=h).status_code == 400
     assert client.post("/crew/avatar", json={"data": "javascript:alert(1)"}, headers=h).status_code == 400
     assert client.delete("/crew/avatar", headers=h).status_code == 200
     assert client.get("/crew", headers=h).json()["me"]["avatar"] is None
+
+
+
+def test_no_photo_leaves_the_device_until_the_switch_is_on():
+    """PRI-02: the profile photo went to Friends without asking."""
+    _, h = _login("crew-photo-off@example.com")
+    _setup(h, "photo_off")
+    me = client.get("/crew", headers=h).json()["me"]
+    assert me["share_photo"] is False, "off for everyone until they choose"
+    assert client.post("/crew/avatar", json={"data": TINY_JPEG}, headers=h).status_code == 409
+    assert client.get("/crew", headers=h).json()["me"]["avatar"] is None
+
+
+def test_friends_see_the_photo_only_while_it_is_shared_and_off_deletes_it():
+    a, ha = _login("crew-photo-a@example.com")
+    _, hb = _login("crew-photo-b@example.com")
+    _setup(ha, "photo_a"); _setup(hb, "photo_b")
+    _friends(ha, hb, "photo_b", "photo_a")
+    assert client.post("/crew/sharing", json={"photo": True}, headers=ha).json()["share_photo"] is True
+    assert client.post("/crew/avatar", json={"data": TINY_JPEG}, headers=ha).status_code == 200
+    seen = next(f for f in client.get("/crew", headers=hb).json()["friends"] if f["username"] == "photo_a")
+    assert seen["avatar"] == TINY_JPEG
+
+    assert client.post("/crew/sharing", json={"photo": False}, headers=ha).json()["share_photo"] is False
+    seen = next(f for f in client.get("/crew", headers=hb).json()["friends"] if f["username"] == "photo_a")
+    assert seen["avatar"] is None
+    db = SessionLocal()
+    try:
+        assert db.get(SocialProfile, a).avatar is None, "off means no copy on the server"
+    finally:
+        db.close()
 
 
 def test_deleting_an_account_removes_its_crew_and_keeps_the_others_working():
@@ -592,6 +624,7 @@ def test_strangers_see_no_photo_no_holds_no_live():
     sa, ha = _login("crew-r-sa@example.com")
     _, hb = _login("crew-r-sb@example.com")
     _setup(ha, "stranger_a"); _setup(hb, "stranger_b")
+    client.post("/crew/sharing", json={"photo": True}, headers=ha)
     client.post("/crew/avatar", json={"data": TINY_JPEG}, headers=ha)
     client.post("/crew/live", json={"on": True}, headers=ha)
     db = SessionLocal()
