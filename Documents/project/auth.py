@@ -83,12 +83,15 @@ def normalize_phone(value: Optional[str]) -> Optional[str]:
     return v
 
 
-# Пет сгрешени кода, после петнадесет минути изчакване. Числата са подбрани за
-# дете, което бърка: две-три сгрешени цифри не заключват нищо, а и след
-# заключването не се иска нищо повече от търпение. За нападател обаче таванът е
-# около 20 опита на час срещу милион възможности — тоест няма нападение.
+# Five wrong guesses and that CODE stops working; the account is never locked
+# (SEC-04). The old lock counted per account, so anyone who knew a child's
+# address could send five wrong codes and keep the child's own, correct code
+# refused, again and again. Now a stranger can only spoil a code, and the child
+# asks for a new one. Guessing stays hopeless because codes are capped too:
+# at most MAX_CODES_PER_HOUR per account and purpose, each with five guesses,
+# is 25 tries an hour against a million possibilities.
 MAX_CODE_ATTEMPTS = 5
-CODE_LOCK_MINUTES = 15
+MAX_CODES_PER_HOUR = 5
 
 
 def _attempt_row(db: Session, user: User, purpose: CodePurpose) -> CodeAttempt:
@@ -123,15 +126,6 @@ def _attempt_row(db: Session, user: User, purpose: CodePurpose) -> CodeAttempt:
     return row
 
 
-def _lock_minutes_left(row: CodeAttempt) -> int:
-    if not row.locked_until:
-        return 0
-    # SQLite връща naive дати, макар да са записани в UTC — същото допускане
-    # като при expires_at по-долу.
-    until = row.locked_until if row.locked_until.tzinfo else row.locked_until.replace(tzinfo=timezone.utc)
-    left = (until - datetime.now(timezone.utc)).total_seconds()
-    return max(0, int(left // 60) + 1) if left > 0 else 0
-
 
 def _token_version_matches(claims: dict, user: User) -> bool:
     """Токен без "tv" НЕ се приема.
@@ -161,6 +155,8 @@ def _phone_taken(db: Session, phone: str, except_user_id: Optional[str] = None) 
 def _send_registration_phone_code(user: User, db: Session) -> bool:
     """Issue an SMS code only after the registration email has been verified."""
     code = _issue_code(db, user, CodePurpose.verify_phone)
+    if code is None:
+        return False
     try:
         sms_service.send_verification_sms(user.phone, code)
     except RuntimeError:
@@ -168,7 +164,25 @@ def _send_registration_phone_code(user: User, db: Session) -> bool:
     return True
 
 
-def _issue_code(db: Session, user: User, purpose: CodePurpose) -> str:
+def _codes_issued_last_hour(db: Session, user: User, purpose: CodePurpose) -> int:
+    since = datetime.now(timezone.utc) - timedelta(hours=1)
+    recent = (
+        db.query(VerificationCode.created_at)
+        .filter(VerificationCode.user_id == user.id, VerificationCode.purpose == purpose)
+        .order_by(VerificationCode.created_at.desc())
+        .limit(MAX_CODES_PER_HOUR)
+        .all()
+    )
+    # SQLite gives naive datetimes back, although they were written in UTC.
+    return sum(1 for (at,) in recent if at and (at if at.tzinfo else at.replace(tzinfo=timezone.utc)) > since)
+
+
+def _issue_code(db: Session, user: User, purpose: CodePurpose) -> Optional[str]:
+    """A fresh code, or None when this account already had MAX_CODES_PER_HOUR
+    for this purpose in the last hour. Callers that answer strangers say the
+    same thing either way and simply send nothing."""
+    if _codes_issued_last_hour(db, user, purpose) >= MAX_CODES_PER_HOUR:
+        return None
     # Старите неизползвани кодове се обезсилват. Иначе всеки нов код добавяше още
     # една валидна възможност за отгатване, а нападател с достатъчно поискани
     # кодове получаваше стотици опита в един и същи петнадесетминутен прозорец.
@@ -191,43 +205,24 @@ def _issue_code(db: Session, user: User, purpose: CodePurpose) -> str:
         expires_at=security.code_expiry(),
     ))
     db.commit()
-    # Нарочно НЕ нулираме брояча на сгрешените опити: иначе таванът се заобикаля
-    # с "поискай нов код" между всеки два опита и цялата защита пада.
     return code
 
 
 def _consume_code(db: Session, user: User, purpose: CodePurpose, code: str,
                   reveal_lock: bool = False) -> bool:
-    """reveal_lock=True само там, където вече знаем КОЙ пита.
+    """True if `code` is this account's live code for `purpose`, which is then used.
 
-    Заключването се брои по акаунт, тоест съществува само за адрес, зад който
-    има акаунт. Ако при заключване отговаряхме различно (429 вместо 400), самото
-    заключване ставаше справка: пращаш пет грешни кода към чужд адрес и шестият
-    отговор ти казва дали този адрес изобщо има профил в Climby. Точно тази
-    справка беше затворена при неправилния код и щеше да се отвори наново
-    отстрани. Затова навън заключването изглежда като поредния грешен код, а
-    текстът горе казва и на сгрешилото дете какво да направи.
+    A wrong guess counts against the live code, not the account (SEC-04): after
+    MAX_CODE_ATTEMPTS it is dead, and the owner asks for a new one. A dead or
+    missing code costs one bcrypt comparison like any other answer, so neither
+    the time nor the reply tells a stranger whether the address has an account.
 
-    При вход с вече доказана самоличност (потвърждаване на телефон) няма какво
-    да се издаде — там честният отговор е по-полезен.
+    reveal_lock=True only where we already know WHO is asking (a signed-in
+    phone check): there a code used up by wrong guesses says so plainly.
     """
-    attempts = _attempt_row(db, user, purpose)
-    left = _lock_minutes_left(attempts)
-    if left:
-        if reveal_lock:
-            raise HTTPException(
-                429,
-                f"Too many incorrect codes. Try again in about {left} min. "
-                "и поискай нов код — акаунтът ти си остава твой, само изчакай малко.",
-            )
-        # Кодът на състоянието и текстът вече са еднакви за заключен акаунт и за
-        # непознат адрес. Оставаше обаче ВРЕМЕТО: заключеният излизаше оттук
-        # веднага, а непознатият адрес плащаше едно пълно bcrypt сравнение. Пет
-        # милисекунди срещу двеста и двайсет са същият отговор като 429 срещу 400,
-        # само че се чете с хронометър. Затова и тази пътека струва едно сравнение.
-        security.verify_code(code, security.DUMMY_PASSWORD_HASH)
-        return False
-    candidates = (
+    now = datetime.now(timezone.utc)
+    live = []
+    for c in (
         db.query(VerificationCode)
         .filter(
             VerificationCode.user_id == user.id,
@@ -236,29 +231,29 @@ def _consume_code(db: Session, user: User, purpose: CodePurpose, code: str,
         )
         .order_by(VerificationCode.created_at.desc())
         .all()
-    )
-    now = datetime.now(timezone.utc)
-    for c in candidates:
+    ):
         # SQLite не пази часова зона — expires_at се връща naive, макар да е записан в UTC
         expires_at = c.expires_at if c.expires_at.tzinfo else c.expires_at.replace(tzinfo=timezone.utc)
-        if expires_at < now:
-            continue
+        if expires_at >= now:
+            live.append(c)
+    if not live:
+        security.verify_code(code, security.DUMMY_PASSWORD_HASH)
+        return False
+    for c in live:
         if security.verify_code(code, c.code_hash):
             c.used = True
-            attempts.failed_count = 0
-            attempts.locked_until = None
-            attempts.updated_at = now
             db.commit()
             return True
-
-    attempts.failed_count = (attempts.failed_count or 0) + 1
-    attempts.updated_at = now
-    if attempts.failed_count >= MAX_CODE_ATTEMPTS:
-        attempts.locked_until = now + timedelta(minutes=CODE_LOCK_MINUTES)
-        # Нулираме брояча заедно със заключването, за да получи човекът пълни пет
-        # опита след изчакването, вместо да се заключва отново на първата грешка.
-        attempts.failed_count = 0
+    spent = False
+    for c in live:
+        c.failed_attempts = (c.failed_attempts or 0) + 1
+        if c.failed_attempts >= MAX_CODE_ATTEMPTS:
+            c.used = True                      # this code is spoilt; a new one is a tap away
+            spent = True
     db.commit()
+    if spent and reveal_lock:
+        raise HTTPException(400, "That code has had too many wrong tries and no longer works. "
+                                 "Ask for a new one.")
     return False
 
 
@@ -414,7 +409,8 @@ def register(body: RegisterRequest, request: Request, background: BackgroundTask
             db.rollback()
             raise HTTPException(400, "That username is taken. Please choose another.")
         code = _issue_code(db, stale, CodePurpose.verify_email)
-        background.add_task(email_service.send_verification_email, stale.email, code)
+        if code:
+            background.add_task(email_service.send_verification_email, stale.email, code)
         return NEUTRAL
 
     user = User(
@@ -453,7 +449,8 @@ def register(body: RegisterRequest, request: Request, background: BackgroundTask
     db.refresh(user)
 
     code = _issue_code(db, user, CodePurpose.verify_email)
-    background.add_task(email_service.send_verification_email, user.email, code)
+    if code:
+        background.add_task(email_service.send_verification_email, user.email, code)
     return NEUTRAL
 
 
@@ -468,8 +465,8 @@ def verify_email(body: VerifyEmailRequest, request: Request, db: Session = Depen
     # са се объркали, вместо да оставя детето да гадае.
     BAD_CODE = ("That code is incorrect or has expired, or the password is not the one "
                 "you chose when signing up. Check the email address you entered, request "
-                "a new code, or simply sign in if your account is already verified. After "
-                "several attempts in a row, wait about fifteen minutes.")
+                "a new code, or simply sign in if your account is already verified. A code "
+                "stops working after several wrong tries; a new one always works.")
     if body.password is None:
         raise HTTPException(400, "Please update Climby to the latest version to finish signing up.")
     user = db.query(User).filter(_email_matches(body.email)).first()
@@ -548,7 +545,8 @@ def resend_registration_phone(body: ResendCodeRequest, request: Request, backgro
     user = db.query(User).filter(_email_matches(body.email)).first()
     if user and user.is_email_verified and user.phone and not user.is_phone_verified:
         code = _issue_code(db, user, CodePurpose.verify_phone)
-        background.add_task(_send_sms_quietly, user.phone, code)
+        if code:
+            background.add_task(_send_sms_quietly, user.phone, code)
     return {"status": "ok"}
 
 
@@ -564,7 +562,8 @@ def resend_code(body: ResendCodeRequest, request: Request, background: Backgroun
     user = db.query(User).filter(_email_matches(body.email)).first()
     if user and not user.is_email_verified:
         code = _issue_code(db, user, CodePurpose.verify_email)
-        background.add_task(email_service.send_verification_email, user.email, code)
+        if code:
+            background.add_task(email_service.send_verification_email, user.email, code)
     return {"status": "ok", "message": "If an unverified account exists for this email, "
                                        "we have sent a new code. Please check your spam folder too."}
 
@@ -628,6 +627,9 @@ def add_phone(
         user.pending_phone = None
     db.commit()
     code = _issue_code(db, user, CodePurpose.verify_phone)
+    if code is None:
+        raise HTTPException(429, "You have asked for several codes in a row. Please use the last one, "
+                                 "or wait an hour for a new one.")
     # sms_service raises when it cannot send (no provider configured, or the
     # provider failed). That is a 503 with a sentence, not a 500.
     try:
@@ -682,7 +684,9 @@ def forgot_password(body: ForgotPasswordRequest, request: Request, background: B
     # Не издаваме дали акаунтът съществува — винаги отговаряме успешно.
     if user:
         code = _issue_code(db, user, CodePurpose.reset_password)
-        if body.channel == "email":
+        if code is None:
+            pass                               # capped: say the same, send nothing
+        elif body.channel == "email":
             background.add_task(email_service.send_reset_email, user.email, code)
         else:
             # Swallowed on purpose. Raising here answered 500 only for numbers
@@ -711,8 +715,8 @@ def reset_password(body: ResetPasswordRequest, request: Request, db: Session = D
     else:
         raise HTTPException(400, "Unsupported contact method.")
 
-    BAD_CODE = ("That code is incorrect or has expired. Request a new one, and after "
-                "several attempts in a row, wait about fifteen minutes.")
+    BAD_CODE = ("That code is incorrect or has expired. A code stops working after "
+                "several wrong tries; request a new one and it will work.")
     if not user:
         # Същото съображение като при входа: без този ред несъществуващият адрес
         # отговаря за милисекунди, а съществуващият — за четвърт секунда, и

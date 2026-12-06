@@ -297,6 +297,9 @@ class VerificationCode(Base):
     code_hash = Column(String, nullable=False)
     expires_at = Column(DateTime(timezone=True), nullable=False)
     used = Column(Boolean, default=False, nullable=False)
+    # Wrong guesses at THIS code. At auth.MAX_CODE_ATTEMPTS it is marked used:
+    # a stranger can spoil one code, never lock the account (SEC-04).
+    failed_attempts = Column(Integer, nullable=False, default=0, server_default="0")
     created_at = Column(DateTime(timezone=True), default=_now)
 
 

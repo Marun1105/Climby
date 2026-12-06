@@ -367,34 +367,51 @@ def test_a_new_code_invalidates_the_previous_one(codes):
     assert fresh.status_code == 200, fresh.text
 
 
-def test_wrong_codes_lock_the_account_after_a_handful_of_tries(codes):
+def test_wrong_codes_spoil_the_code_but_never_lock_the_owner_out(codes):
+    """SEC-04. The lock used to be per account: anyone who knew a child's
+    address could send five wrong codes, and the child's own correct code was
+    refused for fifteen minutes, over and over. Now the wrong guesses spoil
+    only that code, and a new one works at once."""
     _account("bruteforce@example.com")
     codes.clear()
     client.post("/auth/forgot-password", json={"channel": "email", "contact": "bruteforce@example.com"})
+    spoilt = codes[-1]
 
     statuses = []
-    for _ in range(auth.MAX_CODE_ATTEMPTS + 1):
+    for _ in range(auth.MAX_CODE_ATTEMPTS):
         rate_limit._hits.clear()
         statuses.append(client.post("/auth/reset-password", json={
             "channel": "email", "contact": "bruteforce@example.com",
             "code": "000000", "new_password": "guessedpass1",
         }))
+    assert [r.status_code for r in statuses] == [400] * auth.MAX_CODE_ATTEMPTS
+    assert "new one" in statuses[-1].json()["detail"]
 
-    assert [r.status_code for r in statuses[:auth.MAX_CODE_ATTEMPTS]] == [400] * auth.MAX_CODE_ATTEMPTS
-    # Заключването НЕ се обявява навън: отвън изглежда като пореден грешен код.
-    # Иначе шестият отговор ставаше справка дали адресът има профил — виж
-    # test_the_lock_does_not_reveal_which_addresses_exist.
-    blocked = statuses[-1]
-    assert blocked.status_code == 400
-    # съобщението пак насочва сгрешилото дете към изчакване, без да твърди нищо
-    assert "wait" in blocked.json()["detail"].lower()
-    # дори ВЕРНИЯТ код не минава, докато трае изчакването
+    # the guessed-at code is dead, even typed correctly...
     rate_limit._hits.clear()
-    right = client.post("/auth/reset-password", json={
+    assert client.post("/auth/reset-password", json={
+        "channel": "email", "contact": "bruteforce@example.com",
+        "code": spoilt, "new_password": "realownerpw1",
+    }).status_code == 400
+    # ...and the owner just asks for another, which works straight away
+    rate_limit._hits.clear()
+    client.post("/auth/forgot-password", json={"channel": "email", "contact": "bruteforce@example.com"})
+    rate_limit._hits.clear()
+    assert client.post("/auth/reset-password", json={
         "channel": "email", "contact": "bruteforce@example.com",
         "code": codes[-1], "new_password": "realownerpw1",
-    })
-    assert right.status_code == 400
+    }).status_code == 200
+
+
+def test_codes_are_capped_per_account_per_hour(codes):
+    """Without a cap, "spoil a code, ask for another" is unlimited guessing."""
+    _account("codecap@example.com")
+    codes.clear()
+    for _ in range(auth.MAX_CODES_PER_HOUR + 2):
+        rate_limit._hits.clear()
+        res = client.post("/auth/forgot-password", json={"channel": "email", "contact": "codecap@example.com"})
+        assert res.status_code == 200 and "If that account exists" in res.json()["message"]
+    assert len(codes) == auth.MAX_CODES_PER_HOUR, "the same answer, but nothing more is sent"
 
 
 def test_two_mistyped_codes_do_not_lock_anyone_out(codes):
@@ -416,34 +433,16 @@ def test_two_mistyped_codes_do_not_lock_anyone_out(codes):
     assert ok.status_code == 200, ok.text
 
 
-def test_the_lock_expires_on_its_own(codes):
-    _account("cooloff@example.com")
-    codes.clear()
-    client.post("/auth/forgot-password", json={"channel": "email", "contact": "cooloff@example.com"})
+def test_a_code_spoilt_by_guesses_is_reported_plainly_to_its_signed_in_owner(codes):
+    """Where we know who is asking (a signed-in phone check), say what happened."""
+    headers = _account("spoilt-phone@example.com")
+    rate_limit._hits.clear()
+    client.post("/auth/phone", json={"phone": "+359888777030"}, headers=headers)
+    res = None
     for _ in range(auth.MAX_CODE_ATTEMPTS):
         rate_limit._hits.clear()
-        client.post("/auth/reset-password", json={
-            "channel": "email", "contact": "cooloff@example.com",
-            "code": "000000", "new_password": "nopenope123",
-        })
-
-    user = _find("cooloff@example.com")
-    db = SessionLocal()
-    try:
-        row = db.query(auth.CodeAttempt).filter(auth.CodeAttempt.user_id == user.id).first()
-        assert row.locked_until is not None
-        # пренавиваме изчакването назад, вместо да чакаме петнадесет минути
-        row.locked_until = datetime.now(timezone.utc) - timedelta(minutes=1)
-        db.commit()
-    finally:
-        db.close()
-
-    rate_limit._hits.clear()
-    ok = client.post("/auth/reset-password", json={
-        "channel": "email", "contact": "cooloff@example.com",
-        "code": codes[-1], "new_password": "afterwaiting1",
-    })
-    assert ok.status_code == 200, ok.text
+        res = client.post("/auth/verify-phone", json={"code": "000000"}, headers=headers)
+    assert res.status_code == 400 and "Ask for a new one" in res.json()["detail"]
 
 
 # ------------------------------------------------ изброяване на акаунти (3)

@@ -679,6 +679,9 @@ def run() -> list:
             applied.append("users.pending_phone")
         if _tolerantly("users.role_chosen_at", lambda: _add_role_chosen_at(ts)):
             applied.append("users.role_chosen_at")
+        if _tolerantly("verification_codes.failed_attempts",
+                       lambda: _add_column("verification_codes", "failed_attempts", "INTEGER", "0")):
+            applied.append("verification_codes.failed_attempts")
         # Подреждане на заварените имейли към смъкнатия вид, с който работи auth.py.
         normalized = _tolerantly("users.email:lower", _normalize_existing_emails)
         if normalized:
