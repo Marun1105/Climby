@@ -20,9 +20,12 @@ const Toast = (() => {
     return host;
   }
 
-  // show('Task deleted', { action: { label: 'Undo', onClick } })
+  // show('Task deleted', { action: { label: 'Undo', onClick }, onClose })
+  // onClose runs once when the toast goes away by itself or is closed by the
+  // caller, never after its action was pressed: that is how a delete waits for
+  // the Undo window to pass before it is sent.
   function show(message, opts = {}) {
-    const { action = null, timeout = action ? 8000 : 4000, tone = '' } = opts;
+    const { action = null, timeout = action ? 8000 : 4000, tone = '', onClose = null } = opts;
     const el = document.createElement('div');
     el.className = 'toast' + (tone ? ' toast-' + tone : '');
 
@@ -31,9 +34,14 @@ const Toast = (() => {
     text.textContent = message;
     el.appendChild(text);
 
-    const close = () => {
+    let closed = false;
+    const close = (viaAction = false) => {
+      if (closed) return;
+      closed = true;
+      clearTimeout(timer);
       el.classList.add('is-going');
       setTimeout(() => el.remove(), 200);
+      if (!viaAction && onClose) onClose();
     };
 
     if (action) {
@@ -41,18 +49,22 @@ const Toast = (() => {
       btn.type = 'button';
       btn.className = 'toast-action';
       btn.textContent = action.label;
-      btn.addEventListener('click', () => { close(); action.onClick(); });
+      btn.addEventListener('click', () => { close(true); action.onClick(); });
       el.appendChild(btn);
     }
 
     stage().appendChild(el);
     // one frame later, so the transition has a starting point to move from
     requestAnimationFrame(() => el.classList.add('is-in'));
-    let timer = setTimeout(close, timeout);
-    // reading it should not cost you the chance to press it
-    el.addEventListener('mouseenter', () => clearTimeout(timer));
-    el.addEventListener('mouseleave', () => { timer = setTimeout(close, 3000); });
-    return { close };
+    let timer = setTimeout(() => close(), timeout);
+    // reading it — or tabbing to its button — should not cost you the chance to press it
+    const hold = () => clearTimeout(timer);
+    const resume = () => { clearTimeout(timer); if (!closed) timer = setTimeout(() => close(), 3000); };
+    el.addEventListener('mouseenter', hold);
+    el.addEventListener('mouseleave', resume);
+    el.addEventListener('focusin', hold);
+    el.addEventListener('focusout', resume);
+    return { close: () => close() };
   }
 
   return { show };

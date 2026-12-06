@@ -1644,3 +1644,20 @@ def test_light_theme_text_tokens_hold_4_5_to_1():
     assert _ratio(var("danger"), "#ffffff") >= 4.5
     assert not re.search(r"(?<![-\w])color:\s*#ef4444", css), "error text uses var(--danger)"
     assert "#8a84a6; font: 600 12px" not in _read("crew.css")
+
+
+def test_done_and_dusted_deletes_wait_for_the_undo_window():
+    """UI-04: one stray tap deleted a finished task or a saved answer for
+    good. The row now hides, a toast offers Undo, and the DELETE goes only
+    when the toast closes by itself (or the page is left)."""
+    js = _read("history.js")
+    assert "function deleteLater(" in js
+    assert "onClose: commit" in js
+    assert "window.addEventListener('pagehide'" in js
+    assert "keepalive: true" in js
+    for builder in ("function buildHistoryItem(", "function buildScanItem("):
+        body = js.split(builder, 1)[1].split("\n  function ", 1)[0]
+        assert "deleteLater(li," in body, builder
+    toast = _read("toast.js")
+    assert "onClose = null" in toast and "if (!viaAction && onClose) onClose();" in toast
+    assert "'focusin', hold" in toast, "a keyboard user tabbing to Undo stops the clock"

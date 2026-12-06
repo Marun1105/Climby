@@ -68,13 +68,51 @@ const History = (() => {
     return api(`/tasks/${id}`, { method: 'PATCH', body: JSON.stringify({ done: false }) }).then(_announceChange);
   }
 
+  // keepalive: a delete sent as the window closes still reaches the server
   function removeTask(id) {
-    return api(`/tasks/${id}`, { method: 'DELETE' }).then(_announceChange);
+    return api(`/tasks/${id}`, { method: 'DELETE', keepalive: true }).then(_announceChange);
   }
 
   function removeScan(id) {
-    return api(`/scans/${id}`, { method: 'DELETE' });
+    return api(`/scans/${id}`, { method: 'DELETE', keepalive: true });
   }
+
+  // One ✕ used to delete a finished task or a saved answer for good (UI-04).
+  // Neither can be put back by re-creating it — the answer and the date it was
+  // done live only on the server — so the delete waits instead: the row hides,
+  // a toast offers Undo for eight seconds, and only when it goes is the DELETE
+  // sent. Leaving the page sends whatever is still waiting.
+  const waiting = new Set();
+  function deleteLater(li, message, send, after) {
+    if (!window.Toast) { send().then(after).catch(after); return; }
+    // keep the keyboard where it was: the next row's ✕, else the previous one's
+    const next = li.nextElementSibling || li.previousElementSibling;
+    li.classList.add('hidden');
+    const target = next && next.querySelector('.task-delete');
+    if (target) target.focus();
+    let settled = false;
+    const commit = () => {
+      if (settled) return;
+      settled = true;
+      waiting.delete(commit);
+      send().then(after).catch(() => { li.classList.remove('hidden'); after(); });
+    };
+    waiting.add(commit);
+    Toast.show(message, {
+      action: {
+        label: window.t('checklist.undo'),
+        onClick: () => {
+          settled = true;
+          waiting.delete(commit);
+          li.classList.remove('hidden');
+          const del = li.querySelector('.task-delete');
+          if (del) del.focus();
+        },
+      },
+      onClose: commit,
+    });
+  }
+  window.addEventListener('pagehide', () => [...waiting].forEach(run => run()));
 
   function plural(n) { return n === 1 ? t('history.dayOne') : t('history.dayMany'); }
 
@@ -171,7 +209,7 @@ const History = (() => {
     del.setAttribute('aria-label', window.t('history.deleteAria'));
     del.textContent = '✕';
     del.addEventListener('click', () => {
-      removeTask(t.id).catch(() => render());
+      deleteLater(li, window.t('checklist.deleted'), () => removeTask(t.id), () => render());
     });
 
     li.appendChild(check);
@@ -251,7 +289,7 @@ const History = (() => {
     del.setAttribute('aria-label', window.t('history.deleteAria'));
     del.textContent = '✕';
     del.addEventListener('click', () => {
-      removeScan(scan.id).then(renderScans).catch(() => renderScans());
+      deleteLater(li, window.t('history.scanDeleted'), () => removeScan(scan.id), () => renderScans());
     });
 
     li.appendChild(body);
