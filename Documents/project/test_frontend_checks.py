@@ -1561,3 +1561,14 @@ def test_no_face_never_pauses_a_session():
     assert "DEFAULT_THRESHOLD = 0.6" in fv
     assert "IDENTITY_DISTANCE = FaceVerification.DEFAULT_THRESHOLD" in js
     assert "createResumeWatch(referenceDescriptor" in js and "resumeAfterMatch()" in js
+
+
+def test_pdfjs_never_evaluates_code_from_a_pdf():
+    """SEC-08: pdf.js 3.x compiles font glyphs with eval unless told not to
+    (CVE-2024-4367). Every getDocument call has to say isEvalSupported: false."""
+    for name in sorted(os.listdir(FRONTEND)):
+        if not name.endswith(".js") or name.startswith("vendor"):
+            continue
+        src = _read(name)
+        for call in re.findall(r"getDocument\(\{[^}]*\}", src):
+            assert "isEvalSupported: false" in call, f"{name}: {call}"
