@@ -1182,6 +1182,11 @@ video, canvas, img.result {
 }
 img.result { object-fit: contain; background: var(--bg-sunken); }
 .hidden { display: none !important; }
+/* Read by screen readers, not drawn: a heading the design shows another way. */
+.visually-hidden {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0;
+}
 
 /* ---------- adjust stage: drag the 4 auto-detected corners ---------- */
 .adjust-stage { width: 100%; display: flex; flex-direction: column; align-items: center; }

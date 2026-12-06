@@ -1602,3 +1602,16 @@ def test_a_failed_fetch_keeps_the_homework_list_on_screen():
     # drawList only draws: a fetch inside it would bring the bug back
     draw = js.split("function drawList(", 1)[1].split("\n  async function ", 1)[0]
     assert "api(" not in draw
+
+
+def test_the_friends_heading_stays_put_and_the_slogan_is_not_live():
+    """A11Y-01: the H1 itself rotated every 5.2 s inside aria-live, so screen
+    readers announced it forever and the page heading kept changing."""
+    js = _read("crew.js")
+    assert '<h1 class="visually-hidden" data-i18n="nav.crew">' in js
+    assert '<p id="crewHeadline" class="crew-headline"></p>' in js
+    assert 'id="crewHeadline" class="crew-headline" aria-live' not in js
+    start = js.split("function startHeadlines()", 1)[1].split("function stopHeadlines()", 1)[0]
+    assert "if (calm()) return;" in start, "no rotation with reduced motion"
+    assert "if (!headlineHeld)" in start, "held while hovered or keyboard-focused"
+    assert ".visually-hidden" in _read("style.css")

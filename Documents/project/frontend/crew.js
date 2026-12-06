@@ -176,7 +176,8 @@ const Crew = (() => {
         <div id="crewBubbles" class="crew-bubbles"></div>
       </div>
       <div class="crew-hud">
-        <h1 id="crewHeadline" class="crew-headline" aria-live="polite"></h1>
+        <h1 class="visually-hidden" data-i18n="nav.crew">${esc(t('nav.crew'))}</h1>
+        <p id="crewHeadline" class="crew-headline"></p>
         <div id="crewWeek" class="crew-week">
           <span class="crew-pill is-dark" id="crewWeekPill"></span>
         </div>
@@ -211,6 +212,7 @@ const Crew = (() => {
       if (e.key === 'Escape' && $('crewCardWrap').classList.contains('is-open')) { e.stopPropagation(); closeCard(); }
     }, true);
     parallax(root);
+    watchHeadlineHold(root);
     built = true;
   }
 
@@ -372,13 +374,42 @@ const Crew = (() => {
     setTimeout(put, 320);
   }
 
+  // The slogan under the static H1 changes every few seconds (A11Y-01). It is
+  // a plain paragraph, never a live region, and it holds still while someone
+  // is reading it (pointer over it), working on this screen with the keyboard
+  // (focus inside), or has asked for less motion. WCAG 2.2.2.
+  let headlineHeld = false;
   function startHeadlines() {
     stopHeadlines();
     headlineIndex = 0;
     showHeadline(0, false);
-    headlineTimer = setInterval(() => showHeadline(++headlineIndex, true), 5200);
+    if (calm()) return;
+    headlineTimer = setInterval(() => {
+      if (!headlineHeld) showHeadline(++headlineIndex, true);
+    }, 5200);
   }
   function stopHeadlines() { if (headlineTimer) clearInterval(headlineTimer); headlineTimer = null; }
+  function watchHeadlineHold(stage) {
+    let pointerOver = false, focusInside = false;
+    const update = () => { headlineHeld = pointerOver || focusInside; };
+    // The headline lets clicks through to the bubbles under it, so it cannot
+    // hear the pointer itself; the stage asks where the pointer is instead.
+    stage.addEventListener('pointermove', e => {
+      const r = $('crewHeadline').getBoundingClientRect();
+      pointerOver = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      update();
+    });
+    stage.addEventListener('pointerleave', () => { pointerOver = false; update(); });
+    // Keyboard focus only: a mouse click on a bubble should not freeze it.
+    stage.addEventListener('focusin', e => {
+      focusInside = !!(e.target.matches && e.target.matches(':focus-visible'));
+      update();
+    });
+    stage.addEventListener('focusout', e => {
+      focusInside = !!(e.relatedTarget && stage.contains(e.relatedTarget));
+      update();
+    });
+  }
 
   // ---------------------------------------------------------------- earning
   // The first visit plays what earning looks like: three holds fly from your
