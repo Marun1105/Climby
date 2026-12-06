@@ -32,11 +32,16 @@ on:
     - cron: '*/15 * * * *'
   workflow_dispatch:        # и на ръка, от раздела Actions
 
+# It only reads the repository and calls /healthz: the token gets nothing more
+# (SEC-24). Without this line it got the repository's default, which can be write.
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # fetch-depth: 0 — с по подразбиране 1 единственият commit е без родител и
           # `git log -1 -- <path>` връща HEAD за всеки път, така че всяка

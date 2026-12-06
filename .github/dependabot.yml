@@ -1,0 +1,8 @@
+# Keeps the pinned action SHAs current (SEC-24): each update is a pull request
+# that names the new version next to the new SHA.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
