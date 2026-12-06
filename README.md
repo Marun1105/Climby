@@ -2,8 +2,6 @@
 
 > The code lives in [`Documents/project/`](Documents/project/).
 
-**Climb your way to success.**
-
 Climby is a study app for students aged 12 to 18, and for anyone who finds it
 hard to stay with their homework. Photograph a problem from the textbook and
 ClimbAI works through it with you, step by step, until it makes sense. Around it

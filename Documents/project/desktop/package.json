@@ -2,7 +2,7 @@
   "name": "climby",
   "productName": "Climby",
   "version": "1.1.0",
-  "description": "Climby — climb your way to success",
+  "description": "Climby — a study app with an AI tutor",
   "author": "Martin Hristov",
   "license": "UNLICENSED",
   "private": true,

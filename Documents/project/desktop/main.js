@@ -254,7 +254,7 @@ function buildMenu() {
               buttons: ['OK'],
               title: 'Climby',
               message: `Climby ${app.getVersion()}`,
-              detail: 'Climb your way to success.',
+              detail: 'A study app with an AI tutor.',
             }),
         },
       ],
