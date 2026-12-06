@@ -1572,3 +1572,18 @@ def test_pdfjs_never_evaluates_code_from_a_pdf():
         src = _read(name)
         for call in re.findall(r"getDocument\(\{[^}]*\}", src):
             assert "isEvalSupported: false" in call, f"{name}: {call}"
+
+
+def test_formulas_go_back_into_text_nodes_only():
+    """SEC-02: formulas used to be swapped back into the sanitised HTML string
+    under a fixed placeholder, with quotes left unescaped, so an answer could
+    close an attribute and add onerror= or style=. Checked in Chromium with the
+    bundled marked and DOMPurify against the review's two attack strings; this
+    keeps the shape of the fix in place."""
+    src = _read("markdown.js")
+    assert "crypto.getRandomValues" in src, "the placeholder needs a random part per render"
+    assert "createTreeWalker(box.content, NodeFilter.SHOW_TEXT)" in src
+    assert "node.nodeValue = " in src
+    # the old way: a string replace on the sanitised HTML
+    assert ".sanitize(marked.parse(lifted)).replace" not in src.replace("\n", "")
+    assert "return html.replace(" not in src
