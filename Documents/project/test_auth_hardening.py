@@ -555,6 +555,107 @@ def test_reset_by_sms_requires_a_verified_phone(codes):
     )
 
 
+# ------------------------------------- смяна на потвърден телефон (PRI-01)
+
+@pytest.fixture
+def texts(monkeypatch):
+    """Like `codes`, but keeps the number each SMS went to as well."""
+    sent = []
+    monkeypatch.setattr(sms_service, "send_verification_sms", lambda to, code: sent.append((to, code)))
+    monkeypatch.setattr(sms_service, "send_reset_sms", lambda to, code: sent.append((to, code)))
+    return sent
+
+
+def _phone_state(email):
+    user = _find(email)
+    return user.phone, user.pending_phone, user.is_phone_verified
+
+
+def test_a_new_number_waits_until_its_code_is_right(texts):
+    headers = _account("phone-change@example.com")
+    old_phone, _, verified = _phone_state("phone-change@example.com")
+    assert verified and old_phone
+
+    rate_limit._hits.clear()
+    res = client.post("/auth/phone", json={"phone": "0888777020"}, headers=headers)
+    assert res.status_code == 200, res.text
+    assert texts[-1][0] == "+359888777020", "the code goes to the NEW number"
+    assert _phone_state("phone-change@example.com") == (old_phone, "+359888777020", True)
+    assert client.get("/auth/me", headers=headers).json()["pending_phone"] == "+359888777020"
+
+    # While the new number waits, the verified one still resets the password.
+    texts.clear()
+    rate_limit._hits.clear()
+    client.post("/auth/forgot-password", json={"channel": "sms", "contact": old_phone})
+    assert [to for to, _ in texts] == [old_phone]
+    # ...and the pending one does not: it has proved nothing yet.
+    texts.clear()
+    rate_limit._hits.clear()
+    client.post("/auth/forgot-password", json={"channel": "sms", "contact": "+359888777020"})
+    assert texts == []
+
+    rate_limit._hits.clear()
+    client.post("/auth/phone", json={"phone": "0888777020"}, headers=headers)
+    right = texts[-1][1]
+    wrong = "000000" if right != "000000" else "111111"
+    rate_limit._hits.clear()
+    assert client.post("/auth/verify-phone", json={"code": wrong}, headers=headers).status_code == 400
+    assert _phone_state("phone-change@example.com") == (old_phone, "+359888777020", True)
+
+    rate_limit._hits.clear()
+    assert client.post("/auth/verify-phone", json={"code": right}, headers=headers).status_code == 200
+    assert _phone_state("phone-change@example.com") == ("+359888777020", None, True)
+
+
+def test_a_failed_sms_keeps_the_verified_phone(monkeypatch):
+    headers = _account("phone-sms-down@example.com")
+    before = _phone_state("phone-sms-down@example.com")
+
+    def down(to, code):
+        raise RuntimeError("provider down")
+
+    monkeypatch.setattr(sms_service, "send_verification_sms", down)
+    rate_limit._hits.clear()
+    res = client.post("/auth/phone", json={"phone": "0888777021"}, headers=headers)
+    assert res.status_code == 503
+    phone, _, verified = _phone_state("phone-sms-down@example.com")
+    assert (phone, verified) == (before[0], True), "an SMS outage must not cost the verified number"
+
+
+def test_re_entering_the_verified_number_sends_nothing(texts):
+    headers = _account("phone-retype@example.com")
+    phone, _, _ = _phone_state("phone-retype@example.com")
+    # A half-finished change to another number is dropped by retyping the old one.
+    rate_limit._hits.clear()
+    client.post("/auth/phone", json={"phone": "0888777022"}, headers=headers)
+    texts.clear()
+
+    rate_limit._hits.clear()
+    res = client.post("/auth/phone", json={"phone": phone}, headers=headers)
+    assert res.status_code == 200 and res.json().get("already_verified") is True
+    assert texts == [], "no SMS for a number that is already verified"
+    assert _phone_state("phone-retype@example.com") == (phone, None, True)
+
+
+def test_a_pending_number_verified_elsewhere_meanwhile_is_refused(texts):
+    first = _account("phone-race-a@example.com")
+    first_phone, _, _ = _phone_state("phone-race-a@example.com")
+    rate_limit._hits.clear()
+    client.post("/auth/phone", json={"phone": "0888777023"}, headers=first)
+    first_code = texts[-1][1]
+
+    second = _account("phone-race-b@example.com")
+    rate_limit._hits.clear()
+    client.post("/auth/phone", json={"phone": "0888777023"}, headers=second)
+    rate_limit._hits.clear()
+    assert client.post("/auth/verify-phone", json={"code": texts[-1][1]}, headers=second).status_code == 200
+
+    rate_limit._hits.clear()
+    assert client.post("/auth/verify-phone", json={"code": first_code}, headers=first).status_code == 400
+    phone, _, verified = _phone_state("phone-race-a@example.com")
+    assert (phone, verified) == (first_phone, True)
+
+
 # ------------------------------------------------------ сесии (5)
 
 def test_changing_the_password_ends_every_older_session(codes):

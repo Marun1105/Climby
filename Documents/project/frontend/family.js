@@ -337,7 +337,15 @@ const Family = (() => {
     const phone = $('familyPhoneInput').value.trim();
     if (!phone) return;
     try {
-      await api('/auth/phone', { method: 'POST', body: JSON.stringify({ phone }) });
+      const data = await api('/auth/phone', { method: 'POST', body: JSON.stringify({ phone }) });
+      // The number is already the verified one: no SMS went out, so there is
+      // no code to type.
+      if (data && data.already_verified) {
+        $('familyPhoneForm').classList.add('hidden');
+        $('familyPhoneCodeForm').classList.add('hidden');
+        phoneMsg(t('family.phoneDone'));
+        return;
+      }
       $('familyPhoneCodeForm').classList.remove('hidden');
       $('familyPhoneCode').focus();
       phoneMsg(t('family.phoneSent'));
