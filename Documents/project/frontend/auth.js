@@ -169,21 +169,46 @@ const Auth = (() => {
   }
 
   // kind 'error' (red, something went wrong) vs 'success' (green, informational — code sent, password changed)
-  function setError(msg, kind) {
+  // #authError is role="alert", so whatever lands here is read out (A11Y-02).
+  // With `fieldId` the message also belongs to that field: aria-invalid,
+  // aria-describedby pointing here, and the focus goes to it, so a screen
+  // reader user hears what is wrong where they have to fix it.
+  function setError(msg, kind, fieldId) {
+    clearFieldErrors();
     const el = $('authError');
     el.textContent = msg;
     el.classList.remove('hidden');
     el.classList.toggle('is-error', kind !== 'success');
     el.classList.toggle('is-success', kind === 'success');
+    const field = fieldId && $(fieldId);
+    if (field && kind !== 'success') {
+      field.setAttribute('aria-invalid', 'true');
+      const ids = (field.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+      if (!ids.includes('authError')) field.setAttribute('aria-describedby', ids.concat('authError').join(' '));
+      field.focus();
+    }
   }
 
   function setNotice(msg) {
     setError(msg, 'success');
   }
 
+  function clearFieldErrors() {
+    document.querySelectorAll('#entryGate [aria-invalid="true"]').forEach(f => {
+      f.removeAttribute('aria-invalid');
+      const ids = (f.getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && id !== 'authError');
+      if (ids.length) f.setAttribute('aria-describedby', ids.join(' '));
+      else f.removeAttribute('aria-describedby');
+    });
+  }
+
   function clearError() {
     $('authError').classList.add('hidden');
+    clearFieldErrors();
   }
+
+  // The first of these fields that is empty, for "fill in everything".
+  const firstEmpty = (...ids) => ids.find(id => $(id) && !$(id).value.trim());
 
   // Заявката към сървъра може да отнеме близо минута, ако Render е заспал (виж net.js).
   // Без видим знак бутонът изглежда счупен: натискаш и не се случва нищо, натискаш пак
@@ -354,28 +379,27 @@ const Auth = (() => {
     const password = $('registerPassword').value;
     const phone = $('registerPhone').value.trim();
     if (!username || !email || !password) {
-      setError(t('auth.errFillAll'));
+      setError(t('auth.errFillAll'), 'error', firstEmpty('registerUsername', 'registerEmail', 'registerPassword'));
       return;
     }
     if (!USERNAME_SHAPE.test(username)) {
-      setError(t('auth.usernameRule'));
+      setError(t('auth.usernameRule'), 'error', 'registerUsername');
       return;
     }
     if (usernameState === 'taken') {
-      setError(t('auth.usernameTaken'));
-      $('registerUsername').focus();
+      setError(t('auth.usernameTaken'), 'error', 'registerUsername');
       return;
     }
     if (password.length < PW_MIN) {
-      setError(t('auth.pwTooShort', { n: PW_MIN }));
+      setError(t('auth.pwTooShort', { n: PW_MIN }), 'error', 'registerPassword');
       return;
     }
     if (isCommonPassword(password)) {
-      setError(t('auth.pwCommon'));
+      setError(t('auth.pwCommon'), 'error', 'registerPassword');
       return;
     }
     if (!$('registerTerms').checked) {
-      setError(t('auth.termsNeeded'));
+      setError(t('auth.termsNeeded'), 'error', 'registerTerms');
       return;
     }
     try {
@@ -395,7 +419,7 @@ const Auth = (() => {
     const identifier = $('loginEmail').value.trim();
     const password = $('loginPassword').value;
     if (!identifier || !password) {
-      setError(t('auth.errFillLogin'));
+      setError(t('auth.errFillLogin'), 'error', firstEmpty('loginEmail', 'loginPassword'));
       return;
     }
     try {
@@ -409,7 +433,7 @@ const Auth = (() => {
     clearError();
     const code = $('verifyCode').value.trim();
     if (!code || !pendingVerifyEmail) {
-      setError(t('auth.errEnterCode'));
+      setError(t('auth.errEnterCode'), 'error', 'verifyCode');
       return;
     }
     try {
@@ -424,7 +448,7 @@ const Auth = (() => {
         pendingVerifyPassword = null;
       }
     } catch (err) {
-      setError(err.message);
+      setError(err.message, 'error', 'verifyCode');
     }
   }
 
@@ -432,7 +456,7 @@ const Auth = (() => {
     clearError();
     const code = $('verifyPhoneCode').value.trim();
     if (!code || !pendingPhoneEmail) {
-      setError(t('auth.errEnterCode'));
+      setError(t('auth.errEnterCode'), 'error', 'verifyPhoneCode');
       return;
     }
     try {
@@ -471,7 +495,7 @@ const Auth = (() => {
     clearError();
     const email = $('forgotEmail').value.trim();
     if (!email) {
-      setError(t('auth.errEnterEmail'));
+      setError(t('auth.errEnterEmail'), 'error', 'forgotEmail');
       return;
     }
     try {
@@ -489,7 +513,7 @@ const Auth = (() => {
     const code = $('resetCode').value.trim();
     const password = $('resetPassword').value;
     if (!pendingResetEmail || !code || !password) {
-      setError(t('auth.errFillReset'));
+      setError(t('auth.errFillReset'), 'error', firstEmpty('resetCode', 'resetPassword'));
       return;
     }
     try {
@@ -551,6 +575,13 @@ const Auth = (() => {
     window.addEventListener('climby:auth-changed', resetFormsOnLogout);
 
     $('entryGateClose').addEventListener('click', skipEntryGate);
+    // Typing into a field marked invalid takes the mark off it; the message
+    // stays until the next attempt.
+    $('entryGate').addEventListener('input', e => {
+      if (e.target.getAttribute && e.target.getAttribute('aria-invalid') === 'true') {
+        e.target.removeAttribute('aria-invalid');
+      }
+    });
     $('checklistLoginBtn').addEventListener('click', showEntryGate);
 
     $('showRegister').addEventListener('click', e => { e.preventDefault(); showForm('register'); loadCommonPasswords(); });

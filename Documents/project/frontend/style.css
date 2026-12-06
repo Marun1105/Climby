@@ -3167,6 +3167,13 @@ body, .sidebar, .card, .view, .entry-choice, .settings-panel {
   border-color: var(--purple);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
+/* A field the last error points at keeps a red edge, focused or not, until
+   it is typed into (A11Y-02). */
+.field input[aria-invalid="true"] { border-color: var(--danger); }
+.field input[aria-invalid="true"]:focus {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent);
+}
 .tour-replay { white-space: nowrap; }
 
 /* Ascent, before it is switched on: the switch and its explanation sit in one

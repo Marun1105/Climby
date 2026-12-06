@@ -1661,3 +1661,21 @@ def test_done_and_dusted_deletes_wait_for_the_undo_window():
     toast = _read("toast.js")
     assert "onClose = null" in toast and "if (!viaAction && onClose) onClose();" in toast
     assert "'focusin', hold" in toast, "a keyboard user tabbing to Undo stops the clock"
+
+
+def test_auth_errors_are_announced_and_tied_to_their_field():
+    """A11Y-02: a sign-in or sign-up error appeared silently under the button,
+    far from the field it was about. It is now an alert, and the field it
+    names gets aria-invalid, aria-describedby and the focus."""
+    html = _read("index.html")
+    assert re.search(r'<p id="authError"[^>]*role="alert"', html)
+    js = _read("auth.js")
+    body = js.split("function setError(msg, kind, fieldId)", 1)[1].split("\n  function ", 1)[0]
+    assert "setAttribute('aria-invalid', 'true')" in body
+    assert "concat('authError')" in body and "field.focus()" in body
+    assert "function clearFieldErrors()" in js
+    assert len(re.findall(r"setError\([^;]*, '?error'?, (?:firstEmpty\(|'\w+')", js)) >= 5
+    css = _read("style.css")
+    rule = '.field input[aria-invalid="true"]:focus'
+    assert rule in css and css.index(rule) > css.index(".field input:focus, .task-form"), \
+        "the red edge must survive the shared focus style"
