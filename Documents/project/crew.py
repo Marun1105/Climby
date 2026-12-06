@@ -1,4 +1,4 @@
-# crew.py — Crew: friends on one mountain, and the holds that put them there.
+# crew.py — Crew (Friends in the app): friends side by side, and the points they earn.
 #
 # The rules the owner chose (docs/plan-2026-10-social.md):
 #   - Crew is for students. It is set up once: month and year of birth (the
@@ -196,7 +196,7 @@ def _me(db: Session, user: User) -> SocialProfile:
 
 
 # ---------------------------------------------------------------------------
-# the mountain
+# the Friends screen
 # ---------------------------------------------------------------------------
 
 @router.get("")

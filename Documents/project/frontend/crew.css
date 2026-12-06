@@ -468,7 +468,7 @@
 .crew-group.is-docked .crew-group-name { transform: translateX(-50%); top: calc(100% + 4px); font-size: 11.5px; }
 @keyframes crew-pop-docked { from { opacity: 0; transform: rotate(-4deg) scale(.3); } to { opacity: 1; transform: rotate(-4deg) scale(1); } }
 
-/* phones: the mountain starts under the headline and its row */
+/* phones: the stage starts under the headline and its row */
 .crew-stage.is-narrow .crew-world { inset: 25% -14% 9% -14%; }
 .crew-stage.is-narrow .crew-week .crew-preview-tag { position: static; order: 9; }
 

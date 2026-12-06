@@ -298,8 +298,8 @@ const Crew = (() => {
       if (p.id === 'me') b.id = 'crewMe';
     });
 
-    // the groups, as clusters beside the mountain
-    // On a wide screen the groups float beside the mountain; on a phone there
+    // the groups, as clusters beside the stage
+    // On a wide screen the groups float beside the stage; on a phone there
     // is no beside, so they sit in the row under the headline instead.
     const narrow = stage.width < 700;
     const row = $('crewWeek');
@@ -439,7 +439,7 @@ const Crew = (() => {
       anim.onfinish = () => {
         el.remove();
         landed++;
-        // the counter climbs a share with each hold that lands, and each lands
+        // the counter rises a share with each hold that lands, and each lands
         // a note higher than the last
         if (typeof finalTotal === 'number') {
           const start = Number(count.dataset.from || 0);
@@ -758,7 +758,7 @@ const Crew = (() => {
     }
   }
 
-  // The real mountain. Called on showing the screen and after anything that
+  // The real screen. Called on showing it and after anything that
   // changes it (a new friend, a block); the holds earned since this device last
   // looked fly into the counter.
   async function load() {
@@ -789,10 +789,10 @@ const Crew = (() => {
   }
 
   // ---------------------------------------------------------------- the gates
-  // Before the mountain: set up (username, month and year of birth), wait for
-  // a parent, or this is not a student account. The mountain stays behind the
+  // Before Friends opens: set up (username, month and year of birth), wait for
+  // a parent, or this is not a student account. The stage stays behind the
   // card, empty, so the screen already looks like what it will become.
-  function emptyMountain() {
+  function emptyStage() {
     const u = (window.Auth && Auth.getUser()) || {};
     const photo = window.ProfilePhoto ? safePhoto(ProfilePhoto.get()) : null;
     mode = 'gate';
@@ -807,7 +807,7 @@ const Crew = (() => {
   }
 
   function gate(kind, r) {
-    emptyMountain();
+    emptyStage();
     closeGate();
     const box = document.createElement('div');
     box.id = 'crewGate';
