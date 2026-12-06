@@ -1356,10 +1356,12 @@
   <div class="card focus-intro">
     <div class="focus-toggle-row">
       <label class="switch">
-        <input type="checkbox" id="focusEnableToggle">
+        <input type="checkbox" id="focusEnableToggle" role="switch" data-i18n-aria-label="focus.toggleName" aria-label="Брояч">
         <span class="switch-track"></span>
       </label>
-      <span id="focusToggleLabel" data-i18n="focus.offLabel">Броячът е изключен</span>
+      <!-- The switch is named "Study timer" and says on/off itself; this line
+           repeats the state for the eye and is a second click target. -->
+      <label for="focusEnableToggle" id="focusToggleLabel" data-i18n="focus.offLabel">Броячът е изключен</label>
     </div>
     <div class="focus-verify-notice">
       <span>

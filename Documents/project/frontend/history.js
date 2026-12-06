@@ -169,6 +169,11 @@ const History = (() => {
     const textEl = document.createElement('div');
     textEl.className = 'task-text';
     textEl.textContent = t.text;
+    // Named by the task, with "untick to bring it back" as its description
+    // (A11Y-03); the title alone named every box the same.
+    textEl.id = `done-title-${t.id}`;
+    checkbox.setAttribute('aria-labelledby', textEl.id);
+    checkbox.setAttribute('aria-description', window.t('history.undoTitle'));
 
     const meta = document.createElement('div');
     meta.className = 'task-meta';

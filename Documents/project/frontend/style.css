@@ -931,7 +931,7 @@ a.btn-secondary { display: inline-flex; align-items: center; text-decoration: no
 .switch input:checked + .switch-track { background: var(--accent); }
 .switch input:checked + .switch-track::before { transform: translateX(18px); background: var(--on-accent); }
 .switch input:focus-visible + .switch-track { outline: 2px solid var(--accent); outline-offset: 2px; }
-#focusToggleLabel { font-size: 14px; color: var(--text-dim); font-weight: 600; }
+#focusToggleLabel { font-size: 14px; color: var(--text-dim); font-weight: 600; cursor: pointer; }
 
 .focus-stage {
   width: 100%;

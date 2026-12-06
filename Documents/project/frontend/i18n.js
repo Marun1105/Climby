@@ -769,6 +769,7 @@ const I18n = (() => {
 
       'focus.how': 'Как работи Режим фокус:',
       'focus.howBody': 'следи тихо колко време си на бюрото, докато учиш. Преди всяка сесия е нужна кратка проверка на лицето на това устройство; ако седне ясно различно лице, сесията спира и продължава сама, щом се върнеш. Кадри и временният шаблон не се качват, а шаблонът се изтрива при края на сесията. Това не е сигурно удостоверяване.',
+      'focus.toggleName': 'Брояч',
       'focus.offLabel': 'Броячът е изключен',
       'focus.onLabel': 'Броячът е включен',
       'focus.offHint': "Включи брояча, когато искаш да следиш учебна сесия. Можеш да започнеш със или без камера. Можеш да учиш и без брояча.",
@@ -1828,6 +1829,7 @@ const I18n = (() => {
 
       'focus.how': 'How Focus mode works:',
       'focus.howBody': "quietly tracks how much time you spend at your desk while studying. Each session requires a brief face check on this device; if a clearly different face sits down, the session pauses, and it carries on by itself when you are back. Frames and the temporary template are never uploaded, and the template is erased when the session ends. This is not secure authentication.",
+      'focus.toggleName': 'Study timer',
       'focus.offLabel': 'Study timer is off',
       'focus.onLabel': 'Study timer is on',
       'focus.offHint': "Turn on the study timer when you want to track a study session. You can start with or without the camera. You can study without the timer too.",

@@ -1679,3 +1679,16 @@ def test_auth_errors_are_announced_and_tied_to_their_field():
     rule = '.field input[aria-invalid="true"]:focus'
     assert rule in css and css.index(rule) > css.index(".field input:focus, .task-form"), \
         "the red edge must survive the shared focus style"
+
+
+def test_tick_boxes_and_the_focus_switch_have_names():
+    """A11Y-03: axe found 32 task checkboxes read as a bare "checkbox, not
+    checked", and the Focus toggle had no name at all."""
+    for name, prefix in (("checklist.js", "task-title-"), ("history.js", "done-title-")):
+        js = _read(name)
+        assert f"textEl.id = `{prefix}${{t.id}}`" in js, name
+        assert "checkbox.setAttribute('aria-labelledby', textEl.id)" in js, name
+    html = _read("index.html")
+    toggle = re.search(r'<input[^>]*id="focusEnableToggle"[^>]*>', html).group(0)
+    assert 'role="switch"' in toggle and 'data-i18n-aria-label="focus.toggleName"' in toggle
+    assert '<label for="focusEnableToggle" id="focusToggleLabel"' in html

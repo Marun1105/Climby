@@ -255,6 +255,10 @@ const Checklist = (() => {
     const textEl = document.createElement('div');
     textEl.className = 'task-text';
     textEl.textContent = t.text;
+    // The tick box is named by the task itself: "Read chapter 4, checkbox"
+    // instead of a bare "checkbox, not checked" (A11Y-03).
+    textEl.id = `task-title-${t.id}`;
+    checkbox.setAttribute('aria-labelledby', textEl.id);
     textEl.title = window.t('checklist.editHint');
     textEl.addEventListener('click', () => { if (!t.done) openEditor(t, li, body); });
     const meta = document.createElement('div');
