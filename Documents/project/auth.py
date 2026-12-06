@@ -297,6 +297,7 @@ def get_current_user_optional(
 
 
 TERMS_NEEDED = "Please agree to the Terms and the Privacy policy to continue."
+ROLE_LOCKED = "Your account type is already set. If it is wrong, write to us and we will change it."
 
 
 # Is this username free? Asked by the sign-up form a moment after the person
@@ -725,16 +726,22 @@ def reset_password(body: ResetPasswordRequest, request: Request, db: Session = D
 @router.post("/role")
 def set_role(body: RoleRequest, request: Request,
              user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """Which of the three this person is.
+    """Which of the three this person is, answered once.
 
-    Google tells us a name and an address, never a role, so an account created
-    that way has to be asked once. This grants nothing new: RegisterRequest
-    already lets any caller choose freely, so the Google path matches the
-    password path rather than widening it.
+    Google tells us a name and an address, never a role, and the password
+    sign-up starts everyone as a student, so both ask this right after the first
+    sign-in. After that the answer stands: a role that could be changed at any
+    time let an adult become a "student" in Friends and a student become a
+    "teacher" with a class (SEC-01). Repeating the same answer is fine; a
+    different one is refused, and the developer changes it if it was wrong.
     """
     rate_limit.enforce(request, "set-role", max_calls=10, window_seconds=3600,
                        message="Too many attempts. Please wait a moment and try again.",
                        user=user)
+    if user.role_chosen_at is not None:
+        if body.role != user.role:
+            raise HTTPException(409, ROLE_LOCKED)
+        return {"status": "ok"}
     # Asked once, the first time: a Google sign-up never saw the sign-up form
     # and its checkbox.
     if user.terms_accepted_at is None:
@@ -742,6 +749,7 @@ def set_role(body: RoleRequest, request: Request,
             raise HTTPException(400, TERMS_NEEDED)
         user.terms_accepted_at = datetime.now(timezone.utc)
     user.role = body.role
+    user.role_chosen_at = datetime.now(timezone.utc)
     db.commit()
     return {"status": "ok"}
 

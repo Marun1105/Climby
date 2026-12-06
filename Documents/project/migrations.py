@@ -213,6 +213,25 @@ def _add_nullable_column(table: str, column: str, ddl_type: str) -> bool:
     return True
 
 
+def _add_role_chosen_at(ts: str) -> bool:
+    """The role lock (SEC-01), and who already counts as having chosen.
+
+    Every account that ticked the Terms or has a password has been through a
+    sign-up that asked, so it is locked from now on. A Google account that never
+    answered the role screen has neither, and is still asked once. The backfill
+    runs only in the same step that adds the column: on a later start it would
+    lock new accounts before they had answered.
+    """
+    if not _add_nullable_column("users", "role_chosen_at", ts):
+        return False
+    with engine.begin() as conn:
+        conn.execute(text(
+            "UPDATE users SET role_chosen_at = COALESCE(terms_accepted_at, created_at, CURRENT_TIMESTAMP) "
+            "WHERE terms_accepted_at IS NOT NULL OR password_hash IS NOT NULL"
+        ))
+    return True
+
+
 def _add_false_column(table: str, column: str) -> bool:
     """A yes/no column that starts as "no" for every existing row."""
     if _column_exists(table, column):
@@ -641,6 +660,8 @@ def run() -> list:
         if _tolerantly("users.pending_phone",
                        lambda: _add_nullable_column("users", "pending_phone", "VARCHAR")):
             applied.append("users.pending_phone")
+        if _tolerantly("users.role_chosen_at", lambda: _add_role_chosen_at(ts)):
+            applied.append("users.role_chosen_at")
         # Подреждане на заварените имейли към смъкнатия вид, с който работи auth.py.
         normalized = _tolerantly("users.email:lower", _normalize_existing_emails)
         if normalized:

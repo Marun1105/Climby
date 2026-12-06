@@ -656,6 +656,40 @@ def test_a_pending_number_verified_elsewhere_meanwhile_is_refused(texts):
     assert (phone, verified) == (first_phone, True)
 
 
+
+# ------------------------------------------------- роля, избрана веднъж (SEC-01)
+
+def test_the_role_is_answered_once_and_then_stays():
+    headers = _account("role-once@example.com")
+    me = client.get("/auth/me", headers=headers).json()
+    assert me["role"] == "student" and me["role_locked"] is False, "a password sign-up still has to answer"
+
+    rate_limit._hits.clear()
+    assert client.post("/auth/role", json={"role": "parent"}, headers=headers).status_code == 200
+    assert client.get("/auth/me", headers=headers).json()["role_locked"] is True
+
+    # An adult cannot turn into a "student" for Friends, nor anyone into a teacher.
+    for other in ("student", "teacher"):
+        rate_limit._hits.clear()
+        res = client.post("/auth/role", json={"role": other}, headers=headers)
+        assert res.status_code == 409 and "write to us" in res.json()["detail"]
+    assert _find("role-once@example.com").role == "parent"
+
+    # Repeating the answer (a second tab, a retry) is not an error.
+    rate_limit._hits.clear()
+    assert client.post("/auth/role", json={"role": "parent"}, headers=headers).status_code == 200
+
+
+def test_answering_student_locks_the_role_too():
+    """The default is "student", so answering it changes nothing but still counts."""
+    headers = _account("role-student@example.com")
+    rate_limit._hits.clear()
+    assert client.post("/auth/role", json={"role": "student"}, headers=headers).status_code == 200
+    rate_limit._hits.clear()
+    assert client.post("/auth/role", json={"role": "teacher"}, headers=headers).status_code == 409
+    assert _find("role-student@example.com").role == "student"
+
+
 # ------------------------------------------------------ сесии (5)
 
 def test_changing_the_password_ends_every_older_session(codes):

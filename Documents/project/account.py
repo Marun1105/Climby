@@ -154,6 +154,7 @@ def export_data(
             "phone": user.phone,
             "pending_phone": user.pending_phone,
             "role": user.role,
+            "role_chosen_at": _iso(user.role_chosen_at),
             "grade": user.grade,
             "city": user.city,
             "country": user.country,

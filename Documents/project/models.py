@@ -82,6 +82,12 @@ class User(Base):
     # real password to every code path that touches it and matches nothing.
     password_hash = Column(String, nullable=True)
     role = Column(String, nullable=False, default=Role.student.value, server_default=Role.student.value)
+    # When this person answered "student, parent or teacher". The role is chosen
+    # once: after that /auth/role refuses a different answer, and only the
+    # developer changes it (SEC-01). NULL means it has not been answered yet: a
+    # password sign-up starts as a student and answers in the first-sign-in
+    # questions, a Google one on the sign-in screen.
+    role_chosen_at = Column(DateTime(timezone=True), nullable=True)
     is_email_verified = Column(Boolean, default=False, nullable=False)
     is_phone_verified = Column(Boolean, default=False, nullable=False)
     # Версия на сесиите. Вдига се при смяна на паролата и с това всички издадени
@@ -94,6 +100,11 @@ class User(Base):
     def has_password(self) -> bool:
         """Read by UserOut. An account made with Google has none until it sets one."""
         return bool(self.password_hash)
+
+    @property
+    def role_locked(self) -> bool:
+        """Read by UserOut: the app stops asking once the role has been answered."""
+        return self.role_chosen_at is not None
     created_at = Column(DateTime(timezone=True), default=_now)
 
     tasks = relationship("Task", back_populates="owner", cascade="all, delete-orphan")

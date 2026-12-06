@@ -584,3 +584,21 @@ def test_migration_makes_family_links_one_per_pair(old_engine):
             conn.execute(text(
                 "INSERT INTO family_links (id, parent_user_id, student_user_id) VALUES ('l9', 'p1', 's1')"))
     assert "uq_family_link_pair" not in migrations.run(), "a second run changes nothing"
+
+
+def test_existing_accounts_count_as_having_chosen_their_role(old_engine):
+    """SEC-01: the role lock arrives locked for everyone who went through a sign-up."""
+    _make_old_schema(old_engine)
+    assert "users.role_chosen_at" in migrations.run()
+    with old_engine.begin() as conn:
+        assert conn.execute(text("SELECT role_chosen_at FROM users WHERE id = 'u1'")).scalar() is not None
+        # A sign-up after the column exists, that has not answered yet.
+        conn.execute(text(
+            "INSERT INTO users (id, display_name, email, password_hash, is_email_verified, is_phone_verified) "
+            "VALUES ('g1', 'Новак', 'g1@example.com', 'hash', 1, 0)"
+        ))
+    # The backfill belongs to the step that adds the column; a later start must
+    # not lock an account before it has answered.
+    assert "users.role_chosen_at" not in migrations.run()
+    with old_engine.begin() as conn:
+        assert conn.execute(text("SELECT role_chosen_at FROM users WHERE id = 'g1'")).scalar() is None

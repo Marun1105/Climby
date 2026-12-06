@@ -206,9 +206,12 @@ def test_a_new_google_account_can_say_who_it_is():
     assert res.status_code == 400 and "Terms" in res.json()["detail"]
     assert client.post("/auth/role", json={"role": "teacher", "accept_terms": True}, headers=headers).status_code == 200
     me = client.get("/auth/me", headers=headers).json()
-    assert me["role"] == "teacher" and me["terms_accepted_at"]
-    # and not again
-    assert client.post("/auth/role", json={"role": "parent"}, headers=headers).status_code == 200
+    assert me["role"] == "teacher" and me["terms_accepted_at"] and me["role_locked"]
+    # The Terms are not asked again, and neither is the role: the same answer is
+    # fine, a different one is refused (SEC-01).
+    assert client.post("/auth/role", json={"role": "teacher"}, headers=headers).status_code == 200
+    assert client.post("/auth/role", json={"role": "parent"}, headers=headers).status_code == 409
+    assert client.get("/auth/me", headers=headers).json()["role"] == "teacher"
 
 
 def test_setting_a_password_gives_a_second_way_in():

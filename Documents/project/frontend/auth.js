@@ -685,7 +685,8 @@ const Auth = (() => {
     if ($('roleTermsError')) $('roleTermsError').classList.add('hidden');
     // The answer is remembered locally whatever the server says: the person is
     // already signed in, and a failed request here must not trap them on this
-    // screen. A wrong role is fixable in Settings; a dead end is not.
+    // screen. The role is final once answered; a wrong one is fixed by writing
+    // to us, which beats a dead end.
     fetch(BACKEND + '/auth/role', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + getToken() },
@@ -698,6 +699,7 @@ const Auth = (() => {
       if (!getToken()) return;
       const user = getUser() || {};
       user.role = role;
+      user.role_locked = true;
       const store = localStorage.getItem(TOKEN_KEY) ? localStorage : sessionStorage;
       store.setItem(USER_KEY, JSON.stringify(user));
       if ($('roleForm')) $('roleForm').classList.add('hidden');

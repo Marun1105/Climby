@@ -176,6 +176,8 @@ class UserOut(BaseModel):
     # and the account screen asks it to type a word instead of a password it
     # never chose.
     has_password: bool = False
+    # True once "student, parent or teacher" has been answered; it is not asked again.
+    role_locked: bool = False
     grade: Optional[int] = None
     city: Optional[str] = None
     country: Optional[str] = None
