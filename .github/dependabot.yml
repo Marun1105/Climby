@@ -1,8 +1,18 @@
-# Keeps the pinned action SHAs current (SEC-24): each update is a pull request
-# that names the new version next to the new SHA.
+# Keeps dependencies current: the pinned action SHAs (SEC-24), the desktop
+# app (SEC-10) and the server. Each update is a pull request.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
+    schedule:
+      interval: weekly
+  # The desktop runtime and its build chain (SEC-10): Electron renders the
+  # children's data, so its security releases should show up the week they ship.
+  - package-ecosystem: npm
+    directory: /Documents/project/desktop
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /Documents/project
     schedule:
       interval: weekly

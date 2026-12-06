@@ -23,6 +23,13 @@ automatic. A ready-to-paste message for them is at the bottom.
    **The number must be greater than the previous one, or the app won't see
    the update.**
 3. Commit that change.
+4. `npm audit` in `desktop/` should show no high or critical findings.
+   `package.json` holds one override, `"tar": "^8.0.2"`: electron-builder 26
+   still asks for tar 7, which has a run of path-escape advisories fixed only
+   in 8. The Linux AppImage builds and `smoke.js` passes with it (Dec 2026);
+   drop the override once electron-builder depends on tar 8 itself. The
+   moderate findings left all sit in electron-builder's own packaging chain,
+   and npm's only "fix" for them is a downgrade to electron-builder 24.
 
 ## 2. Building
 
