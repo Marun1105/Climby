@@ -496,7 +496,7 @@
 .crew-link[data-armed] { color: #d1243b; }
 .crew-card-msg { margin: 10px 0 0; min-height: 0; color: #b42318; font: 600 13px var(--font-body); text-align: center; }
 .crew-card-msg:empty { display: none; }
-.crew-results-title { margin: 8px 6px 2px; font: 800 12px var(--font-body); text-transform: uppercase; letter-spacing: .06em; color: #8a84a6; }
+.crew-results-title { margin: 8px 6px 2px; font: 800 12px var(--font-body); text-transform: uppercase; letter-spacing: .06em; color: #6b6585; }
 .crew-pair { display: inline-flex; align-items: center; gap: 6px; }
 .crew-x { width: 34px; height: 34px; min-width: 0; padding: 0; border: 0; border-radius: 50%; background: #f1effa; color: #4b4566; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .crew-x svg { width: 14px; height: 14px; }
@@ -513,7 +513,7 @@
 .crew-setup { display: flex; flex-direction: column; gap: 14px; margin-top: 16px; }
 .crew-field { display: flex; flex-direction: column; gap: 6px; }
 .crew-field > span:first-child { font: 800 13px var(--font-body); color: #1a1238; }
-.crew-field small { color: #8a84a6; font: 600 12px var(--font-body); }
+.crew-field small { color: #6b6585; font: 600 12px var(--font-body); }
 .crew-at { display: flex; align-items: center; height: 50px; padding: 0 14px; border-radius: 16px; border: 2px solid #ece9f8; background: #f7f6fc; }
 .crew-at:focus-within { border-color: #8b5cf6; background: #fff; }
 .crew-at b { color: #8b5cf6; font: 900 18px var(--font-heading); margin-right: 4px; }

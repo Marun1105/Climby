@@ -1615,3 +1615,32 @@ def test_the_friends_heading_stays_put_and_the_slogan_is_not_live():
     assert "if (calm()) return;" in start, "no rotation with reduced motion"
     assert "if (!headlineHeld)" in start, "held while hovered or keyboard-focused"
     assert ".visually-hidden" in _read("style.css")
+
+
+def _ratio(a, b):
+    def lum(h):
+        c = [int(h.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    x, y = lum(a), lum(b)
+    return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+
+
+def _over_white(rgba):
+    r, g, b, a = [float(v) for v in re.match(r"rgba\(([^,]+),([^,]+),([^,]+),([^)]+)\)", rgba.replace(" ", "")).groups()]
+    return "#" + "".join("%02x" % round(a * v + (1 - a) * 255) for v in (r, g, b))
+
+
+def test_light_theme_text_tokens_hold_4_5_to_1():
+    """A11Y-04: the subject pills (#8250df on the violet tint) were 4.43:1 at
+    12 px and the inline error red #ef4444 3.76:1 on white. axe now reports no
+    contrast failures on the main screens in either theme; this keeps the
+    tokens behind them honest."""
+    css = _read("style.css")
+    light = css.split('[data-theme="light"] {', 1)[1].split("}", 1)[0]
+    var = lambda name: re.search(rf"--{name}:\s*([^;]+);", light).group(1).strip()
+    assert _ratio(var("accent-fg"), _over_white(var("accent-soft"))) >= 4.5
+    assert _ratio(var("warn"), _over_white(var("warn-soft"))) >= 4.5
+    assert _ratio(var("danger"), "#ffffff") >= 4.5
+    assert not re.search(r"(?<![-\w])color:\s*#ef4444", css), "error text uses var(--danger)"
+    assert "#8a84a6; font: 600 12px" not in _read("crew.css")
