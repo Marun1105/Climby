@@ -502,7 +502,11 @@ const Crew = (() => {
     const wrap = $('crewCardWrap');
     wrap.classList.remove('is-open');
     wrap.setAttribute('aria-hidden', 'true');
-    if (cameFrom && cameFrom.focus) cameFrom.focus();
+    // The opener can be gone by now (a blocked or reported friend leaves the
+    // stage, a disabled button hands focus to the page); then focus goes to
+    // your own bubble rather than nowhere.
+    const back = cameFrom && cameFrom !== document.body && cameFrom.isConnected ? cameFrom : $('crewMe');
+    if (back && back.focus) back.focus();
   }
 
   function openPerson(p) {
@@ -543,6 +547,7 @@ const Crew = (() => {
           : `<button class="crew-cheer" type="button" data-act="cheer">${holdSvg(5, '#fff')}${esc(t('crew.cheer'))}</button>`}
       </div>
       ${!isMe && mode === 'live' ? `<div class="crew-more">
+        <button class="crew-link is-danger" type="button" data-act="report">${esc(t('crew.report'))}</button>
         <button class="crew-link" type="button" data-act="unfriend">${esc(t('crew.unfriend'))}</button>
         <button class="crew-link is-danger" type="button" data-act="block">${esc(t('crew.block'))}</button>
       </div>` : ''}
@@ -580,6 +585,8 @@ const Crew = (() => {
         load();
       });
     });
+    const reportBtn = card.querySelector('[data-act="report"]');
+    if (reportBtn) reportBtn.addEventListener('click', () => reportPerson(p, 'crew-card', reportBtn, card));
     card.querySelectorAll('[data-share]').forEach(box => box.addEventListener('change', async () => {
       const r = await api('/crew/sharing', { method: 'POST', body: JSON.stringify({ [box.dataset.share]: box.checked }) });
       if (!r.ok) { box.checked = !box.checked; say(card, detail(r)); return; }
@@ -659,7 +666,8 @@ const Crew = (() => {
         if (waiting.length) {
           html += `<p class="crew-results-title">${esc(t('crew.wantsYou'))}</p>` + waiting.map(p => personRow(p,
             `<span class="crew-pair"><button class="crew-add" type="button" data-accept="${esc(p.username)}">${esc(t('crew.accept'))}</button>
-             <button class="crew-x" type="button" data-decline="${esc(p.username)}" aria-label="${esc(t('crew.decline'))}">${CLOSE}</button></span>`)).join('');
+             <button class="crew-x" type="button" data-decline="${esc(p.username)}" aria-label="${esc(t('crew.decline'))}">${CLOSE}</button>
+             <button class="crew-x crew-flag" type="button" data-report="${esc(p.username)}" aria-label="${esc(t('crew.reportAria', { name: p.name }))}">${FLAG}</button></span>`)).join('');
         }
         if (data.suggested.length) {
           html += `<p class="crew-results-title">${esc(t('crew.mayKnow'))}</p>` + data.suggested.map(p => personRow(p, addBtn(p))).join('');
@@ -676,6 +684,10 @@ const Crew = (() => {
       list.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => add(b)));
       list.querySelectorAll('[data-accept]').forEach(b => b.addEventListener('click', () => accept(b)));
       list.querySelectorAll('[data-decline]').forEach(b => b.addEventListener('click', () => decline(b)));
+      list.querySelectorAll('[data-report]').forEach(b => b.addEventListener('click', () => {
+        const p = data.incoming.find(x => x.username === b.dataset.report);
+        if (p) reportPerson(p, 'crew-request', b, card);
+      }));
     };
 
     async function add(b) {
@@ -727,6 +739,75 @@ const Crew = (() => {
       }, 260);
     });
     draw();
+  }
+
+  // ---------------------------------------------------------------- reporting
+  // One tap files it (GAP-01, solutions Design 2): no form, and the block is
+  // already on. The sheet that follows thanks first, then asks — optionally —
+  // what happened. Closing it at any point is fine: the report exists.
+  const FLAG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4.5h12l-2.5 4 2.5 4H5"/></svg>';
+  const REASONS = [['mean', 'crew.reasonMean'], ['personal', 'crew.reasonPersonal'],
+                   ['pretending', 'crew.reasonPretending'], ['other', 'crew.reasonOther']];
+
+  async function reportPerson(p, screen, btn, card) {
+    if (mode !== 'live') return;
+    if (btn) btn.disabled = true;
+    const version = window.Support ? await Support.version() : 'web';
+    const r = await api('/crew/report', {
+      method: 'POST',
+      body: JSON.stringify({ username: p.username, screen, app_version: version, block: true }),
+    });
+    if (!r.ok) {
+      if (btn) btn.disabled = false;
+      if (card) say(card, detail(r));
+      return;
+    }
+    load();
+    reportSheet(p, r.data.id);
+  }
+
+  function reportSheet(p, id) {
+    const card = openCard(`
+      <div class="crew-report-mark" aria-hidden="true">✓</div>
+      <h2 id="crewCardTitle" class="crew-card-name" tabindex="-1">${esc(t('crew.reportThanks'))}</h2>
+      <p class="crew-card-sub">${esc(t('crew.reportSub', { name: p.name }))}</p>
+      <p class="crew-report-q" id="crewReportQ">${esc(t('crew.reportWhat'))}</p>
+      <div class="crew-report-chips" role="group" aria-labelledby="crewReportQ">
+        ${REASONS.map(([v, k]) => `<button type="button" class="crew-report-chip" data-reason="${v}" aria-pressed="false">${esc(t(k))}</button>`).join('')}
+      </div>
+      <label class="crew-share-row crew-report-block"><input type="checkbox" role="switch" data-report-block checked><span>${esc(t('crew.reportBlock', { name: p.name }))}</span></label>
+      <p class="crew-report-safe">${esc(t('crew.reportSafe'))}</p>
+      <div class="crew-actions"><button class="crew-cheer" type="button" data-act="done">${esc(t('crew.reportDone'))}</button></div>
+      <p class="crew-card-msg" role="status"></p>`, '#crewCardTitle');
+    card.querySelector('[data-act="done"]').addEventListener('click', closeCard);
+
+    const chips = [...card.querySelectorAll('[data-reason]')];
+    chips.forEach(chip => chip.addEventListener('click', async () => {
+      const on = chip.getAttribute('aria-pressed') !== 'true';
+      const before = chips.map(c => c.getAttribute('aria-pressed'));
+      chips.forEach(c => c.setAttribute('aria-pressed', String(on && c === chip)));
+      if (!id) return;
+      const r = await api('/crew/report/' + encodeURIComponent(id), {
+        method: 'PATCH', body: JSON.stringify({ reason: on ? chip.dataset.reason : null }),
+      });
+      if (!r.ok) {
+        chips.forEach((c, i) => c.setAttribute('aria-pressed', before[i]));
+        say(card, detail(r));
+        return;
+      }
+      say(card, '');
+    }));
+
+    const blockBox = card.querySelector('[data-report-block]');
+    blockBox.addEventListener('change', async () => {
+      blockBox.disabled = true;
+      const r = await api(blockBox.checked ? '/crew/block' : '/crew/unblock', {
+        method: 'POST', body: JSON.stringify({ username: p.username }),
+      });
+      blockBox.disabled = false;
+      if (!r.ok) { blockBox.checked = !blockBox.checked; say(card, detail(r)); return; }
+      load();
+    });
   }
 
   function say(card, text) {

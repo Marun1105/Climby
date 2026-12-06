@@ -1721,3 +1721,19 @@ def test_blocked_people_are_listed_with_unblock_and_undo():
     assert "label: t('checklist.undo')" in js and "'/crew/block'" in js
     assert "next.querySelector('button').focus()" in js and "$('whoseesBlockedEmpty').focus()" in js
     assert "climby:settings-opened', refreshBlocked" in js
+
+
+def test_reporting_someone_in_friends_is_one_tap_then_optional():
+    """GAP-01 / Design 2: Report sits on friend cards and on requests; the tap
+    files it with the block on, and the sheet only thanks and asks."""
+    js = _read("crew.js")
+    assert 'data-act="report"' in js and 'data-report="${esc(p.username)}"' in js
+    body = js.split("async function reportPerson(", 1)[1].split("\n  function ", 1)[0]
+    assert "api('/crew/report'" in body and "block: true" in body and "reportSheet(p, r.data.id)" in body
+    sheet = js.split("function reportSheet(", 1)[1].split("\n  function ", 1)[0]
+    assert 'aria-pressed="false"' in sheet and 'role="switch" data-report-block checked' in sheet
+    assert "'/crew/unblock'" in sheet
+    assert "cameFrom !== document.body && cameFrom.isConnected" in js, "focus never drops to the page"
+    css = _read("crew.css")
+    close = css.split(".crew-card-close {", 1)[1].split("}", 1)[0]
+    assert "z-index" in close, "the skewed title must not take the close button's click"

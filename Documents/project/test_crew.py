@@ -18,7 +18,9 @@ import rate_limit  # noqa: E402
 from conftest import phone_for_test_account  # noqa: E402
 import server  # noqa: E402
 from db import SessionLocal  # noqa: E402
-from models import FamilyLink, FocusSession, HoldEntry, SocialProfile, Task, User  # noqa: E402
+import json  # noqa: E402
+import email_service  # noqa: E402
+from models import FamilyLink, FocusSession, HoldEntry, SocialProfile, Task, User, UserReport  # noqa: E402
 
 client = TestClient(server.app)
 TINY_JPEG = ("data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP////////////////////////////////"
@@ -248,6 +250,67 @@ def test_unblock_does_not_say_whether_a_username_exists():
     _, h = _login("crew-bln@example.com")
     _setup(h, "list_n")
     assert client.post("/crew/unblock", json={"username": "no_such_person"}, headers=h).json() == {"status": "ok"}
+
+
+def _reports(reporter_id):
+    db = SessionLocal()
+    try:
+        return db.query(UserReport).filter(UserReport.reporter_id == reporter_id).all()
+    finally:
+        db.close()
+
+
+def test_one_tap_files_a_report_with_its_context_and_blocks(monkeypatch):
+    """GAP-01 / Design 2: no form. The tap files it, with what the child could
+    see, how they were connected and what passed between them, and blocks."""
+    mail = []
+    monkeypatch.setenv("SUPPORT_INBOX", "inbox@example.com")
+    monkeypatch.setattr(email_service, "send_email", lambda to, s, h, t="": to == "inbox@example.com" and mail.append(t))
+    ida, ha = _login("crew-ra@example.com")
+    idb, hb = _login("crew-rb@example.com")
+    _setup(ha, "rep_a"); _setup(hb, "rep_b")
+    _friends(ha, hb, "rep_b", "rep_a")
+    client.post("/crew/cheer", json={"username": "rep_a"}, headers=hb)
+    res = client.post("/crew/report", json={"username": "rep_b", "screen": "crew-card", "app_version": "web v55"}, headers=ha)
+    assert res.status_code == 200 and res.json()["blocked"] is True and res.json()["id"]
+    [row] = _reports(ida)
+    assert (row.reported_id, row.relation, row.screen, row.reason, row.taps) == (idb, "friend", "crew-card", None, 1)
+    assert json.loads(row.snapshot)["username"] == "rep_b"
+    whats = [(e["what"], e["by"]) for e in json.loads(row.interactions)]
+    assert ("cheer", "them") in whats and ("became_friends", "both") in whats
+    assert client.get("/crew", headers=ha).json()["friends"] == [], "blocked as well"
+    assert [p["username"] for p in client.get("/crew/blocked", headers=ha).json()] == ["rep_b"]
+    assert len(mail) == 1 and "@rep_b" in mail[0] and "friend" in mail[0]
+
+    # the reason comes after, and only from the reporter
+    assert client.patch(f"/crew/report/{row.id}", json={"reason": "mean"}, headers=ha).json()["reason"] == "mean"
+    assert client.patch(f"/crew/report/{row.id}", json={"reason": "mean"}, headers=hb).status_code == 404
+    assert client.patch(f"/crew/report/{row.id}", json={"reason": "rude"}, headers=ha).status_code == 422
+
+
+def test_a_second_tap_the_same_day_counts_on_the_same_report():
+    ida, ha = _login("crew-rc@example.com")
+    _, hb = _login("crew-rd@example.com")
+    _setup(ha, "rep_c"); _setup(hb, "rep_d")
+    first = client.post("/crew/report", json={"username": "rep_d", "block": False}, headers=ha).json()
+    second = client.post("/crew/report", json={"username": "@REP_D", "block": False}, headers=ha).json()
+    assert first["id"] == second["id"] and second["blocked"] is False
+    [row] = _reports(ida)
+    assert row.taps == 2 and row.relation == "stranger"
+    assert client.get("/crew/blocked", headers=ha).json() == [], "block: false leaves them unblocked"
+
+
+def test_reports_say_nothing_about_who_exists_and_are_not_shown_to_the_reported():
+    ida, ha = _login("crew-re@example.com")
+    _, hb = _login("crew-rf@example.com")
+    _setup(ha, "rep_e"); _setup(hb, "rep_f")
+    assert client.post("/crew/report", json={"username": "nobody_here"}, headers=ha).json() == \
+        {"status": "ok", "id": None, "blocked": False}
+    client.post("/crew/report", json={"username": "rep_f"}, headers=ha)
+    mine = client.get("/account/export", headers=ha).json()["crew"]["reports_made"]
+    theirs = client.get("/account/export", headers=hb).json()["crew"]
+    assert [r["about"] for r in mine] == ["Crew-Rf"]
+    assert theirs["reports_made"] == [] and "rep_e" not in json.dumps(theirs)
 
 
 def test_unfriend_and_decline():

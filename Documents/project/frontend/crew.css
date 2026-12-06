@@ -361,6 +361,8 @@
 .crew-card-close {
   min-width: 0;
   position: absolute; right: 14px; top: 14px; width: 34px; height: 34px; border-radius: 50%;
+  /* above the skewed title: its transform makes a layer that used to take the click */
+  z-index: 3;
   border: 0; background: #f1effa; color: #3b3558; cursor: pointer; padding: 0;
   display: flex; align-items: center; justify-content: center;
 }
@@ -535,3 +537,26 @@
 .crew-share-row { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; min-height: 24px; font: 500 14px var(--font-body); color: #2a2540; cursor: pointer; }
 .crew-share-row input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: #7c5cff; }
 .crew-sharing-note { margin: 6px 0 0; font: 500 12.5px var(--font-body); color: #6b6585; }
+
+/* Report (GAP-01): the flag beside Decline, and the sheet after the tap. */
+.crew-x.crew-flag { color: #b42318; }
+.crew-x:focus-visible, .crew-report-chip:focus-visible { outline: 2px solid #7c5cff; outline-offset: 2px; }
+.crew-report-mark {
+  width: 52px; height: 52px; margin: 4px auto 12px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: #e7f6ec; color: #1a7f37; font: 900 26px var(--font-heading);
+}
+#crewCardTitle:focus { outline: none; }
+.crew-report-q { margin: 18px 0 8px; font: 800 12px var(--font-body); text-transform: uppercase; letter-spacing: .06em; color: #6b6585; }
+.crew-report-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.crew-report-chip {
+  min-height: 44px; padding: 6px 14px; border-radius: 999px; line-height: 1.2;
+  border: 1.5px solid #ddd8ee; background: #fff; color: #2a2540;
+  font: 700 13.5px var(--font-body); cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.crew-report-chip:hover { border-color: #b9aef0; }
+.crew-report-chip[aria-pressed="true"] { background: #f1ecff; border-color: #7c5cff; color: #4c2fc7; }
+.crew-report-chip[aria-pressed="true"]::before { content: "✓ "; }
+.crew-report-block { padding: 10px 12px; border-radius: 12px; background: #f6f4fd; align-items: center; }
+.crew-report-safe { margin: 12px 0 16px; font: 500 13px var(--font-body); color: #6b6585; }

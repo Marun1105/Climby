@@ -445,6 +445,31 @@ class Block(Base):
     created_at = Column(DateTime(timezone=True), default=_now)
 
 
+class UserReport(Base):
+    """A one-tap report about someone in Friends (GAP-01, solutions Design 2).
+
+    The tap files it with everything attached: what the reporter could see of
+    the other person at that moment, how they were connected, and the recent
+    requests and cheers between them. The reason is optional and comes after.
+    Taps about the same person within a day count on the same report."""
+    __tablename__ = "user_reports"
+    __table_args__ = (Index("ix_user_reports_pair_created", "reporter_id", "reported_id", "created_at"),)
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    reporter_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    reported_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    screen = Column(String(40), nullable=False)
+    relation = Column(String(20), nullable=False)      # friend, request_in, request_out, stranger
+    snapshot = Column(String, nullable=False)          # JSON: name, username, grade, photo if it was visible
+    interactions = Column(String, nullable=False)      # JSON: the last 10 requests and cheers between them
+    reason = Column(String(20), nullable=True)         # mean, personal, pretending, other
+    app_version = Column(String(40), nullable=True)
+    taps = Column(Integer, nullable=False, default=1)
+    status = Column(String(20), nullable=False, default="new")
+    created_at = Column(DateTime(timezone=True), default=_now, index=True)
+    updated_at = Column(DateTime(timezone=True), default=_now)
+
+
 class ProblemReport(Base):
     """"Report a problem" from Help & contact (GAP-01).
 

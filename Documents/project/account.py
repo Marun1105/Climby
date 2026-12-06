@@ -23,7 +23,7 @@ from db import get_db
 from models import (
     Block, ClassroomMember, Classroom, CodeAttempt, FamilyInvite, FamilyLink, FocusSession,
     FriendRequest, Friendship, HoldEntry, SocialProfile,
-    OAuthIdentity, PairRequest, PairedDevice, PhonePhoto, ProblemBrief, ProblemReport, ScanHistory, Task, User,
+    OAuthIdentity, PairRequest, PairedDevice, PhonePhoto, ProblemBrief, ProblemReport, ScanHistory, Task, User, UserReport,
     VerificationCode,
 )
 from schemas import ProfileUpdate, UserOut
@@ -228,6 +228,11 @@ def _crew_export(db: Session, user: User) -> dict:
         "requests_from": names(r.from_user_id for r in db.query(FriendRequest).filter(FriendRequest.to_user_id == user.id)),
         "blocked": names(b.blocked_id for b in db.query(Block).filter(Block.blocker_id == user.id)),
         "holds": [{"amount": e.amount, "for": e.reason, "at": _iso(e.created_at)} for e in entries],
+        # Reports you made. Reports about you are not listed: they would say who made them.
+        "reports_made": [{"about": n, "reason": r.reason, "at": _iso(r.created_at)}
+                         for r, n in db.query(UserReport, User.display_name)
+                         .join(User, User.id == UserReport.reported_id)
+                         .filter(UserReport.reporter_id == user.id).order_by(UserReport.created_at)],
     }
 
 
@@ -285,6 +290,7 @@ def delete_account(
     db.query(ScanHistory).filter(ScanHistory.user_id == uid).delete(synchronize_session=False)
     db.query(ProblemBrief).filter(ProblemBrief.user_id == uid).delete(synchronize_session=False)
     db.query(ProblemReport).filter(ProblemReport.user_id == uid).delete(synchronize_session=False)
+    db.query(UserReport).filter((UserReport.reporter_id == uid) | (UserReport.reported_id == uid)).delete(synchronize_session=False)
     db.query(FocusSession).filter(FocusSession.user_id == uid).delete(synchronize_session=False)
     db.query(VerificationCode).filter(VerificationCode.user_id == uid).delete(synchronize_session=False)
     db.query(CodeAttempt).filter(CodeAttempt.user_id == uid).delete(synchronize_session=False)

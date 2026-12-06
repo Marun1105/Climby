@@ -11,22 +11,24 @@
 #     session is running — never tasks, questions or anything else.
 import base64
 import binascii
+import json
 import re
 from datetime import date, datetime, timedelta, timezone
-from typing import Optional
+from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import holds
+import support
 from family import require_real_parent
 import rate_limit
 from auth import get_current_user
 from db import get_db
-from models import Block, FamilyLink, FriendRequest, Friendship, SocialProfile, User
+from models import Block, FamilyLink, FriendRequest, Friendship, HoldEntry, SocialProfile, User, UserReport
 from schemas import image_media_type
 
 router = APIRouter(prefix="/crew", tags=["crew"])
@@ -490,6 +492,12 @@ def block(body: UsernameIn, request: Request,
     # way to test which usernames are real. Only people in Crew can be blocked.
     if other is None or other.id == user.id or db.get(SocialProfile, other.id) is None:
         return {"status": "ok"}
+    _apply_block(db, user, other)
+    _commit(db)
+    return {"status": "ok"}
+
+
+def _apply_block(db: Session, user: User, other: User) -> None:
     if not db.query(Block.id).filter(Block.blocker_id == user.id, Block.blocked_id == other.id).first():
         db.add(Block(blocker_id=user.id, blocked_id=other.id))
     x, y = _pair(user.id, other.id)
@@ -498,8 +506,6 @@ def block(body: UsernameIn, request: Request,
         (FriendRequest.from_user_id == other.id) & (FriendRequest.to_user_id == user.id),
         (FriendRequest.from_user_id == user.id) & (FriendRequest.to_user_id == other.id),
     )).delete(synchronize_session=False)
-    _commit(db)
-    return {"status": "ok"}
 
 
 @router.get("/blocked")
@@ -530,6 +536,127 @@ def unblock(body: UsernameIn, request: Request,
             .delete(synchronize_session=False)
         _commit(db)
     return {"status": "ok"}
+
+
+# ---------------------------------------------------------------------------
+# reporting (GAP-01, solutions Design 2)
+# ---------------------------------------------------------------------------
+# No form. The tap files the report with what a moderator needs, blocks the
+# person unless the child switches that off, and only then asks, optionally,
+# what happened. The reported person is never told, and never sees it in
+# their data download.
+
+REPORT_MERGE = timedelta(days=1)
+REPORT_REASONS = ("mean", "personal", "pretending", "other")
+
+
+class ReportIn(BaseModel):
+    username: str = Field(min_length=1, max_length=40)
+    screen: str = Field(default="friends", max_length=40, pattern=r"^[\w-]+$")
+    app_version: Optional[str] = Field(default=None, max_length=40, pattern=r"^[\w .,:/()+-]*$")
+    block: bool = True
+
+
+class ReportReasonIn(BaseModel):
+    reason: Optional[Literal["mean", "personal", "pretending", "other"]] = None
+
+
+def _relation(db: Session, me: str, other: str) -> str:
+    if other in _friend_ids(db, me):
+        return "friend"
+    pending = db.query(FriendRequest.from_user_id).filter(or_(
+        (FriendRequest.from_user_id == other) & (FriendRequest.to_user_id == me),
+        (FriendRequest.from_user_id == me) & (FriendRequest.to_user_id == other))).first()
+    if pending:
+        return "request_in" if pending[0] == other else "request_out"
+    return "stranger"
+
+
+def _interactions(db: Session, me: str, other: str) -> list:
+    """The last ten requests, friendships and cheers between the two, newest first."""
+    events = []
+    for f, t_, at in db.query(FriendRequest.from_user_id, FriendRequest.to_user_id, FriendRequest.created_at).filter(or_(
+            (FriendRequest.from_user_id == other) & (FriendRequest.to_user_id == me),
+            (FriendRequest.from_user_id == me) & (FriendRequest.to_user_id == other))):
+        events.append(("request", "them" if f == other else "reporter", at))
+    x, y = _pair(me, other)
+    for (at,) in db.query(Friendship.created_at).filter(Friendship.user_a == x, Friendship.user_b == y):
+        events.append(("became_friends", "both", at))
+    for uid, ref, at in db.query(HoldEntry.user_id, HoldEntry.ref, HoldEntry.created_at).filter(
+            HoldEntry.reason == "cheer",
+            or_((HoldEntry.user_id == me) & HoldEntry.ref.like(other + ":%"),
+                (HoldEntry.user_id == other) & HoldEntry.ref.like(me + ":%"))):
+        events.append(("cheer", "them" if uid == me else "reporter", at))
+    events.sort(key=lambda e: _as_utc(e[2]) or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+    return [{"what": w, "by": b, "at": _as_utc(at).isoformat() if at else None} for w, b, at in events[:10]]
+
+
+def _snapshot(db: Session, other: User, relation: str) -> dict:
+    """What the reporter could see of them at that moment: the photo only if
+    they were friends and it was shared with friends."""
+    profile = db.get(SocialProfile, other.id)
+    photo = profile.avatar if (profile and relation == "friend" and profile.share_photo) else None
+    return {"name": other.display_name, "username": other.username, "grade": other.grade, "photo": photo}
+
+
+@router.post("/report")
+def report(body: ReportIn, request: Request, background: BackgroundTasks,
+           user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rate_limit.enforce(request, "crew-report", max_calls=20, window_seconds=3600,
+                       message="Thanks, we already have your reports. Please wait a moment.", user=user)
+    name = body.username.strip().lstrip("@").lower()
+    other = db.query(User).filter(func.lower(User.username) == name).first()
+    # The same answer whether the name exists or not, as for a block.
+    if other is None or other.id == user.id or db.get(SocialProfile, other.id) is None:
+        return {"status": "ok", "id": None, "blocked": False}
+
+    since = _now() - REPORT_MERGE
+    existing = (db.query(UserReport)
+                .filter(UserReport.reporter_id == user.id, UserReport.reported_id == other.id,
+                        UserReport.created_at >= since)
+                .order_by(UserReport.created_at.desc()).first())
+    if existing is not None:
+        existing.taps = (existing.taps or 1) + 1
+        existing.updated_at = _now()
+        row, new = existing, False
+    else:
+        relation = _relation(db, user.id, other.id)
+        row = UserReport(reporter_id=user.id, reported_id=other.id, screen=body.screen, relation=relation,
+                         snapshot=json.dumps(_snapshot(db, other, relation)),
+                         interactions=json.dumps(_interactions(db, user.id, other.id)),
+                         app_version=body.app_version)
+        db.add(row)
+        new = True
+    if body.block:
+        _apply_block(db, user, other)
+    _commit(db)
+    if new:
+        background.add_task(support._notify, row.id, "Climby: someone was reported in Friends", [
+            f"Reported: @{other.username} ({other.display_name}), account {other.id}",
+            f"By: @{user.username or '-'}, account {user.id}",
+            f"How they were connected: {row.relation}; screen: {row.screen}",
+            f"Blocked as well: {'yes' if body.block else 'no'}",
+            f"Recent requests and cheers: {len(json.loads(row.interactions))}",
+        ])
+    return {"status": "ok", "id": row.id, "blocked": body.block}
+
+
+@router.patch("/report/{report_id}")
+def report_reason(report_id: str, body: ReportReasonIn, request: Request, background: BackgroundTasks,
+                  user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rate_limit.enforce(request, "crew-report-reason", max_calls=40, window_seconds=3600,
+                       message="Too many changes at once. Please wait a moment.", user=user)
+    row = db.get(UserReport, report_id)
+    if row is None or row.reporter_id != user.id:
+        raise HTTPException(404, "That report was not found.")
+    if _now() - _as_utc(row.created_at) > REPORT_MERGE:
+        raise HTTPException(409, "That report is closed. Please send a new one.")
+    row.reason = body.reason
+    row.updated_at = _now()
+    _commit(db)
+    if body.reason:
+        background.add_task(support._notify, row.id, "Climby: report reason", [f"Reason: {body.reason}"])
+    return {"status": "ok", "reason": row.reason}
 
 
 # ---------------------------------------------------------------------------
