@@ -638,6 +638,9 @@ def run() -> list:
             applied.append("scan_history.solved_unaided")
         if _tolerantly("users.phone:drop-unique", _drop_unique_phone_index):
             applied.append("users.phone:drop-unique")
+        if _tolerantly("users.pending_phone",
+                       lambda: _add_nullable_column("users", "pending_phone", "VARCHAR")):
+            applied.append("users.pending_phone")
         # Подреждане на заварените имейли към смъкнатия вид, с който работи auth.py.
         normalized = _tolerantly("users.email:lower", _normalize_existing_emails)
         if normalized:

@@ -169,6 +169,7 @@ class UserOut(BaseModel):
     email: str
     role: str
     phone: Optional[str] = None
+    pending_phone: Optional[str] = None
     is_email_verified: bool
     is_phone_verified: bool
     # Whether the account has a password at all. One made with Google does not,

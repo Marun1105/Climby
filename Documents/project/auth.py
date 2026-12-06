@@ -601,8 +601,17 @@ def add_phone(
         raise HTTPException(400, "That phone number does not look valid.")
     if _phone_taken(db, phone, except_user_id=user.id):
         raise HTTPException(400, "That phone number is already verified on another account.")
-    user.phone = phone
-    user.is_phone_verified = False
+    if user.is_phone_verified and user.phone == phone:
+        user.pending_phone = None
+        db.commit()
+        return {"status": "ok", "already_verified": True,
+                "message": "This number is already verified."}
+    if user.is_phone_verified:
+        # Keep the verified number until the new one is confirmed.
+        user.pending_phone = phone
+    else:
+        user.phone = phone
+        user.pending_phone = None
     db.commit()
     code = _issue_code(db, user, CodePurpose.verify_phone)
     # sms_service raises when it cannot send (no provider configured, or the
@@ -623,14 +632,17 @@ def verify_phone(
 ):
     rate_limit.enforce(request, "verify-phone", max_calls=10, window_seconds=3600,
                         message="Too many attempts. Please wait a moment and try again.", user=user)
-    if not user.phone:
+    target = user.pending_phone or user.phone
+    if not target:
         raise HTTPException(400, "Add a phone number first.")
     if not _consume_code(db, user, CodePurpose.verify_phone, body.code, reveal_lock=True):
         raise HTTPException(400, "That code is incorrect or has expired.")
     # Проверката се прави ПАК тук, а не само при добавянето: между двете стъпки
     # някой друг може да е потвърдил същия номер, а потвърден номер е един.
-    if _phone_taken(db, user.phone, except_user_id=user.id):
+    if _phone_taken(db, target, except_user_id=user.id):
         raise HTTPException(400, "That phone number is already verified on another account.")
+    user.phone = target
+    user.pending_phone = None
     user.is_phone_verified = True
     try:
         db.commit()

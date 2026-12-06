@@ -152,6 +152,7 @@ def export_data(
             "username": user.username,
             "email": user.email,
             "phone": user.phone,
+            "pending_phone": user.pending_phone,
             "role": user.role,
             "grade": user.grade,
             "city": user.city,

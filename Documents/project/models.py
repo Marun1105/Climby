@@ -73,6 +73,10 @@ class User(Base):
     # заявка. Сега номерът "заема" мястото си едва когато е потвърден, а тази
     # уникалност се пази в auth.py, където се вижда и is_phone_verified.
     phone = Column(String, nullable=True, index=True)
+    # A new number waiting for its SMS code. A verified number stays in `phone`
+    # until the new one is confirmed: retyping a number (or a typo) must not take
+    # away a parent's verified status, which Friends approvals depend on.
+    pending_phone = Column(String, nullable=True)
     # NULL means "this account has no password" — it was created through Google
     # and signs in that way. The alternative was a sentinel hash, which reads as a
     # real password to every code path that touches it and matches nothing.
