@@ -5,6 +5,9 @@
 // should not have to collect them. This section says it once, and shows the
 // live state of the three things a student can switch: whether friends see
 // "studying now", points and days in a row, and the photo.
+//
+// It also lists the people you blocked, with Unblock (GAP-01): a block was
+// final, and there was nowhere to see whom it covered.
 const WhoSees = (() => {
   const $ = id => document.getElementById(id);
   const BACKEND = window.CLIMBY_BACKEND;
@@ -32,9 +35,94 @@ const WhoSees = (() => {
     }
   }
 
+  function call(path, opts = {}) {
+    return Net.fetch(BACKEND + path, {
+      ...opts,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Auth.getToken()}` },
+    });
+  }
+
+  async function refreshBlocked() {
+    const list = $('whoseesBlockedList'), empty = $('whoseesBlockedEmpty');
+    if (!list || !empty) return;
+    const showEmpty = key => {
+      list.textContent = '';
+      empty.textContent = t(key);
+      empty.classList.remove('hidden');
+    };
+    if (!window.Auth || !Auth.isLoggedIn()) { showEmpty('whosees.blockedEmpty'); return; }
+    let people;
+    try {
+      const res = await call('/crew/blocked');
+      if (!res.ok) throw new Error(String(res.status));
+      people = await res.json();
+    } catch {
+      showEmpty('whosees.blockedError');
+      return;
+    }
+    list.textContent = '';
+    people.forEach(p => list.appendChild(blockedRow(p)));
+    empty.textContent = t('whosees.blockedEmpty');
+    empty.classList.toggle('hidden', people.length > 0);
+  }
+
+  function blockedRow(p) {
+    const label = p.name || '@' + p.username;
+    const li = document.createElement('li');
+    const who = document.createElement('span');
+    who.className = 'blocked-who';
+    const name = document.createElement('strong');
+    name.textContent = label;
+    const handle = document.createElement('small');
+    handle.textContent = '@' + p.username;
+    who.append(name, handle);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-secondary';
+    btn.textContent = t('whosees.unblock');
+    btn.setAttribute('aria-label', t('whosees.unblockAria', { name: label }));
+    btn.addEventListener('click', () => unblock(p, label, li, btn));
+    li.append(who, btn);
+    return li;
+  }
+
+  // Unblocking is one tap with an Undo, not a confirmation: it is easy to
+  // put back for a few seconds, and after that the person can be blocked
+  // again from Friends.
+  async function unblock(p, label, li, btn) {
+    btn.disabled = true;
+    try {
+      const res = await call('/crew/unblock', { method: 'POST', body: JSON.stringify({ username: p.username }) });
+      if (!res.ok) throw new Error(String(res.status));
+    } catch {
+      btn.disabled = false;
+      if (window.Toast) Toast.show(t('crew.error'));
+      return;
+    }
+    const next = li.nextElementSibling || li.previousElementSibling;
+    li.remove();
+    if (next) {
+      next.querySelector('button').focus();
+    } else {
+      $('whoseesBlockedEmpty').classList.remove('hidden');
+      $('whoseesBlockedEmpty').focus();
+    }
+    if (window.Toast) Toast.show(t('whosees.unblocked', { name: label }), {
+      action: {
+        label: t('checklist.undo'),
+        onClick: async () => {
+          await call('/crew/block', { method: 'POST', body: JSON.stringify({ username: p.username }) }).catch(() => {});
+          await refreshBlocked();
+        },
+      },
+    });
+  }
+
   function init() {
     window.addEventListener('climby:settings-opened', refresh);
     window.addEventListener('climby:lang-changed', refresh);
+    window.addEventListener('climby:settings-opened', refreshBlocked);
+    window.addEventListener('climby:lang-changed', refreshBlocked);
     const btn = $('whoseesFriendsBtn');
     if (btn) btn.addEventListener('click', () => {
       if (window.AccountUI) AccountUI.close();
@@ -43,7 +131,7 @@ const WhoSees = (() => {
   }
 
   document.addEventListener('DOMContentLoaded', init);
-  return { refresh };
+  return { refresh, refreshBlocked };
 })();
 
 window.WhoSees = WhoSees;

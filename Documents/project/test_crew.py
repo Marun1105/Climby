@@ -221,6 +221,35 @@ def test_a_block_is_total_and_silent():
     assert client.post("/crew/requests", json={"username": "blocker_a"}, headers=hb).status_code == 404
 
 
+def test_the_blocked_list_shows_only_your_own_blocks_and_unblock_lifts_them():
+    """GAP-01: a block could not be undone, and nobody could see whom they had blocked."""
+    _, ha = _login("crew-bla@example.com")
+    _, hb = _login("crew-blb@example.com")
+    _, hc = _login("crew-blc@example.com")
+    _setup(ha, "list_a"); _setup(hb, "list_b"); _setup(hc, "list_c")
+    _friends(ha, hb, "list_b", "list_a")
+    client.post("/crew/block", json={"username": "list_b"}, headers=ha)
+    client.post("/crew/block", json={"username": "list_a"}, headers=hc)
+    mine = client.get("/crew/blocked", headers=ha).json()
+    assert [(p["username"], p["name"]) for p in mine] == [("list_b", "Crew-Blb")]
+    assert client.get("/crew/blocked", headers=hb).json() == [], "being blocked is never shown"
+    assert client.get("/crew/search?q=list_c", headers=ha).json() == [], "c's block on a still holds"
+
+    assert client.post("/crew/unblock", json={"username": "@List_B"}, headers=ha).json() == {"status": "ok"}
+    assert client.get("/crew/blocked", headers=ha).json() == []
+    assert [p["username"] for p in client.get("/crew/search?q=list_b", headers=ha).json()] == ["list_b"]
+    assert client.get("/crew", headers=ha).json()["friends"] == [], "unblocking does not restore the friendship"
+    # someone else's block cannot be lifted from the blocked side
+    client.post("/crew/unblock", json={"username": "list_c"}, headers=ha)
+    assert [p["username"] for p in client.get("/crew/blocked", headers=hc).json()] == ["list_a"]
+
+
+def test_unblock_does_not_say_whether_a_username_exists():
+    _, h = _login("crew-bln@example.com")
+    _setup(h, "list_n")
+    assert client.post("/crew/unblock", json={"username": "no_such_person"}, headers=h).json() == {"status": "ok"}
+
+
 def test_unfriend_and_decline():
     _, ha = _login("crew-ua@example.com")
     _, hb = _login("crew-ub@example.com")

@@ -712,6 +712,13 @@
           <p><span data-i18n="whosees.friendsPoints">Точките ти и дните подред:</span> <b id="whoseesPoints">—</b></p>
           <button id="whoseesFriendsBtn" class="btn-secondary" type="button" data-i18n="whosees.friendsBtn">Промени в „Приятели“</button>
         </div>
+        <!-- People you blocked, with Unblock (GAP-01). Filled by whosees.js. -->
+        <div class="whosees-block" id="whoseesBlocked" aria-labelledby="whoseesBlockedTitle">
+          <strong id="whoseesBlockedTitle" data-i18n="whosees.blockedTitle">Blocked</strong>
+          <p data-i18n="whosees.blockedHint">They can't find you, see you or send you requests, and they are not told. Unblocking doesn't make you friends again.</p>
+          <ul id="whoseesBlockedList" class="blocked-list"></ul>
+          <p id="whoseesBlockedEmpty" class="blocked-empty" tabindex="-1" data-i18n="whosees.blockedEmpty">Nobody is blocked.</p>
+        </div>
         <div class="whosees-block">
           <strong data-i18n="whosees.adultsTitle">Родител или учител, с когото си се свързал с код</strong>
           <p data-i18n="whosees.adultsSee">Виждат само числа: колко задачи са свършени, колко чакат и колко са закъснели, колко минути си учил през последните 7 дни и колко дни подред.</p>

@@ -5932,3 +5932,18 @@ html[data-reading="easy"] .chat-msg p { max-width: 58ch; }
 #setHelp .help-thanks-actions { display: flex; align-items: center; gap: 12px; }
 #setHelp .help-thanks-actions .settings-note { flex: 1; margin: 0; }
 #setHelp .help-address { color: var(--text); font-weight: 500; user-select: all; overflow-wrap: anywhere; }
+
+/* Settings › Who can see what › Blocked (GAP-01) */
+.whosees-block .blocked-list { list-style: none; margin: 10px 0 0; padding: 0; }
+.whosees-block .blocked-list li {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.whosees-block .blocked-who { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.whosees-block .blocked-who strong { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+.whosees-block .blocked-who small { font-size: 12.5px; color: var(--text-dim); overflow-wrap: anywhere; }
+.whosees-block .blocked-list .btn-secondary { margin-top: 0; flex: none; }
+.whosees-block .blocked-empty { margin-top: 8px; font-style: italic; }
+.whosees-block .blocked-empty:focus { outline: none; }
+.whosees-block .blocked-empty.hidden { display: none; }

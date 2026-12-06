@@ -1708,3 +1708,16 @@ def test_help_and_contact_is_reachable_and_reports_in_one_tap():
     assert "navigator.userAgent" in js and "userAgent," not in js, "only the OS name leaves the device"
     css = _read("style.css")
     assert ":first-child + a.btn-secondary" in css, "a link in a settings row sits where a button would"
+
+
+def test_blocked_people_are_listed_with_unblock_and_undo():
+    """GAP-01: a block was final and invisible. Who can see what lists your
+    blocks; Unblock is one tap with Undo, and focus never drops to the page."""
+    html = _read("index.html")
+    blocked = html.split('id="whoseesBlocked"', 1)[1].split("</div>", 1)[0]
+    assert 'id="whoseesBlockedList"' in blocked and 'id="whoseesBlockedEmpty"' in blocked
+    js = _read("whosees.js")
+    assert "call('/crew/blocked')" in js and "'/crew/unblock'" in js
+    assert "label: t('checklist.undo')" in js and "'/crew/block'" in js
+    assert "next.querySelector('button').focus()" in js and "$('whoseesBlockedEmpty').focus()" in js
+    assert "climby:settings-opened', refreshBlocked" in js

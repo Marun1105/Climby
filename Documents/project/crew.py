@@ -502,6 +502,36 @@ def block(body: UsernameIn, request: Request,
     return {"status": "ok"}
 
 
+@router.get("/blocked")
+def blocked(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The people you blocked, newest first, so a block can be undone (GAP-01).
+
+    Only your own blocks: whether someone blocked you is never shown. Works
+    without a Friends profile in good standing too, because the way out of
+    a block should not depend on a parent's switch."""
+    rows = (db.query(User.username, User.display_name, Block.created_at)
+            .join(Block, Block.blocked_id == User.id)
+            .filter(Block.blocker_id == user.id)
+            .order_by(Block.created_at.desc()).all())
+    return [{"username": u, "name": n, "since": _as_utc(at).isoformat() if at else None} for u, n, at in rows]
+
+
+@router.post("/unblock")
+def unblock(body: UsernameIn, request: Request,
+            user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Lifts your block. It does not make you friends again, and a block the
+    other person placed on you stays. The same answer whatever the name."""
+    rate_limit.enforce(request, "crew-block", max_calls=30, window_seconds=3600,
+                       message="Too many attempts. Please wait a moment.", user=user)
+    name = body.username.strip().lstrip("@").lower()
+    other = db.query(User).filter(func.lower(User.username) == name).first()
+    if other is not None:
+        db.query(Block).filter(Block.blocker_id == user.id, Block.blocked_id == other.id) \
+            .delete(synchronize_session=False)
+        _commit(db)
+    return {"status": "ok"}
+
+
 # ---------------------------------------------------------------------------
 # cheering, live, breaks
 # ---------------------------------------------------------------------------
