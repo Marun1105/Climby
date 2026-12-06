@@ -466,13 +466,26 @@ def verify_email(body: VerifyEmailRequest, request: Request, db: Session = Depen
     # беше готов начин да се провери кой адрес има профил в Climby.
     # Съобщението остава полезно: покрива и трите неща, които наистина може да
     # са се объркали, вместо да оставя детето да гадае.
-    BAD_CODE = ("That code is incorrect or has expired. Check the email address you "
-                "entered, request a new code, or simply sign in if your account is "
-                "already verified. After several attempts in a row, wait about "
-                "fifteen minutes.")
+    BAD_CODE = ("That code is incorrect or has expired, or the password is not the one "
+                "you chose when signing up. Check the email address you entered, request "
+                "a new code, or simply sign in if your account is already verified. After "
+                "several attempts in a row, wait about fifteen minutes.")
+    if body.password is None:
+        raise HTTPException(400, "Please update Climby to the latest version to finish signing up.")
     user = db.query(User).filter(_email_matches(body.email)).first()
     if not user or user.is_email_verified:
+        security.verify_password(body.password, security.DUMMY_PASSWORD_HASH)
         security.verify_code(body.code, security.DUMMY_PASSWORD_HASH)
+        raise HTTPException(400, BAD_CODE)
+    # The code proves the mailbox; the password proves it is the same person
+    # who chose the password now on the row (SEC-03). A sign-up nobody verified
+    # is taken over by whoever registers the address last, so without this a
+    # classmate could re-register a child's address with their own password
+    # moments after the child did, and the child's code would switch on the
+    # classmate's password. With it, the child's verification fails, and
+    # signing up again puts the child's password back.
+    if not security.verify_password(body.password, user.password_hash):
+        security.verify_code(body.code, security.DUMMY_PASSWORD_HASH)   # same time as the other two paths
         raise HTTPException(400, BAD_CODE)
     if not _consume_code(db, user, CodePurpose.verify_email, body.code):
         raise HTTPException(400, BAD_CODE)

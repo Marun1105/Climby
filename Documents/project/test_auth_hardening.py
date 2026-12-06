@@ -157,7 +157,7 @@ def test_a_confirmed_email_signs_in_without_waiting_for_an_sms(codes):
     """SMS is not configured on Render. When the token waited for an SMS code,
     every new account could be created and never used."""
     assert _register("sms-required@example.com", username="sms.user").status_code == 200
-    email_result = client.post("/auth/verify-email", json={
+    email_result = client.post("/auth/verify-email", json={"password": "testpass123", 
         "email": "sms-required@example.com", "code": codes[-1],
     })
     assert email_result.status_code == 200, email_result.text
@@ -196,7 +196,7 @@ def test_resending_the_phone_code_says_nothing_about_the_account(monkeypatch, co
     """Unauthenticated: the reply must not tell a real account from a made-up
     address, or a failed SMS from a sent one."""
     assert _register("sms-retry@example.com").status_code == 200
-    assert client.post("/auth/verify-email", json={
+    assert client.post("/auth/verify-email", json={"password": "testpass123", 
         "email": "sms-retry@example.com", "code": codes[-1],
     }).status_code == 200
 
@@ -216,7 +216,7 @@ def test_resending_the_phone_code_says_nothing_about_the_account(monkeypatch, co
 
 def test_invalid_and_expired_registration_sms_codes_do_not_verify_phone(codes):
     assert _register("sms-invalid@example.com").status_code == 200
-    assert client.post("/auth/verify-email", json={
+    assert client.post("/auth/verify-email", json={"password": "testpass123", 
         "email": "sms-invalid@example.com", "code": codes[-1],
     }).status_code == 200
     assert client.post("/auth/resend-registration-phone",
@@ -461,16 +461,16 @@ def test_resend_code_answers_the_same_for_known_and_unknown_addresses():
 def test_verify_email_answers_the_same_for_known_and_unknown_addresses():
     _register("enum2-known@example.com")
     rate_limit._hits.clear()
-    known = client.post("/auth/verify-email", json={"email": "enum2-known@example.com", "code": "123456"})
+    known = client.post("/auth/verify-email", json={"password": "testpass123", "email": "enum2-known@example.com", "code": "123456"})
     rate_limit._hits.clear()
-    unknown = client.post("/auth/verify-email", json={"email": "enum2-nobody@example.com", "code": "123456"})
+    unknown = client.post("/auth/verify-email", json={"password": "testpass123", "email": "enum2-nobody@example.com", "code": "123456"})
     assert known.status_code == unknown.status_code == 400
     assert known.json() == unknown.json()
 
     # и вече потвърденият акаунт не се отличава по отговора си
     _mark_verified("enum2-known@example.com")
     rate_limit._hits.clear()
-    done = client.post("/auth/verify-email", json={"email": "enum2-known@example.com", "code": "123456"})
+    done = client.post("/auth/verify-email", json={"password": "testpass123", "email": "enum2-known@example.com", "code": "123456"})
     assert (done.status_code, done.json()) == (400, unknown.json())
 
 
@@ -793,7 +793,7 @@ def test_the_lock_does_not_reveal_which_addresses_exist(codes):
         out = []
         for _ in range(auth.MAX_CODE_ATTEMPTS + 2):
             rate_limit._hits.clear()
-            r = client.post("/auth/verify-email", json={"email": address, "code": "000000"})
+            r = client.post("/auth/verify-email", json={"password": "testpass123", "email": address, "code": "000000"})
             out.append((r.status_code, r.json().get("detail")))
         return out
 
@@ -849,11 +849,11 @@ def test_a_locked_account_takes_as_long_as_an_unknown_address():
     for _ in range(auth.MAX_CODE_ATTEMPTS + 1):
         rate_limit._hits.clear()
         client.post("/auth/verify-email",
-                    json={"email": "lockedtiming@example.com", "code": "111111"})
+                    json={"password": "testpass123", "email": "lockedtiming@example.com", "code": "111111"})
 
     def attempt(address):
         return lambda: client.post("/auth/verify-email",
-                                   json={"email": address, "code": "111111"})
+                                   json={"password": "testpass123", "email": address, "code": "111111"})
 
     locked = _median_ms(attempt("lockedtiming@example.com"))
     unknown = _median_ms(attempt("locked-nobody@example.com"))
@@ -965,9 +965,36 @@ def test_registering_over_an_unverified_account_replaces_its_password(codes):
     email = "takeover-kid@example.com"
     assert _register(email, "stranger-pass-1").status_code == 200
     assert _register(email, "child-pass-2").status_code == 200
-    assert client.post("/auth/verify-email", json={"email": email, "code": codes[-1]}).status_code == 200
+    assert client.post("/auth/verify-email", json={"password": "child-pass-2", "email": email, "code": codes[-1]}).status_code == 200
     assert _login(email, "stranger-pass-1").status_code == 401
     assert _login(email, "child-pass-2").status_code == 200
+
+
+
+def test_a_late_registrant_cannot_activate_the_account_with_their_password(codes):
+    """SEC-03, the other way round: the child signs up, a classmate registers
+    the same address a minute later with their own password (allowed: the row
+    is still unverified), and the child types the newest code from the inbox.
+    That used to switch the account on with the CLASSMATE's password."""
+    email = "takeover-late@example.com"
+    assert _register(email, "child-pass-3").status_code == 200
+    assert _register(email, "stranger-pass-4").status_code == 200
+    rate_limit._hits.clear()
+    res = client.post("/auth/verify-email", json={"email": email, "code": codes[-1], "password": "child-pass-3"})
+    assert res.status_code == 400 and "password" in res.json()["detail"]
+    assert not _find(email).is_email_verified
+    # The child signs up again: their password is back, and the code works.
+    assert _register(email, "child-pass-3").status_code == 200
+    rate_limit._hits.clear()
+    assert client.post("/auth/verify-email", json={"email": email, "code": codes[-1], "password": "child-pass-3"}).status_code == 200
+    assert _login(email, "stranger-pass-4").status_code == 401
+    assert _login(email, "child-pass-3").status_code == 200
+
+
+def test_an_old_client_is_told_to_update_rather_than_given_a_422():
+    rate_limit._hits.clear()
+    res = client.post("/auth/verify-email", json={"email": "old-client@example.com", "code": "123456"})
+    assert res.status_code == 400 and "update" in res.json()["detail"].lower()
 
 
 def test_a_taken_username_is_refused_whether_or_not_the_address_has_an_account():

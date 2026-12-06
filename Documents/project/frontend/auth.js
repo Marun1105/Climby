@@ -106,8 +106,8 @@ const Auth = (() => {
     return (user && user.role) || 'student';
   }
 
-  async function verifyEmail(email, code) {
-    return _post('/auth/verify-email', { email, code });
+  async function verifyEmail(email, code, password) {
+    return _post('/auth/verify-email', { email, code, password });
   }
 
   async function verifyRegistrationPhone(email, code) {
@@ -141,6 +141,10 @@ const Auth = (() => {
   // ---------- UI ----------
 
   let pendingVerifyEmail = null;
+  // The password just typed at sign-up, kept in memory until the code is in:
+  // the server checks both, so only the person who chose this password can
+  // switch the account on (SEC-03). Never written anywhere.
+  let pendingVerifyPassword = null;
   let pendingPhoneEmail = null;
   let pendingResetEmail = null;
 
@@ -379,6 +383,7 @@ const Auth = (() => {
       // отваряне — пътува с регистрацията, вместо да се пита пак.
       await register(username, email, password, 'student', username, phone, null);
       pendingVerifyEmail = email;
+      pendingVerifyPassword = password;
       showForm('verify');
     } catch (err) {
       setError(err.message);
@@ -408,7 +413,7 @@ const Auth = (() => {
       return;
     }
     try {
-      const result = await verifyEmail(pendingVerifyEmail, code);
+      const result = await verifyEmail(pendingVerifyEmail, code, pendingVerifyPassword);
       if (result.status === 'phone_verification_required') {
         pendingPhoneEmail = pendingVerifyEmail;
         showForm('verifyPhone');
@@ -416,6 +421,7 @@ const Auth = (() => {
       } else {
         _setSession(result.token, result.user, true);
         pendingVerifyEmail = null;
+        pendingVerifyPassword = null;
       }
     } catch (err) {
       setError(err.message);
@@ -432,6 +438,7 @@ const Auth = (() => {
     try {
       await verifyRegistrationPhone(pendingPhoneEmail, code);
       pendingVerifyEmail = null;
+      pendingVerifyPassword = null;
       pendingPhoneEmail = null;
     } catch (err) {
       setError(err.message);
@@ -525,6 +532,7 @@ const Auth = (() => {
     usernameState = 'unknown';
     usernameStatus(null);
     pendingVerifyEmail = null;
+    pendingVerifyPassword = null;
     pendingPhoneEmail = null;
     pendingResetEmail = null;
     showForm('login');

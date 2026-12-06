@@ -116,6 +116,9 @@ class RegisterRequest(BaseModel):
 class VerifyEmailRequest(BaseModel):
     email: EmailStr
     code: str = Field(max_length=12)
+    # The password typed at sign-up (SEC-03). Optional only so that an old
+    # client gets a sentence telling it to update instead of a 422.
+    password: Optional[str] = Field(default=None, max_length=200)
 
 
 class ResendCodeRequest(BaseModel):
