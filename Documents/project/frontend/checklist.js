@@ -336,12 +336,15 @@ const Checklist = (() => {
   }
 
   // An action failed (a tick, an add, an undo) — the list itself is fine.
-  // Say so and draw the list again; showListError below empties the whole
-  // list and is only for when the list could not be loaded at all.
+  // Say so and draw the list again from what is already here, then ask the
+  // server. Offline the fetch fails too, and render() keeps the drawn list
+  // instead of emptying it (UI-01): showListError below is only for when the
+  // list could not be loaded at all.
   function showActionError(err) {
     const msg = (err && err.message) || t('checklist.errLoad');
     if (!window.Toast) { showListError(err); return; }
     Toast.show(msg);
+    if (lastTasks) drawList(lastTasks);
     render();
   }
 
@@ -429,11 +432,21 @@ const Checklist = (() => {
       allTasks = await api('/tasks');
     } catch (err) {
       if (seq !== renderSeq) return;
-      showListError(err);
+      // A list this account already loaded stays on screen: offline is not
+      // a reason to show a student an empty Homework page.
+      if (lastTasks) drawList(lastTasks);
+      else showListError(err);
       return;
     }
     if (seq !== renderSeq) return;
     lastTasks = allTasks;
+    drawList(allTasks);
+  }
+
+  // Draws a list that is already in hand; never fetches.
+  function drawList(allTasks) {
+    const list = $('taskList');
+    const empty = $('taskEmpty');
     updateBadge(allTasks);
 
     let pending = allTasks.filter(t => !t.done);

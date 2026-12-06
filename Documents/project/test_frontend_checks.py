@@ -1587,3 +1587,18 @@ def test_formulas_go_back_into_text_nodes_only():
     # the old way: a string replace on the sanitised HTML
     assert ".sanitize(marked.parse(lifted)).replace" not in src.replace("\n", "")
     assert "return html.replace(" not in src
+
+
+def test_a_failed_fetch_keeps_the_homework_list_on_screen():
+    """UI-01: offline, one failed add re-fetched /tasks, that failed as well,
+    and showListError emptied the whole list under "Climby keeps working
+    offline". A list already loaded for this account is redrawn instead."""
+    js = _read("checklist.js")
+    render = js.split("async function render()", 1)[1].split("function drawList(", 1)[0]
+    assert "if (lastTasks) drawList(lastTasks);" in render
+    assert "else showListError(err);" in render
+    action = js.split("function showActionError(", 1)[1].split("function showListError(", 1)[0]
+    assert "drawList(lastTasks)" in action
+    # drawList only draws: a fetch inside it would bring the bug back
+    draw = js.split("function drawList(", 1)[1].split("\n  async function ", 1)[0]
+    assert "api(" not in draw
