@@ -1,0 +1,96 @@
+# Nightly, encrypted copy of the production database (GAP-02).
+#
+# There was no backup at all: the Render database that expired on
+# 3 September 2026 could not even be dumped once it was suspended. This takes
+# a pg_dump every night, checks that it is a real dump, encrypts it with a
+# passphrase only you know, and keeps it as a workflow artifact for 14 days.
+#
+# The repository is public, and so are its artifacts to anyone signed in to
+# GitHub. That is why the dump never leaves this job unencrypted, and why the
+# passphrase has to be long. A backup nobody has restored is a hope, not a
+# backup: the restore drill is in desktop/RELEASE.md, section 7.
+#
+# Secrets (Settings > Secrets and variables > Actions):
+#   BACKUP_DATABASE_URL  a read-only role on the direct (not -pooler) Neon host
+#   BACKUP_PASSPHRASE    at least 24 characters, kept in your password manager
+name: Database backup
+
+on:
+  schedule:
+    # 02:17 UTC: night in Bulgaria, and off the top of the hour, when GitHub
+    # delays scheduled runs the most.
+    - cron: '17 2 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The secrets are given to the three steps that need them, never to the
+    # upload action.
+    steps:
+      - name: Check the secrets
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$PASS" ]; then
+            echo "::error::Set BACKUP_DATABASE_URL and BACKUP_PASSPHRASE. See desktop/RELEASE.md, section 7."
+            exit 1
+          fi
+          if [ "${#PASS}" -lt 24 ]; then
+            echo "::error::BACKUP_PASSPHRASE is shorter than 24 characters. The artifacts of a public repository can be downloaded by anyone signed in to GitHub."
+            exit 1
+          fi
+
+      # pg_dump refuses a server newer than itself, so the client follows the
+      # server's major version instead of whatever the runner has.
+      - name: Install the matching pg_dump
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          major=$(psql "$DATABASE_URL" -tAc 'show server_version_num' | cut -c1-2)
+          sudo apt-get install -y -qq "postgresql-client-$major"
+          echo "PGBIN=/usr/lib/postgresql/$major/bin" >> "$GITHUB_ENV"
+
+      - name: Dump, check and encrypt
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          "$PGBIN/pg_dump" "$DATABASE_URL" --format=custom --no-owner --no-privileges --file climby.dump
+          # A dump that cannot be read back, or holds no accounts, is not a backup.
+          # (to a file: grep -q closing the pipe early would trip pipefail)
+          "$PGBIN/pg_restore" --list climby.dump > contents.txt
+          grep -q 'TABLE DATA public users ' contents.txt
+          size=$(stat -c %s climby.dump)
+          echo "Dump: $size bytes"
+          if [ "$size" -lt 10000 ]; then
+            echo "::error::The dump is only $size bytes."
+            exit 1
+          fi
+          out="climby-$(date -u +%Y-%m-%d).dump.gpg"
+          gpg --batch --yes --pinentry-mode loopback --symmetric --cipher-algo AES256 \
+              --passphrase-fd 3 --output "$out" climby.dump 3<<<"$PASS"
+          shred -u climby.dump
+          echo "ARTIFACT=$out" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: climby-db-${{ github.run_id }}
+          path: ${{ env.ARTIFACT }}
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error

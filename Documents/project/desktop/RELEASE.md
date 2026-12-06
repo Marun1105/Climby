@@ -188,6 +188,53 @@ machine; on this one, use the workflow.
 The AppImage needs no installation — mark it executable and run it. It
 updates itself from GitHub Releases the same way Windows does.
 
+## 7. Database backups and the restore drill
+
+Not a release step, but it lives here so it is read as often. GAP-02: until
+December 2026 there was no backup at all.
+
+**What runs.** `.github/workflows/db-backup.yml` dumps the production
+database every night at 02:17 UTC, checks the dump can be read back and holds
+the `users` table, encrypts it (gpg, AES-256, your passphrase) and keeps it as
+a workflow artifact for 14 days. Neon's own restore window is a second,
+separate copy; check how long it is on your plan.
+
+**One-time setup.**
+
+1. In Neon's SQL editor, create a role that can read and not write:
+   ```sql
+   CREATE ROLE climby_backup LOGIN PASSWORD '…a long random one…';
+   GRANT pg_read_all_data TO climby_backup;
+   ```
+2. In GitHub → Settings → Secrets and variables → Actions, add
+   - `BACKUP_DATABASE_URL`: that role on the **direct** host (no `-pooler`),
+     with `?sslmode=require`;
+   - `BACKUP_PASSPHRASE`: at least 24 characters. Keep it in your password
+     manager. The repository is public, so its artifacts can be downloaded by
+     anyone signed in to GitHub: the passphrase is the only lock.
+3. Actions → *Database backup* → Run workflow, and check it goes green.
+
+Until both secrets exist the nightly run fails on purpose, so a missing
+backup shows up as a red run instead of silence.
+
+**The restore drill (do it once now, then every few months).** Restore into
+a new, empty database, never into production: a Neon branch with its tables
+dropped, or a local Postgres of the same major version.
+
+```bash
+gh run download <run-id> -n climby-db-<run-id>
+tools/restore_drill.sh climby-YYYY-MM-DD.dump.gpg "postgresql://…/climby_drill"
+```
+
+The script asks for the passphrase, refuses a database that already has
+tables, restores, and prints the rows per table and the time taken. Compare
+`users` and `tasks` with production, then write the date and the time here.
+
+| Date | Source | Restored into | Time | Rows match |
+|---|---|---|---|---|
+| 6 Dec 2026 | local Postgres 16 with the demo accounts (rehearsal, not production) | empty local database | ~1 s | yes (users 3, tasks 9, focus_sessions 3) |
+| | **production, first real drill** | | | |
+
 ---
 
 ## Message for friends (to copy)
