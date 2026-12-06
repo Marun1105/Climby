@@ -23,7 +23,7 @@ from db import get_db
 from models import (
     Block, ClassroomMember, Classroom, CodeAttempt, FamilyInvite, FamilyLink, FocusSession,
     FriendRequest, Friendship, HoldEntry, SocialProfile,
-    OAuthIdentity, PairRequest, PairedDevice, PhonePhoto, ProblemBrief, ScanHistory, Task, User,
+    OAuthIdentity, PairRequest, PairedDevice, PhonePhoto, ProblemBrief, ProblemReport, ScanHistory, Task, User,
     VerificationCode,
 )
 from schemas import ProfileUpdate, UserOut
@@ -144,6 +144,7 @@ def export_data(
     classes_own = db.query(Classroom).filter(Classroom.teacher_user_id == user.id).all()
     devices = db.query(PairedDevice).filter(PairedDevice.user_id == user.id).all()
     identities = db.query(OAuthIdentity).filter(OAuthIdentity.user_id == user.id).all()
+    problems = db.query(ProblemReport).filter(ProblemReport.user_id == user.id).order_by(ProblemReport.created_at).all()
 
     data = {
         "exported_at": _iso(datetime.now(timezone.utc)),
@@ -190,6 +191,10 @@ def export_data(
             "teaching": [{"name": c.name, "created_at": _iso(c.created_at)} for c in classes_own],
         },
         "linked_phones": [{"name": d.name, "since": _iso(d.created_at)} for d in devices],
+        "problem_reports": [{
+            "screen": p.screen, "app_version": p.app_version, "device": p.platform,
+            "note": p.note, "at": _iso(p.created_at),
+        } for p in problems],
         "crew": _crew_export(db, user),
     }
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -279,6 +284,7 @@ def delete_account(
     db.query(Task).filter(Task.user_id == uid).delete(synchronize_session=False)
     db.query(ScanHistory).filter(ScanHistory.user_id == uid).delete(synchronize_session=False)
     db.query(ProblemBrief).filter(ProblemBrief.user_id == uid).delete(synchronize_session=False)
+    db.query(ProblemReport).filter(ProblemReport.user_id == uid).delete(synchronize_session=False)
     db.query(FocusSession).filter(FocusSession.user_id == uid).delete(synchronize_session=False)
     db.query(VerificationCode).filter(VerificationCode.user_id == uid).delete(synchronize_session=False)
     db.query(CodeAttempt).filter(CodeAttempt.user_id == uid).delete(synchronize_session=False)

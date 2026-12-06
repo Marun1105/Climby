@@ -445,6 +445,25 @@ class Block(Base):
     created_at = Column(DateTime(timezone=True), default=_now)
 
 
+class ProblemReport(Base):
+    """"Report a problem" from Help & contact (GAP-01).
+
+    One tap files it with what a developer needs and nothing else: the screen
+    the person was on, the app version, the kind of device. A note is
+    optional and can be added afterwards. Guests can report too (no user_id);
+    no address or full user agent is kept."""
+    __tablename__ = "problem_reports"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = Column(String, ForeignKey("users.id"), nullable=True, index=True)
+    screen = Column(String(40), nullable=False)
+    app_version = Column(String(40), nullable=False)
+    platform = Column(String(60), nullable=False)
+    lang = Column(String(5), nullable=True)
+    note = Column(String, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_now, index=True)
+
+
 class HoldEntry(Base):
     """Every hold earned (or, later, spent), so a balance can always be recomputed.
 

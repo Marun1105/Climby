@@ -292,7 +292,8 @@ def get_current_user_optional(
 
 
 TERMS_NEEDED = "Please agree to the Terms and the Privacy policy to continue."
-ROLE_LOCKED = "Your account type is already set. If it is wrong, write to us and we will change it."
+ROLE_LOCKED = ("Your account type is already set. If it is wrong, write to us from Settings › Help & contact "
+               "and we will change it.")
 
 
 # Is this username free? Asked by the sign-up form a moment after the person

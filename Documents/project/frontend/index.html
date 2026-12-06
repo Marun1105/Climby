@@ -298,6 +298,7 @@
       <button type="button" class="settings-nav-link" data-settings-jump="setClass" data-settings-role="teacher student" data-i18n="nav.classes">Class</button>
       <button type="button" class="settings-nav-link" data-settings-jump="setWhoSees" data-settings-role="student" data-i18n="whosees.title">Кой какво вижда</button>
       <button type="button" class="settings-nav-link" data-settings-jump="setApp" data-i18n="settings.secApp">The app</button>
+      <button type="button" class="settings-nav-link" data-settings-jump="setHelp" data-i18n="help.title">Help &amp; contact</button>
     </nav>
     <div class="settings-main">
     <!-- The account comes first: who you are, your photo, your password, your
@@ -756,6 +757,38 @@
       <div id="settingsDevices" class="device-list"></div>
     </div>
     </section>
+    <!-- Help & contact (GAP-01): a few answers, a one-tap problem report, and
+         a real address. Open to guests too: they can be stuck as well. -->
+    <section class="settings-group" id="setHelp">
+    <h3 class="settings-section" data-i18n="help.title">Help &amp; contact</h3>
+    <div class="settings-row settings-row-stack" data-icon="help">
+      <span data-i18n="help.faqTitle">Quick answers</span>
+      <div class="help-faq">
+        <details><summary data-i18n="help.q1">I forgot my password</summary><p data-i18n="help.a1"></p></details>
+        <details><summary data-i18n="help.q2">Someone in Friends worries me</summary><p data-i18n="help.a2"></p></details>
+        <details><summary data-i18n="help.q3">Does the camera record me?</summary><p data-i18n="help.a3"></p></details>
+        <details><summary data-i18n="help.q4">How do I get my data or delete my account?</summary><p data-i18n="help.a4"></p></details>
+      </div>
+    </div>
+    <div class="settings-row" data-icon="flag">
+      <span><span data-i18n="help.reportTitle">Report a problem</span><br><small class="settings-note" data-i18n="help.reportHint">One tap sends it, with the screen you were on, the app version and the kind of device. Nothing else.</small></span>
+      <button id="helpReportBtn" class="btn-secondary tour-replay" type="button" data-i18n="help.reportBtn">Report</button>
+    </div>
+    <p id="helpReportError" class="settings-note is-error help-report-error hidden" role="alert"></p>
+    <div id="helpReportThanks" class="help-thanks hidden">
+      <p class="help-thanks-title" role="status"><span aria-hidden="true">✓</span> <span data-i18n="help.thanks">Thanks, we got it.</span></p>
+      <label for="helpReportNote" class="help-thanks-label" data-i18n="help.moreLabel">Want to tell us more? (optional)</label>
+      <textarea id="helpReportNote" rows="3" maxlength="2000" data-i18n-placeholder="help.morePlaceholder"></textarea>
+      <div class="help-thanks-actions">
+        <span id="helpReportNoteStatus" class="settings-note" role="status" aria-live="polite" tabindex="-1"></span>
+        <button id="helpReportNoteBtn" class="btn-secondary" type="button" data-i18n="help.moreSend">Send</button>
+      </div>
+    </div>
+    <div class="settings-row" data-icon="mail">
+      <span><span data-i18n="help.writeTitle">Write to us</span><br><small class="settings-note"><span data-i18n="help.writeHint">A question, a mistake in your account, or someone who worries you. We answer within a few days.</span><br><span class="help-address">martin.hr.original11@gmail.com</span></small></span>
+      <a class="btn-secondary" href="mailto:martin.hr.original11@gmail.com" data-i18n="help.writeBtn">Email us</a>
+    </div>
+    </section>
     </div>
     </div>
   </div>
@@ -831,6 +864,10 @@
         <button id="settingsMenuBtn" class="account-menu-item" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span data-i18n="account.settings">Настройки</span>
+        </button>
+        <button id="helpMenuBtn" class="account-menu-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.9.7c0 1.7-2.5 2.2-2.5 3.6"/><path d="M12 17h.01"/></svg>
+          <span data-i18n="account.help">Help &amp; contact</span>
         </button>
         <div class="account-menu-theme">
           <span class="account-menu-theme-label" data-i18n="settings.theme">Тема</span>
@@ -1617,6 +1654,7 @@
 <script src="mirror.js"></script>
 <script src="family.js"></script>
 <script src="whosees.js"></script>
+<script src="support.js"></script>
 <script src="classes.js"></script>
 <script src="welcome.js"></script>
 <script src="onboarding.js"></script>

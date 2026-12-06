@@ -245,6 +245,7 @@ function buildMenu() {
       submenu: [
         { label: 'Check for Updates', click: () => checkForUpdatesManually() },
         { label: 'Privacy Policy', click: () => shell.openExternal('https://marun1105.github.io/my-project/privacy.html') },
+        { label: 'Contact Us', click: () => shell.openExternal('mailto:martin.hr.original11@gmail.com') },
         { type: 'separator' },
         {
           label: 'About Climby',

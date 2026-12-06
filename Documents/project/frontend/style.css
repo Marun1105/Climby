@@ -4851,7 +4851,8 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
   margin: 0;
 }
 #settingsOverlay .settings-row:not(.settings-row-stack) > .settings-control,
-#settingsOverlay .settings-row:not(.settings-row-stack) > :first-child + button {
+#settingsOverlay .settings-row:not(.settings-row-stack) > :first-child + button,
+#settingsOverlay .settings-row:not(.settings-row-stack) > :first-child + a.btn-secondary {
   grid-column: 2;
   grid-row: 1;
   align-self: center;
@@ -5061,9 +5062,11 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
   #settingsOverlay .settings-row:not(.settings-row-stack) > :first-child + button,
   #settingsOverlay .settings-row:not(.settings-row-stack):has(> .settings-note) > .settings-control,
   #settingsOverlay .settings-row:not(.settings-row-stack):has(> .settings-note) > :first-child + button,
+  #settingsOverlay .settings-row:not(.settings-row-stack) > :first-child + a.btn-secondary,
   #settingsOverlay .settings-row-stack:has(> .theme-switch) > .theme-switch,
   #settingsOverlay .memory-actions button,
   #settingsOverlay .account-danger > #accountDeleteBtn { grid-column: 1; grid-row: auto; justify-self: stretch; }
+  #settingsOverlay .settings-row:not(.settings-row-stack) > :first-child + a.btn-secondary { justify-content: center; }
   #settingsOverlay .theme-switch { display: flex; }
   #settingsOverlay .theme-switch-option { flex: 1; }
   #settingsOverlay .settings-group > .settings-row,
@@ -5300,6 +5303,9 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
 [data-icon="trash"] { --set-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6.5h16M9.5 6.5V4h5v2.5M6.5 6.5l1 13.5h9l1-13.5'/><path d='M10 10.5v6M14 10.5v6'/></svg>"); }
 [data-icon="family"] { --set-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><circle cx='8' cy='7.5' r='3'/><circle cx='17' cy='9.5' r='2.3'/><path d='M2.5 20a5.5 5.5 0 0 1 11 0M14 20a3.8 3.8 0 0 1 7.5 0'/></svg>"); }
 [data-icon="class"] { --set-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M12 4 2.5 8.8 12 13.6l9.5-4.8z'/><path d='M6.5 11v4.8c0 1.6 2.5 3 5.5 3s5.5-1.4 5.5-3V11M21.5 8.8v5'/></svg>"); }
+[data-icon="help"] { --set-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='9'/><path d='M9.6 9.3a2.5 2.5 0 0 1 4.9.7c0 1.7-2.5 2.2-2.5 3.6'/><path d='M12 17h.01'/></svg>"); }
+[data-icon="flag"] { --set-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M5 21V4'/><path d='M5 4.5h12l-2.5 4 2.5 4H5'/></svg>"); }
+[data-icon="mail"] { --set-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='5' width='18' height='14' rx='2.5'/><path d='m3.8 6.8 8.2 6 8.2-6'/></svg>"); }
 #settingsOverlay .settings-row[data-icon] > :first-child,
 #settingsOverlay .settings-section[data-icon] {
   display: flex; align-items: center; gap: 12px; position: relative;
@@ -5862,3 +5868,67 @@ html[data-reading="easy"] .chat-msg p { max-width: 58ch; }
 
 /* Settings shows one category at a time; the list on the left chooses. */
 #settingsOverlay .settings-group:not(.is-shown) { display: none; }
+
+
+/* ---------- Help & contact (GAP-01) ---------- */
+/* Four short answers, closed by default: one line each until one is wanted. */
+#setHelp .help-faq {
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+#setHelp .help-faq details + details { border-top: 1px solid var(--border); }
+#setHelp .help-faq summary {
+  display: flex; align-items: center; gap: 12px;
+  min-height: 44px;
+  padding: 10px 16px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 14px; font-weight: 600; color: var(--text);
+}
+#setHelp .help-faq summary::-webkit-details-marker { display: none; }
+#setHelp .help-faq summary::before {
+  content: "";
+  flex: none;
+  width: 7px; height: 7px;
+  border-right: 1.8px solid var(--text-dim);
+  border-bottom: 1.8px solid var(--text-dim);
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+#setHelp .help-faq details[open] summary::before { transform: rotate(45deg); }
+#setHelp .help-faq summary:hover { background: var(--nav-hover); }
+#setHelp .help-faq summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#setHelp .help-faq p {
+  margin: 0;
+  padding: 0 16px 14px 35px;
+  font-size: 13.5px; font-weight: 400; line-height: 1.55; color: var(--text-dim);
+}
+#setHelp .help-report-error { margin: -4px 0 14px; }
+/* The thanks comes first, the box to say more second: the report is
+   already filed, so leaving here is fine. */
+#setHelp .help-thanks {
+  display: flex; flex-direction: column; gap: 8px;
+  margin: -2px 0 16px;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--success-soft);
+  border: 1px solid color-mix(in srgb, var(--success) 35%, transparent);
+}
+#setHelp .help-thanks.hidden { display: none; }
+#setHelp .help-thanks-title { margin: 0; font-size: 14px; font-weight: 700; color: var(--text); }
+#setHelp .help-thanks-title [aria-hidden] { color: var(--success); margin-right: 2px; }
+#setHelp .help-thanks-label { font-size: 13px; font-weight: 500; color: var(--text-dim); }
+#helpReportNote {
+  width: 100%; min-height: 76px; resize: vertical;
+  font: inherit; font-size: 14px; line-height: 1.5;
+  color: var(--text); background: var(--bg);
+  border: 1.5px solid var(--border); border-radius: var(--radius);
+  padding: 10px 12px;
+}
+#helpReportNote:focus { outline: none; border-color: var(--purple); box-shadow: 0 0 0 3px var(--accent-soft); }
+#helpReportNote:disabled { opacity: 0.7; }
+#setHelp .help-thanks-actions { display: flex; align-items: center; gap: 12px; }
+#setHelp .help-thanks-actions .settings-note { flex: 1; margin: 0; }
+#setHelp .help-address { color: var(--text); font-weight: 500; user-select: all; overflow-wrap: anywhere; }

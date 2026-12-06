@@ -296,7 +296,7 @@ def set_up(body: ProfileIn, request: Request,
         profile = candidate
     elif (profile.birth_year, profile.birth_month) != (body.birth_year, body.birth_month):
         # Set once. Otherwise the age rules are one click from meaning nothing.
-        raise HTTPException(409, "The date of birth is already set. To correct it, write to support.")
+        raise HTTPException(409, "The date of birth is already set. To correct it, write to us from Settings › Help & contact.")
 
     user.username = name
     try:

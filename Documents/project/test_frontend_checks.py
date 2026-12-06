@@ -1692,3 +1692,19 @@ def test_tick_boxes_and_the_focus_switch_have_names():
     toggle = re.search(r'<input[^>]*id="focusEnableToggle"[^>]*>', html).group(0)
     assert 'role="switch"' in toggle and 'data-i18n-aria-label="focus.toggleName"' in toggle
     assert '<label for="focusEnableToggle" id="focusToggleLabel"' in html
+
+
+def test_help_and_contact_is_reachable_and_reports_in_one_tap():
+    """GAP-01: no in-app contact, and "write to support" led nowhere. Help &
+    contact sits in Settings and in the account menu; the report is filed on
+    the first tap and the note is a second, optional step."""
+    html = _read("index.html")
+    assert 'id="setHelp"' in html and 'data-settings-jump="setHelp"' in html
+    assert 'id="helpMenuBtn"' in html and "mailto:" in html.split('id="setHelp"', 1)[1]
+    js = _read("support.js")
+    report = js.split("async function report()", 1)[1].split("\n  async function ", 1)[0]
+    assert "send('/support/problem', 'POST'" in report and "note" not in report.split("send(", 1)[0]
+    assert "AccountUI.open('setHelp')" in js
+    assert "navigator.userAgent" in js and "userAgent," not in js, "only the OS name leaves the device"
+    css = _read("style.css")
+    assert ":first-child + a.btn-secondary" in css, "a link in a settings row sits where a button would"

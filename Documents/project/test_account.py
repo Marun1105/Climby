@@ -17,7 +17,7 @@ import server  # noqa: E402
 from db import SessionLocal  # noqa: E402
 from models import (  # noqa: E402
     Classroom, ClassroomMember, FamilyLink, FocusSession, OAuthIdentity, PairedDevice,
-    PhonePhoto, ScanHistory, Task, User,
+    PhonePhoto, ProblemReport, ScanHistory, Task, User,
 )
 
 client = TestClient(server.app)
@@ -55,6 +55,8 @@ def _fill(uid):
     db.add(dev)
     db.flush()
     db.add(PhonePhoto(user_id=uid, device_id=dev.id, data="abc"))
+    db.add(ProblemReport(user_id=uid, screen="checklist", app_version="1.4.0", platform="Windows, desktop app",
+                         note="The list is empty"))
     db.commit()
     db.close()
 
@@ -119,6 +121,8 @@ def test_the_export_is_everything_the_policy_says_and_downloads_as_a_file():
     assert data["questions"][0] == {**data["questions"][0], "question": "What is 7x8?", "answer": "56"}
     assert data["study_sessions"][0]["duration_seconds"] == 900
     assert data["linked_phones"][0]["name"] == "iPhone"
+    assert data["problem_reports"][0] == {**data["problem_reports"][0], "screen": "checklist",
+                                          "device": "Windows, desktop app", "note": "The list is empty"}
     # and nothing the policy says is not kept
     assert "data" not in str(data["linked_phones"]), "phone photo bytes must never be in an export"
 
@@ -151,6 +155,7 @@ def _count_everything(uid):
         "sessions": db.query(FocusSession).filter(FocusSession.user_id == uid).count(),
         "devices": db.query(PairedDevice).filter(PairedDevice.user_id == uid).count(),
         "photos": db.query(PhonePhoto).filter(PhonePhoto.user_id == uid).count(),
+        "problem_reports": db.query(ProblemReport).filter(ProblemReport.user_id == uid).count(),
         "links": db.query(FamilyLink).filter((FamilyLink.parent_user_id == uid) | (FamilyLink.student_user_id == uid)).count(),
         "memberships": db.query(ClassroomMember).filter(ClassroomMember.student_user_id == uid).count(),
         "classes": db.query(Classroom).filter(Classroom.teacher_user_id == uid).count(),
@@ -169,7 +174,7 @@ def test_deletion_removes_everything_and_the_session_with_it():
     uid, h = _login("del2@example.com")
     _fill(uid)
     before = _count_everything(uid)
-    assert before["tasks"] == before["scans"] == before["sessions"] == before["devices"] == before["photos"] == 1
+    assert before["tasks"] == before["scans"] == before["sessions"] == before["devices"] == before["photos"] == before["problem_reports"] == 1
     res = client.request("DELETE", "/account", json={"password": PW}, headers=h)
     assert res.status_code == 200 and res.json() == {"status": "deleted"}
     assert all(v == 0 for v in _count_everything(uid).values()), _count_everything(uid)

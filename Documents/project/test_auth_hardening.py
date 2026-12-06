@@ -671,7 +671,7 @@ def test_the_role_is_answered_once_and_then_stays():
     for other in ("student", "teacher"):
         rate_limit._hits.clear()
         res = client.post("/auth/role", json={"role": other}, headers=headers)
-        assert res.status_code == 409 and "write to us" in res.json()["detail"]
+        assert res.status_code == 409 and "Help & contact" in res.json()["detail"]
     assert _find("role-once@example.com").role == "parent"
 
     # Repeating the answer (a second tab, a retry) is not an error.
