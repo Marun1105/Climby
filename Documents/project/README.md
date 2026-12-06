@@ -126,7 +126,8 @@ This is an app for young people, so the lines are drawn deliberately and in one 
 - **One exception, for seconds:** a photo from a linked phone sits in the database
   until the computer collects it — usually a second or two, ten minutes at most.
 - **The presence camera uploads nothing.** "Is there a face in front of the
-  screen" is decided entirely in the browser. It counts attention, not emotion.
+  screen" is decided entirely in the browser. It checks only whether someone is
+  at the desk, never attention or emotion.
 - **Parents and teachers see numbers, not content.** How many tasks, how many
   minutes, how many days in a row. Never what a problem said or what was asked.
 - **No trackers, no advertising.** The only things stored in the browser are the
