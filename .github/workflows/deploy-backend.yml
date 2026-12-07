@@ -17,8 +17,8 @@
 # the runtime was whatever Render's default happened to be that week. Deploys
 # succeeded on 24 September and failed from the 29th with no change to the
 # server, which is the shape of a platform default rolling forward rather than
-# of a bug. 3.12 is what the suite runs on; passlib 1.7.4, which requirements
-# pins, is a known breakage on 3.13.
+# of a bug. 3.12 is what the suite runs on, in CI and here, so production runs
+# the version the tests passed on.
 name: Deploy backend
 
 on:
@@ -42,23 +42,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Nothing used to run the tests before production got the code, and
-  # migrations run at start-up against the live database. The deploy now waits
-  # for the suite.
+  # Migrations run at start-up against the live database, so the deploy waits
+  # for the same suite CI runs on every push (ci.yml).
   test:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: Documents/project
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version-file: Documents/project/.python-version
-          cache: pip
-          cache-dependency-path: Documents/project/requirements*.txt
-      - run: pip install -r requirements.txt -r requirements-dev.txt
-      - run: python -m pytest -q
+    uses: ./.github/workflows/ci.yml
 
   deploy:
     needs: test

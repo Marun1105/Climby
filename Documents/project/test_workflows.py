@@ -56,3 +56,27 @@ def test_the_restore_drill_never_writes_over_a_database_with_tables():
     guard, restore = script.index("refusing: the target database already has"), script.index("pg_restore --no-owner")
     assert guard < restore
     assert "set -euo pipefail" in script and "trap 'rm -rf \"$work\"' EXIT" in script
+
+
+def _triggers(name):
+    flow = yaml.safe_load((WORKFLOWS[0].parent / name).read_text(encoding="utf-8"))
+    # PyYAML reads a bare `on:` key as the boolean True.
+    return flow, flow.get("on", flow.get(True)) or {}
+
+
+def test_ci_runs_on_every_push_and_pull_request_without_a_path_filter():
+    # GAP-04: the suite reads the frontend, the site and the workflows too, so a
+    # path filter would let a change to any of them through untested.
+    _, on = _triggers("ci.yml")
+    for event in ("push", "pull_request"):
+        assert event in on, f"CI must run on {event}"
+        settings = on[event] or {}
+        for key in ("paths", "paths-ignore", "branches", "branches-ignore"):
+            assert key not in settings, f"{event} must not be narrowed by {key}"
+    assert "workflow_call" in on, "the deploy reuses CI rather than its own copy"
+
+
+def test_the_deploy_waits_for_the_same_suite_ci_runs():
+    flow, _ = _triggers("deploy-backend.yml")
+    assert flow["jobs"]["test"].get("uses") == "./.github/workflows/ci.yml"
+    assert flow["jobs"]["deploy"]["needs"] == "test"
