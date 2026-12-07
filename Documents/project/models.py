@@ -470,6 +470,23 @@ class UserReport(Base):
     updated_at = Column(DateTime(timezone=True), default=_now)
 
 
+class SafetySignal(Base):
+    """Something in Friends worth a second look, recorded for the dev console's
+    Signals screen (solutions Design 1 and 3). Nothing here blocks anyone: the
+    person receiving a request sees the same warnings as chips and decides.
+
+    user_id is whose behaviour it is about (the sender of a request); other_id
+    the person on the other end, if any. detail is a small JSON object."""
+    __tablename__ = "safety_signals"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    other_id = Column(String, ForeignKey("users.id"), nullable=True, index=True)
+    kind = Column(String(40), nullable=False)
+    detail = Column(String, nullable=False, default="{}")
+    created_at = Column(DateTime(timezone=True), default=_now, index=True)
+
+
 class ProblemReport(Base):
     """"Report a problem" from Help & contact (GAP-01).
 

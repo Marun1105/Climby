@@ -420,6 +420,21 @@
 .crew-result-text { flex: 1; min-width: 0; }
 .crew-result-text strong { display: block; font: 800 15px var(--font-heading); }
 .crew-result-text span { font: 600 12.5px var(--font-body); color: #6b6585; }
+
+/* Warnings on a request (Design 1): amber means "look first", never "no".
+   The row wraps so the box sits under the name, lined up with the text. */
+.crew-result.has-warn { flex-wrap: wrap; row-gap: 8px; }
+.crew-warn { flex: 0 0 calc(100% - 56px); margin: 0 0 4px 56px; box-sizing: border-box; padding: 10px 12px; border-radius: 14px; background: #fffaf0; border: 1px solid #f5dfb3; }
+.crew-warn ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+.crew-warn li { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.crew-warn-chip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 7px; border-radius: 999px;
+  background: #fdebc8; color: #7a4100; font: 800 12px var(--font-body); white-space: nowrap;
+}
+.crew-warn-chip svg { width: 13px; height: 13px; flex: none; }
+.crew-warn-why { padding-left: 4px; color: #4b4566; font: 600 12.5px/1.4 var(--font-body); }
+.crew-warn-only { margin: 9px 0 0; padding-top: 8px; border-top: 1px dashed #f0d59f; color: #1a1238; font: 800 12.5px var(--font-body); }
+@media (max-width: 420px) { .crew-warn { flex-basis: 100%; margin-left: 0; } }
 .crew-add {
   height: 36px; padding: 0 14px; border-radius: 999px; border: 0; cursor: pointer;
   background: #1a1238; color: #fff; font: 800 13px var(--font-body);

@@ -28,7 +28,7 @@ from family import require_real_parent
 import rate_limit
 from auth import get_current_user
 from db import get_db
-from models import Block, FamilyLink, FriendRequest, Friendship, HoldEntry, SocialProfile, User, UserReport
+from models import Block, FamilyLink, FriendRequest, Friendship, HoldEntry, SafetySignal, SocialProfile, User, UserReport
 from schemas import image_media_type
 
 router = APIRouter(prefix="/crew", tags=["crew"])
@@ -51,6 +51,13 @@ MAX_AVATAR_BYTES = 120_000               # the editor saves 256 px JPEG, about 2
 USERNAME = re.compile(r"^[a-z0-9](?:[a-z0-9._]{1,18})[a-z0-9]$")
 from schemas import RESERVED_USERNAMES as RESERVED  # one list, shared with sign-up
 MAX_FRIENDS = 200
+
+# Warnings on a friend request (solutions Design 1). They inform; they never
+# block. Anyone may add anyone, and the person asked decides with these in view.
+NEW_ACCOUNT_DAYS = 7          # "New account, 2 days old"
+BIG_GAP = 3                   # grades apart, or years apart when a grade is missing
+REPORTED_BY = 2               # different people, so one grudge is not a label
+REPORTS_COUNT_FOR = timedelta(days=180)
 
 
 def _now() -> datetime:
@@ -188,6 +195,48 @@ def _friend_map(db: Session, ids) -> dict:
     return out
 
 
+def _reported_counts(db: Session, ids, besides: str) -> dict:
+    """{id: how many different people reported them lately}, not counting
+    `besides` (the person looking: their own report is not news to them)."""
+    ids = list({i for i in ids if i})
+    if not ids:
+        return {}
+    since = _now() - REPORTS_COUNT_FOR
+    rows = (db.query(UserReport.reported_id, func.count(func.distinct(UserReport.reporter_id)))
+            .filter(UserReport.reported_id.in_(ids), UserReport.reporter_id != besides,
+                    UserReport.created_at >= since, UserReport.status != "dismissed")
+            .group_by(UserReport.reported_id).all())
+    return dict(rows)
+
+
+def _warnings(me: User, my_profile: SocialProfile, other: User, their_profile: SocialProfile,
+              mutual: int, reported: int) -> list:
+    """What someone asked to be friends should know about the person asking.
+    Only facts they could mostly see anyway, put into words: never the other
+    person's age, only how far apart the two are."""
+    out = []
+    if not mutual:
+        out.append({"kind": "no_mutual"})
+    created = _as_utc(other.created_at)
+    if created is not None:
+        days = max(0, (_now() - created).days)
+        if days < NEW_ACCOUNT_DAYS:
+            out.append({"kind": "new_account", "days": days})
+    if me.grade and other.grade:
+        if abs(me.grade - other.grade) >= BIG_GAP:
+            out.append({"kind": "grade_gap", "grade": other.grade, "mine": me.grade})
+    elif abs(age_of(my_profile) - age_of(their_profile)) >= BIG_GAP:
+        out.append({"kind": "age_gap"})
+    if reported >= REPORTED_BY:
+        out.append({"kind": "reported"})
+    return out
+
+
+def _signal(db: Session, user_id: str, kind: str, other_id: Optional[str] = None, **detail) -> None:
+    db.add(SafetySignal(user_id=user_id, other_id=other_id, kind=kind,
+                        detail=json.dumps(detail, separators=(",", ":"))))
+
+
 def _me(db: Session, user: User) -> SocialProfile:
     """The caller's own profile, or 403 with the state that is missing."""
     profile = db.get(SocialProfile, user.id)
@@ -235,6 +284,13 @@ def crew(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     def mutual(uid: str) -> int:
         return len(their_friends.get(uid, set()) & friend_ids)
 
+    reported = _reported_counts(db, [i for i in incoming_ids if i in others], user.id)
+
+    def asking(uid: str) -> dict:
+        u, p = others[uid]
+        m = mutual(uid)
+        return {**_stranger(u, m), "warnings": _warnings(user, profile, u, p, m, reported.get(uid, 0))}
+
     me = _person(user, profile, h.get(user.id, {}), own=True)
     return {
         "needs": None,
@@ -242,7 +298,7 @@ def crew(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
         # By name, never by points: a list of friends is not a league table.
         "friends": [_person(u, p, h.get(uid, {}), mutual(uid)) for uid, (u, p) in
                     sorted(friends.items(), key=lambda kv: ((kv[1][0].display_name or "").lower(), kv[1][0].username or ""))],
-        "incoming": [_stranger(others[i][0], mutual(i)) for i in incoming_ids if i in others],
+        "incoming": [asking(i) for i in incoming_ids if i in others],
         "outgoing": [u.username for u in db.query(User).filter(User.id.in_(list(outgoing_ids)))] if outgoing_ids else [],
         # Nobody is suggested. A friend is someone whose username you were told,
         # not someone the app thought you might like to add.
@@ -296,6 +352,10 @@ def set_up(body: ProfileIn, request: Request,
             raise HTTPException(400, "Check the year of birth.")
         db.add(candidate)
         profile = candidate
+        # Grade 1 starts the year a child turns 7. Three years off either way
+        # is worth a look from the console (Design 3, Signals), not a refusal.
+        if user.grade and abs(age_of(candidate) - (user.grade + 6)) >= BIG_GAP:
+            _signal(db, user.id, "age_grade_mismatch", age=age_of(candidate), grade=user.grade)
     elif (profile.birth_year, profile.birth_month) != (body.birth_year, body.birth_month):
         # Set once. Otherwise the age rules are one click from meaning nothing.
         raise HTTPException(409, "The date of birth is already set. To correct it, write to us from Settings › Help & contact.")
@@ -360,7 +420,7 @@ def remove_avatar(request: Request, user: User = Depends(get_current_user), db: 
 def search(q: str, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     rate_limit.enforce(request, "crew-search", max_calls=120, window_seconds=3600,
                        message="Too many searches. Please wait a moment.", user=user)
-    _me(db, user)
+    profile = _me(db, user)
     name = q.strip().lstrip("@").lower()
     if len(name) < 3 or not re.match(r"^[a-z0-9._]+$", name):
         return []
@@ -378,10 +438,14 @@ def search(q: str, request: Request, user: User = Depends(get_current_user), db:
     outgoing = {r.to_user_id for r in db.query(FriendRequest).filter(FriendRequest.from_user_id == user.id)}
     incoming = {r.from_user_id for r in db.query(FriendRequest).filter(FriendRequest.to_user_id == user.id)}
     their_friends = _friend_map(db, found.keys())
+    reported = _reported_counts(db, [i for i in found if i in incoming], user.id)
     out = []
     for uid, (u, p) in sorted(found.items(), key=lambda kv: len(kv[1][0].username or "")):
-        person = _stranger(u, len(their_friends.get(uid, set()) & friends))
+        m = len(their_friends.get(uid, set()) & friends)
+        person = _stranger(u, m)
         person["request"] = "sent" if uid in outgoing else "incoming" if uid in incoming else None
+        if person["request"] == "incoming":
+            person["warnings"] = _warnings(user, profile, u, p, m, reported.get(uid, 0))
         out.append(person)
     return out[:8]
 
@@ -410,7 +474,7 @@ def send_request(body: UsernameIn, request: Request,
                  user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     rate_limit.enforce(request, "crew-request", max_calls=40, window_seconds=3600,
                        message="Too many requests. Please wait a moment.", user=user)
-    _me(db, user)
+    my_profile = _me(db, user)
     other = _by_username(db, user, body.username)
     if other.id in _friend_ids(db, user.id):
         return {"status": "friends"}
@@ -425,8 +489,26 @@ def send_request(body: UsernameIn, request: Request,
     if not db.query(FriendRequest.id).filter(FriendRequest.from_user_id == user.id,
                                              FriendRequest.to_user_id == other.id).first():
         db.add(FriendRequest(from_user_id=user.id, to_user_id=other.id))
+        _record_request_signals(db, user, my_profile, other)
         _commit(db)
     return {"status": "sent"}
+
+
+def _record_request_signals(db: Session, sender: User, sender_profile: SocialProfile, to: User) -> None:
+    """The warnings the person asked will see, kept for the dev console, plus
+    the one the console cares most about: someone much older asking someone
+    younger. They are seen from the side of the person asked."""
+    their_profile = db.get(SocialProfile, to.id)
+    if their_profile is None:
+        return
+    mutual = len(_friend_ids(db, to.id) & _friend_ids(db, sender.id))
+    reported = _reported_counts(db, [sender.id], to.id).get(sender.id, 0)
+    for w in _warnings(to, their_profile, sender, sender_profile, mutual, reported):
+        kind = w.pop("kind")
+        _signal(db, sender.id, "request_" + kind, to.id, **w)
+    gap = age_of(sender_profile) - age_of(their_profile)
+    if gap >= BIG_GAP:
+        _signal(db, sender.id, "request_to_younger", to.id, years=gap)
 
 
 @router.post("/requests/accept")

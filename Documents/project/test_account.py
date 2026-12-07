@@ -17,7 +17,7 @@ import server  # noqa: E402
 from db import SessionLocal  # noqa: E402
 from models import (  # noqa: E402
     Classroom, ClassroomMember, FamilyLink, FocusSession, OAuthIdentity, PairedDevice,
-    PhonePhoto, ProblemReport, ScanHistory, Task, User, UserReport,
+    PhonePhoto, ProblemReport, SafetySignal, ScanHistory, Task, User, UserReport,
 )
 
 client = TestClient(server.app)
@@ -60,6 +60,8 @@ def _fill(uid):
     # a report about the account (the reporter is not a real row here; only the deletion matters)
     db.add(UserReport(reporter_id="someone-else", reported_id=uid, screen="crew-card", relation="stranger",
                       snapshot="{}", interactions="[]"))
+    db.add(SafetySignal(user_id=uid, kind="age_grade_mismatch", detail="{}"))
+    db.add(SafetySignal(user_id="someone-else", other_id=uid, kind="request_to_younger", detail="{}"))
     db.commit()
     db.close()
 
@@ -159,6 +161,7 @@ def _count_everything(uid):
         "devices": db.query(PairedDevice).filter(PairedDevice.user_id == uid).count(),
         "photos": db.query(PhonePhoto).filter(PhonePhoto.user_id == uid).count(),
         "problem_reports": db.query(ProblemReport).filter(ProblemReport.user_id == uid).count(),
+        "signals": db.query(SafetySignal).filter((SafetySignal.user_id == uid) | (SafetySignal.other_id == uid)).count(),
         "user_reports": db.query(UserReport).filter((UserReport.reporter_id == uid) | (UserReport.reported_id == uid)).count(),
         "links": db.query(FamilyLink).filter((FamilyLink.parent_user_id == uid) | (FamilyLink.student_user_id == uid)).count(),
         "memberships": db.query(ClassroomMember).filter(ClassroomMember.student_user_id == uid).count(),

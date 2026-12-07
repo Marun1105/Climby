@@ -23,7 +23,7 @@ from db import get_db
 from models import (
     Block, ClassroomMember, Classroom, CodeAttempt, FamilyInvite, FamilyLink, FocusSession,
     FriendRequest, Friendship, HoldEntry, SocialProfile,
-    OAuthIdentity, PairRequest, PairedDevice, PhonePhoto, ProblemBrief, ProblemReport, ScanHistory, Task, User, UserReport,
+    OAuthIdentity, PairRequest, PairedDevice, PhonePhoto, ProblemBrief, ProblemReport, SafetySignal, ScanHistory, Task, User, UserReport,
     VerificationCode,
 )
 from schemas import ProfileUpdate, UserOut
@@ -291,6 +291,7 @@ def delete_account(
     db.query(ProblemBrief).filter(ProblemBrief.user_id == uid).delete(synchronize_session=False)
     db.query(ProblemReport).filter(ProblemReport.user_id == uid).delete(synchronize_session=False)
     db.query(UserReport).filter((UserReport.reporter_id == uid) | (UserReport.reported_id == uid)).delete(synchronize_session=False)
+    db.query(SafetySignal).filter((SafetySignal.user_id == uid) | (SafetySignal.other_id == uid)).delete(synchronize_session=False)
     db.query(FocusSession).filter(FocusSession.user_id == uid).delete(synchronize_session=False)
     db.query(VerificationCode).filter(VerificationCode.user_id == uid).delete(synchronize_session=False)
     db.query(CodeAttempt).filter(CodeAttempt.user_id == uid).delete(synchronize_session=False)

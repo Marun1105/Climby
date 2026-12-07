@@ -1737,3 +1737,17 @@ def test_reporting_someone_in_friends_is_one_tap_then_optional():
     css = _read("crew.css")
     close = css.split(".crew-card-close {", 1)[1].split("}", 1)[0]
     assert "z-index" in close, "the skewed title must not take the close button's click"
+
+
+def test_friend_requests_show_their_warnings_and_tie_them_to_accept():
+    """SEC-01 / Design 1: a request shows its warnings above the choice, each
+    with a line saying what it means, and Accept is described by them."""
+    js = _read("crew.js")
+    for kind in ("no_mutual", "new_account", "grade_gap", "age_gap", "reported"):
+        assert f"case '{kind}'" in js, kind
+    assert js.count("${describedBy(p)}") == 2, "Accept on the request list and in search"
+    assert "warningsHtml(p)" in js and "crew.warnOnly" in js
+    i18n = _read("i18n.js")
+    for key in ("warnNoMutual", "warnNoMutualWhy", "warnNewToday", "warnNewOne", "warnNew", "warnNewWhy",
+                "warnGrade", "warnGradeWhy", "warnAgeWhy", "warnReported", "warnReportedWhy", "warnOnly", "warnAria"):
+        assert i18n.count(f"'crew.{key}':") == 2, key

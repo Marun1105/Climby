@@ -20,7 +20,7 @@ import server  # noqa: E402
 from db import SessionLocal  # noqa: E402
 import json  # noqa: E402
 import email_service  # noqa: E402
-from models import FamilyLink, FocusSession, HoldEntry, SocialProfile, Task, User, UserReport  # noqa: E402
+from models import FamilyLink, FocusSession, HoldEntry, SafetySignal, SocialProfile, Task, User, UserReport  # noqa: E402
 
 client = TestClient(server.app)
 TINY_JPEG = ("data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP////////////////////////////////"
@@ -70,7 +70,7 @@ def test_crew_asks_to_be_set_up_first():
     assert client.get("/crew", headers=h).json()["needs"] == "setup"
 
 
-def test_setting_up_opens_the_mountain():
+def test_setting_up_opens_friends():
     _, h = _login("crew-setup@example.com")
     res = _setup(h, "Setup.One")
     assert res.status_code == 200
@@ -776,3 +776,115 @@ def test_friends_come_by_name_not_by_points():
         _friends(hm, h, f"order_{name}", "order_me")
     names = [f["name"] for f in client.get("/crew", headers=hm).json()["friends"]]
     assert names == sorted(names, key=str.lower)
+
+
+# ---------------------------------------------------------------------------
+# warnings on a request (SEC-01, solutions Design 1): they inform, never block
+# ---------------------------------------------------------------------------
+
+def _grade(uid, grade, days_old=None):
+    db = SessionLocal()
+    u = db.get(User, uid)
+    u.grade = grade
+    if days_old is not None:
+        u.created_at = datetime.now(timezone.utc) - timedelta(days=days_old)
+    db.commit()
+    db.close()
+
+
+def _warning_kinds(h, username):
+    incoming = client.get("/crew", headers=h).json()["incoming"]
+    return {w["kind"]: w for p in incoming if p["username"] == username for w in p["warnings"]}
+
+
+def test_a_request_from_a_stranger_carries_warnings_but_can_still_be_accepted():
+    a, ha = _login("crew-wa@example.com")
+    b, hb = _login("crew-wb@example.com")
+    _setup(ha, "warn.old", age=17)
+    _setup(hb, "warn.young", age=11)
+    _grade(a, 11)                                # made today, by sign-up
+    _grade(b, 5, days_old=400)
+    # an 11-year-old needs a linked parent's yes
+    p, _ = _login("crew-wparent@example.com", role="parent")
+    db = SessionLocal()
+    db.add(FamilyLink(parent_user_id=p, student_user_id=b))
+    prof = db.get(SocialProfile, b)
+    prof.parent_approved_at = datetime.now(timezone.utc)
+    prof.parent_approved_by = p
+    db.commit()
+    db.close()
+
+    assert client.post("/crew/requests", json={"username": "warn.young"}, headers=ha).json()["status"] == "sent"
+    kinds = _warning_kinds(hb, "warn.old")
+    assert set(kinds) == {"no_mutual", "new_account", "grade_gap"}
+    assert kinds["new_account"]["days"] == 0
+    assert kinds["grade_gap"] == {"kind": "grade_gap", "grade": 11, "mine": 5}
+    # the asker's age is never sent, only that the grades are far apart
+    assert "age" not in json.dumps(kinds)
+    # the same warnings when the asker is found by search
+    found = client.get("/crew/search", params={"q": "warn.old"}, headers=hb).json()
+    assert {w["kind"] for w in found[0]["warnings"]} == set(kinds)
+
+    # recorded for the console, from the asker's side
+    db = SessionLocal()
+    signals = {s.kind: s for s in db.query(SafetySignal).filter(SafetySignal.user_id == a)}
+    db.close()
+    assert {"request_no_mutual", "request_new_account", "request_grade_gap", "request_to_younger"} <= set(signals)
+    assert signals["request_to_younger"].other_id == b
+    assert json.loads(signals["request_to_younger"].detail) == {"years": 6}
+
+    # warnings, not a wall
+    assert client.post("/crew/requests/accept", json={"username": "warn.old"}, headers=hb).json()["status"] == "friends"
+
+
+def test_no_warnings_between_classmates_with_a_friend_in_common():
+    a, ha = _login("crew-wc1@example.com")
+    b, hb = _login("crew-wc2@example.com")
+    c, hc = _login("crew-wc3@example.com")
+    for uid in (a, b, c):
+        _grade(uid, 9, days_old=60)
+    _setup(ha, "class.one", age=15)
+    _setup(hb, "class.two", age=15)
+    _setup(hc, "class.three", age=16)
+    _friends(ha, hc, "class.three", "class.one")
+    _friends(hb, hc, "class.three", "class.two")
+    client.post("/crew/requests", json={"username": "class.two"}, headers=ha)
+    assert _warning_kinds(hb, "class.one") == {}
+    incoming = client.get("/crew", headers=hb).json()["incoming"]
+    assert incoming[0]["warnings"] == [] and incoming[0]["mutual"] == 1
+
+
+def test_reported_shows_only_after_two_different_people_reported(monkeypatch):
+    monkeypatch.setattr(crew.support, "_notify", lambda *a, **k: None)
+    bad, hbad = _login("crew-wr-bad@example.com")
+    _grade(bad, 8, days_old=90)
+    _setup(hbad, "rep.target", age=14)
+    reporters = []
+    for i in range(2):
+        uid, h = _login(f"crew-wr-{i}@example.com")
+        _setup(h, f"rep.by{i}", age=14)
+        reporters.append(h)
+    victim, hv = _login("crew-wr-v@example.com")
+    _grade(victim, 8, days_old=90)
+    _setup(hv, "rep.victim", age=14)
+
+    def ask_again():
+        client.post("/crew/requests/decline", json={"username": "rep.target"}, headers=hv)
+        client.post("/crew/requests", json={"username": "rep.victim"}, headers=hbad)
+        return _warning_kinds(hv, "rep.target")
+
+    # reported but not blocked, so the request can still arrive
+    client.post("/crew/report", json={"username": "rep.target", "screen": "crew-search", "block": False}, headers=reporters[0])
+    assert "reported" not in ask_again()
+    client.post("/crew/report", json={"username": "rep.target", "screen": "crew-search", "block": False}, headers=reporters[1])
+    assert "reported" in ask_again()
+
+
+def test_a_birth_year_that_does_not_fit_the_grade_is_noted_not_refused():
+    a, ha = _login("crew-wg@example.com")
+    _grade(a, 3)
+    assert _setup(ha, "grade.three", age=17).status_code == 200
+    db = SessionLocal()
+    kinds = [s.kind for s in db.query(SafetySignal).filter(SafetySignal.user_id == a)]
+    db.close()
+    assert kinds == ["age_grade_mismatch"]

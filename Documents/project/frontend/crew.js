@@ -119,6 +119,7 @@ const Crew = (() => {
     sharesPoints: p.shares_points !== false,
     shareLive: !!p.share_live, sharePoints: !!p.share_points, sharePhoto: !!p.share_photo,
     photo: safePhoto(p.avatar), hue: hueOf(p.username), request: p.request || null,
+    warnings: Array.isArray(p.warnings) ? p.warnings : [],
   });
 
   function fromApi(d) {
@@ -624,12 +625,39 @@ const Crew = (() => {
     }));
   }
 
-  function personRow(p, action) {
+  function personRow(p, action, after = '') {
     const sub = p.mutual ? t('crew.mutual', { n: p.mutual }) : p.grade ? t('crew.grade', { g: p.grade }) : '';
-    return `<div class="crew-result" role="listitem">${avatarHtml(p)}
+    return `<div class="crew-result${after ? ' has-warn' : ''}" role="listitem">${avatarHtml(p)}
       <div class="crew-result-text"><strong>${esc(p.name)}</strong><span>@${esc(p.username)}${sub ? ' · ' + esc(sub) : ''}</span></div>
-      ${action}</div>`;
+      ${action}${after}</div>`;
   }
+
+  // Warnings on a request (Design 1): what the person asked should know before
+  // saying yes. They never block. Each one says what it means in a line, and
+  // Accept is described by the whole box, so a screen reader hears it too.
+  const WARN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.4v.1"/></svg>';
+  const warnId = p => `crew-warn-${p.username.replace(/[^a-z0-9_-]/gi, '-')}`;
+  function warnLine(w) {
+    switch (w.kind) {
+      case 'no_mutual': return [t('crew.warnNoMutual'), t('crew.warnNoMutualWhy')];
+      case 'new_account': {
+        const n = Number(w.days) || 0;
+        return [n === 0 ? t('crew.warnNewToday') : n === 1 ? t('crew.warnNewOne') : t('crew.warnNew', { n }), t('crew.warnNewWhy')];
+      }
+      case 'grade_gap': return [t('crew.warnGrade'), t('crew.warnGradeWhy', { g: Number(w.grade), mine: Number(w.mine) })];
+      case 'age_gap': return [t('crew.warnGrade'), t('crew.warnAgeWhy')];
+      case 'reported': return [t('crew.warnReported'), t('crew.warnReportedWhy')];
+      default: return null;
+    }
+  }
+  function warningsHtml(p) {
+    const lines = (p.warnings || []).map(warnLine).filter(Boolean);
+    if (!lines.length) return '';
+    return `<div class="crew-warn" id="${warnId(p)}" role="group" aria-label="${esc(t('crew.warnAria'))}">
+      <ul>${lines.map(([label, why]) => `<li><span class="crew-warn-chip">${WARN}${esc(label)}</span><span class="crew-warn-why">${esc(why)}</span></li>`).join('')}</ul>
+      <p class="crew-warn-only">${esc(t('crew.warnOnly'))}</p></div>`;
+  }
+  const describedBy = p => (p.warnings && p.warnings.some(warnLine) ? ` aria-describedby="${warnId(p)}"` : '');
 
   function openSearch() {
     const card = openCard(`
@@ -650,7 +678,7 @@ const Crew = (() => {
 
     const addBtn = p => {
       if (nowFriends.has(p.username)) return `<button class="crew-add is-sent" type="button" disabled>${esc(t('crew.nowFriends'))}</button>`;
-      if (p.request === 'incoming') return `<button class="crew-add" type="button" data-accept="${esc(p.username)}">${esc(t('crew.accept'))}</button>`;
+      if (p.request === 'incoming') return `<button class="crew-add" type="button" data-accept="${esc(p.username)}"${describedBy(p)}>${esc(t('crew.accept'))}</button>`;
       const isSent = sent.has(p.username) || p.request === 'sent';
       return `<button class="crew-add${isSent ? ' is-sent' : ''}" type="button" data-add="${esc(p.username)}"${isSent ? ' disabled' : ''}>${esc(t(isSent ? 'crew.sent' : 'crew.add'))}</button>`;
     };
@@ -665,9 +693,10 @@ const Crew = (() => {
         const waiting = data.incoming.filter(p => !nowFriends.has(p.username));
         if (waiting.length) {
           html += `<p class="crew-results-title">${esc(t('crew.wantsYou'))}</p>` + waiting.map(p => personRow(p,
-            `<span class="crew-pair"><button class="crew-add" type="button" data-accept="${esc(p.username)}">${esc(t('crew.accept'))}</button>
+            `<span class="crew-pair"><button class="crew-add" type="button" data-accept="${esc(p.username)}"${describedBy(p)}>${esc(t('crew.accept'))}</button>
              <button class="crew-x" type="button" data-decline="${esc(p.username)}" aria-label="${esc(t('crew.decline'))}">${CLOSE}</button>
-             <button class="crew-x crew-flag" type="button" data-report="${esc(p.username)}" aria-label="${esc(t('crew.reportAria', { name: p.name }))}">${FLAG}</button></span>`)).join('');
+             <button class="crew-x crew-flag" type="button" data-report="${esc(p.username)}" aria-label="${esc(t('crew.reportAria', { name: p.name }))}">${FLAG}</button></span>`,
+            warningsHtml(p))).join('');
         }
         if (data.suggested.length) {
           html += `<p class="crew-results-title">${esc(t('crew.mayKnow'))}</p>` + data.suggested.map(p => personRow(p, addBtn(p))).join('');
@@ -678,7 +707,7 @@ const Crew = (() => {
       } else if (results === null) {
         html = `<p class="crew-card-sub">${esc(t('crew.searching'))}</p>`;
       } else {
-        html = results.map(p => personRow(p, addBtn(p))).join('');
+        html = results.map(p => personRow(p, addBtn(p), p.request === 'incoming' && !nowFriends.has(p.username) ? warningsHtml(p) : '')).join('');
       }
       list.innerHTML = html || `<p class="crew-card-sub">${esc(t('crew.noOne'))}</p>`;
       list.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => add(b)));
