@@ -18,6 +18,7 @@ PUBLIC = [
     PROJECT / "frontend" / "i18n.js",
     PROJECT / "frontend" / "index.html",
     *sorted((PROJECT / "site").glob("*.html")),
+    PROJECT / "email_service.py",          # every email's footer
 ]
 
 # phrase (a regex, case-insensitive) -> why it is banned
@@ -26,6 +27,8 @@ BANNED = {
     # education is a prohibited practice. The camera only sees whether someone
     # is at the desk (PRI-07).
     r"counts attention": "the camera checks presence only, never attention",
+    # Climby is never tied to mountains or climbing; the tagline is gone.
+    r"climb your way": "the climbing tagline was removed everywhere",
     # PRI-05: claims that drifted away from the code.
     r"aged 12 to 18": "Climby is for grades 1 to 12",
     r"Haiku 4\.5 tutors": "Sonnet 5.5 tutors (TUTOR_MODEL); Haiku only plans and splits tasks",
