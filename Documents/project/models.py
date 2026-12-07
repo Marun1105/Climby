@@ -470,6 +470,34 @@ class UserReport(Base):
     updated_at = Column(DateTime(timezone=True), default=_now)
 
 
+class ParentCheck(Base):
+    """A parent allowing Friends by email (decision 1: an email link plus a code).
+
+    The child types a parent's address; the parent gets a link; the child's
+    screen shows a 4-digit code; the parent opens the link and types the code.
+    That shows an adult inbox, and that the two were together. No account is
+    needed on the parent's side. A confirmed row is the consent record, so it is
+    kept until the child's account goes; withdrawing stamps withdrawn_at.
+
+    Only hashes of the two link secrets are stored. The code is kept as typed
+    so the child's screen can show it again; it is useless without the link."""
+    __tablename__ = "parent_checks"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    student_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    purpose = Column(String(20), nullable=False, default="friends")
+    parent_email = Column(String, nullable=False)
+    lang = Column(String(5), nullable=False, default="bg")
+    link_hash = Column(String(64), nullable=False, unique=True)
+    withdraw_hash = Column(String(64), nullable=True, unique=True)
+    code = Column(String(4), nullable=False)
+    attempts = Column(Integer, nullable=False, default=0)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    confirmed_at = Column(DateTime(timezone=True), nullable=True)
+    withdrawn_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_now, index=True)
+
+
 class SafetySignal(Base):
     """Something in Friends worth a second look, recorded for the dev console's
     Signals screen (solutions Design 1 and 3). Nothing here blocks anyone: the

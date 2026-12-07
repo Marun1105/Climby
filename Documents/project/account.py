@@ -23,7 +23,7 @@ from db import get_db
 from models import (
     Block, ClassroomMember, Classroom, CodeAttempt, FamilyInvite, FamilyLink, FocusSession,
     FriendRequest, Friendship, HoldEntry, SocialProfile,
-    OAuthIdentity, PairRequest, PairedDevice, PhonePhoto, ProblemBrief, ProblemReport, SafetySignal, ScanHistory, Task, User, UserReport,
+    OAuthIdentity, PairRequest, PairedDevice, PhonePhoto, ParentCheck, ProblemBrief, ProblemReport, SafetySignal, ScanHistory, Task, User, UserReport,
     VerificationCode,
 )
 from schemas import ProfileUpdate, UserOut
@@ -233,6 +233,11 @@ def _crew_export(db: Session, user: User) -> dict:
                          for r, n in db.query(UserReport, User.display_name)
                          .join(User, User.id == UserReport.reported_id)
                          .filter(UserReport.reporter_id == user.id).order_by(UserReport.created_at)],
+        # The parents you asked to allow Friends by email, and what they said.
+        "parent_checks": [{"email": c.parent_email, "sent_at": _iso(c.created_at),
+                           "allowed_at": _iso(c.confirmed_at), "switched_off_at": _iso(c.withdrawn_at)}
+                          for c in db.query(ParentCheck).filter(ParentCheck.student_id == user.id)
+                          .order_by(ParentCheck.created_at)],
     }
 
 
@@ -291,6 +296,7 @@ def delete_account(
     db.query(ProblemBrief).filter(ProblemBrief.user_id == uid).delete(synchronize_session=False)
     db.query(ProblemReport).filter(ProblemReport.user_id == uid).delete(synchronize_session=False)
     db.query(UserReport).filter((UserReport.reporter_id == uid) | (UserReport.reported_id == uid)).delete(synchronize_session=False)
+    db.query(ParentCheck).filter(ParentCheck.student_id == uid).delete(synchronize_session=False)
     db.query(SafetySignal).filter((SafetySignal.user_id == uid) | (SafetySignal.other_id == uid)).delete(synchronize_session=False)
     db.query(FocusSession).filter(FocusSession.user_id == uid).delete(synchronize_session=False)
     db.query(VerificationCode).filter(VerificationCode.user_id == uid).delete(synchronize_session=False)

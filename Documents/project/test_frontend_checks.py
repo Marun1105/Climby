@@ -1751,3 +1751,19 @@ def test_friend_requests_show_their_warnings_and_tie_them_to_accept():
     for key in ("warnNoMutual", "warnNoMutualWhy", "warnNewToday", "warnNewOne", "warnNew", "warnNewWhy",
                 "warnGrade", "warnGradeWhy", "warnAgeWhy", "warnReported", "warnReportedWhy", "warnOnly", "warnAria"):
         assert i18n.count(f"'crew.{key}':") == 2, key
+
+
+def test_the_friends_gate_asks_a_parent_by_email_and_waits_for_them():
+    """PRI-01 / decision 1: the under-14 gate takes a parent's email, shows the
+    code to type on the parent's page, and opens by itself when they say yes."""
+    js = _read("crew.js")
+    body = js.split("function parentGate(", 1)[1].split("\n  // ---", 1)[0]
+    assert "api('/parent-check', { method: 'POST'" in body and "method: 'DELETE'" in body
+    assert 'class="crew-code" role="img"' in body and 'role="status"' in body
+    assert "document.visibilityState !== 'visible'" in body, "no polling in a hidden tab"
+    assert "clearInterval(parentPoll)" in js.split("function closeGate(", 1)[1].split("}", 1)[0]
+    i18n = _read("i18n.js")
+    for key in ("parentEmailSub", "parentEmailLabel", "parentEmailHint", "parentSend", "parentBadEmail",
+                "parentHasClimby", "parentInApp", "parentCodeTitle", "parentCodeSub", "parentCodeAria",
+                "parentWaiting", "parentOther"):
+        assert i18n.count(f"'crew.{key}':") == 2, key

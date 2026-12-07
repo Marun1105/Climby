@@ -39,6 +39,7 @@ import migrations
 import email_service
 import oauth
 import papers
+import parent_check
 import account
 import activity
 import rate_limit
@@ -92,6 +93,7 @@ app.include_router(papers.router)
 app.include_router(crew.router)
 app.include_router(tts.router)
 app.include_router(support.router)
+app.include_router(parent_check.router)
 
 # Външната граница на всичко, което сървърът изобщо си позволява да прочете в паметта.
 # Pydantic проверява размерите ЧАК СЛЕД като FastAPI е задържал цялото тяло, а после

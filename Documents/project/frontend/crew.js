@@ -911,7 +911,9 @@ const Crew = (() => {
              friends: [], incoming: [], suggested: [], groups: [], outgoing: new Set() });
   }
 
+  let parentPoll = 0;
   function closeGate() {
+    clearInterval(parentPoll);
     const g = $('crewGate');
     if (g) g.remove();
   }
@@ -972,15 +974,7 @@ const Crew = (() => {
       });
       setTimeout(() => (r.data.username ? form.month : form.username).focus(), 80);
     } else if (kind === 'parent') {
-      card.innerHTML = `
-        <h2 id="crewGateTitle" class="crew-card-name">${esc(t('crew.parentTitle'))}</h2>
-        <p class="crew-card-sub">${esc(t(r.data.has_parent ? 'crew.parentAsk' : 'crew.parentLink'))}</p>
-        <div class="crew-actions">
-          ${r.data.has_parent ? '' : `<button class="crew-cheer" type="button" data-act="family">${esc(t('crew.parentLinkBtn'))}</button>`}
-          <button class="crew-chat" type="button" data-act="again">${esc(t('crew.checkAgain'))}</button>
-        </div>`;
-      card.querySelector('[data-act="family"]')?.addEventListener('click', () => window.AccountUI && AccountUI.open('setFamily'));
-      card.querySelector('[data-act="again"]').addEventListener('click', () => load());
+      parentGate(card, r.data);
     } else if (kind === 'role') {
       card.innerHTML = `
         <h2 id="crewGateTitle" class="crew-card-name">${esc(t('crew.roleTitle'))}</h2>
@@ -992,6 +986,78 @@ const Crew = (() => {
         <div class="crew-actions"><button class="crew-cheer" type="button" data-act="again">${esc(t('crew.checkAgain'))}</button></div>`;
       card.querySelector('[data-act="again"]').addEventListener('click', () => load());
     }
+  }
+
+  // Under 14, Friends waits for a parent (decision 1). The child types a
+  // parent's email; the parent gets a link; this card shows the code they type
+  // there. The card checks every few seconds and opens Friends on its own the
+  // moment the parent says yes. A linked parent with Climby can still allow it
+  // from Family, so that way stays one tap away.
+  function parentGate(card, info) {
+    clearInterval(parentPoll);
+    const check = info.check || { status: 'none' };
+    const family = `<button class="crew-link" type="button" data-act="family">${esc(t(info.has_parent ? 'crew.parentInApp' : 'crew.parentHasClimby'))}</button>`;
+    if (check.status === 'pending') {
+      const digits = String(check.code || '').split('').map(d => `<span>${esc(d)}</span>`).join('');
+      card.innerHTML = `
+        <h2 id="crewGateTitle" class="crew-card-name">${esc(t('crew.parentCodeTitle'))}</h2>
+        <p class="crew-card-sub">${esc(t('crew.parentCodeSub', { email: check.email || '' }))}</p>
+        <p class="crew-code" role="img" aria-label="${esc(t('crew.parentCodeAria', { code: String(check.code || '').split('').join(' ') }))}">${digits}</p>
+        <p class="crew-wait" role="status"><span class="crew-wait-dot" aria-hidden="true"></span>${esc(t('crew.parentWaiting'))}</p>
+        <div class="crew-more">
+          <button class="crew-link" type="button" data-act="other">${esc(t('crew.parentOther'))}</button>
+          ${family}
+        </div>`;
+      card.querySelector('[data-act="other"]').addEventListener('click', async e => {
+        e.currentTarget.disabled = true;
+        await api('/parent-check', { method: 'DELETE' });
+        parentGate(card, { ...info, check: { status: 'none' } });
+      });
+      parentPoll = setInterval(async () => {
+        if (!card.isConnected) { clearInterval(parentPoll); return; }
+        if (document.visibilityState !== 'visible') return;
+        const r = await api('/parent-check');
+        if (!r.ok || !card.isConnected) return;
+        if (r.data.status === 'allowed') { clearInterval(parentPoll); load(); }
+        else if (r.data.status === 'none') parentGate(card, { ...info, check: r.data });
+      }, 5000);
+      setTimeout(() => card.querySelector('[data-act="other"]').focus(), 80);
+    } else {
+      card.innerHTML = `
+        <h2 id="crewGateTitle" class="crew-card-name">${esc(t('crew.parentTitle'))}</h2>
+        <p class="crew-card-sub">${esc(t('crew.parentEmailSub'))}</p>
+        <form class="crew-setup" novalidate>
+          <label class="crew-field"><span>${esc(t('crew.parentEmailLabel'))}</span>
+            <input class="crew-input" name="email" type="email" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" required>
+            <small>${esc(t('crew.parentEmailHint'))}</small></label>
+          <button class="crew-cheer crew-go" type="submit">${esc(t('crew.parentSend'))}</button>
+          <p class="crew-card-msg" role="alert"></p>
+        </form>
+        <div class="crew-more">${family}</div>`;
+      const form = card.querySelector('form');
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        const email = form.email.value.trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          form.email.setAttribute('aria-invalid', 'true');
+          say(card, t('crew.parentBadEmail'));
+          form.email.focus();
+          return;
+        }
+        form.email.removeAttribute('aria-invalid');
+        const go = form.querySelector('.crew-go');
+        go.disabled = true;
+        const lang = (window.I18n && I18n.get()) || 'bg';
+        const res = await api('/parent-check', { method: 'POST', body: JSON.stringify({ email, lang }) });
+        go.disabled = false;
+        if (!res.ok) { say(card, detail(res)); form.email.focus(); return; }
+        if (res.data.status === 'allowed') { load(); return; }
+        burst(go);
+        parentGate(card, { ...info, check: res.data });
+      });
+      setTimeout(() => form.email.focus(), 80);
+    }
+    card.querySelector('[data-act="family"]').addEventListener('click', () => window.AccountUI && AccountUI.open('setFamily'));
   }
 
   // ---------------------------------------------------------------- the rest of the app

@@ -28,7 +28,8 @@ from family import require_real_parent
 import rate_limit
 from auth import get_current_user
 from db import get_db
-from models import Block, FamilyLink, FriendRequest, Friendship, HoldEntry, SafetySignal, SocialProfile, User, UserReport
+from models import (Block, FamilyLink, FriendRequest, Friendship, HoldEntry, ParentCheck, SafetySignal,
+                    SocialProfile, User, UserReport)
 from schemas import image_media_type
 
 router = APIRouter(prefix="/crew", tags=["crew"])
@@ -75,8 +76,19 @@ def age_of(profile: SocialProfile, today: Optional[date] = None) -> int:
     return today.year - profile.birth_year - (1 if today.month < profile.birth_month else 0)
 
 
+def allowed_by_email(db: Session, student_id: str) -> bool:
+    """A parent said yes through the emailed link and code (parent_check.py)
+    and has not switched it off since."""
+    return db.query(ParentCheck.id).filter(
+        ParentCheck.student_id == student_id, ParentCheck.purpose == "friends",
+        ParentCheck.confirmed_at.isnot(None), ParentCheck.withdrawn_at.is_(None)).first() is not None
+
+
 def _approved(db: Session, profile: SocialProfile) -> bool:
-    """A parent's yes counts only while that parent is still linked."""
+    """A parent's yes: by email (decision 1), or from a linked parent account,
+    which counts only while that parent is still linked."""
+    if allowed_by_email(db, profile.user_id):
+        return True
     if not profile.parent_approved_at or not profile.parent_approved_by:
         return False
     return db.query(FamilyLink.id).filter(
@@ -257,7 +269,9 @@ def crew(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if s != "ok":
         out = {"needs": s, "username": user.username, "grade": user.grade}
         if s == "parent":
+            import parent_check  # here, not at the top: it imports this module
             out["has_parent"] = db.query(FamilyLink.id).filter(FamilyLink.student_user_id == user.id).first() is not None
+            out["check"] = parent_check.status_for(db, user.id)
         return out
 
     blocked = _blocked_ids(db, user.id)
