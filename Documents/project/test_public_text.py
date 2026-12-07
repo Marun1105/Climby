@@ -16,6 +16,7 @@ PUBLIC = [
     PROJECT / "README.md",
     PROJECT / "docs" / "store-listing.md",
     PROJECT / "frontend" / "i18n.js",
+    PROJECT / "frontend" / "index.html",
     *sorted((PROJECT / "site").glob("*.html")),
 ]
 
@@ -25,6 +26,14 @@ BANNED = {
     # education is a prohibited practice. The camera only sees whether someone
     # is at the desk (PRI-07).
     r"counts attention": "the camera checks presence only, never attention",
+    # PRI-05: claims that drifted away from the code.
+    r"aged 12 to 18": "Climby is for grades 1 to 12",
+    r"Haiku 4\.5 tutors": "Sonnet 5.5 tutors (TUTOR_MODEL); Haiku only plans and splits tasks",
+    r"must provide and verify a phone|need a phone number|verify both email and SMS": "a phone is optional; only the email is confirmed to sign up",
+    r"SMS verification text required": "Twilio sends codes only when a phone is added, and for resets",
+    r"Neither uploads anything": "a textbook photo is sent to the AI to answer the question",
+    r"before (every|each) (Focus )?session|Required face check before": "the face check runs only when the camera is on",
+    r"\(НВО, матура\) from past years|НВО и матура от предишни": "only the grade-7 НВО maths papers exist (2016–2026)",
 }
 
 

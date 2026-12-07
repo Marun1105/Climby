@@ -37,13 +37,13 @@ The app is in Bulgarian and English and installs on Windows.
 ## How ClimbAI answers a photographed page
 
 A page of handwritten Bulgarian geometry is hard to read and harder to solve.
-The fast model that carries the conversation could do neither; the strongest
-model could do both, but is too slow and too expensive to run on every reply.
-So the two are split:
+The model that carries the conversation is quick but reads a photo less
+carefully; the strongest model reads it well, but is too slow and too expensive
+to run on every reply. So the two are split:
 
 ```
-photos ──▶ Opus 5 reads the page, once ──▶ stored as a "brief" ──▶ Haiku 4.5 tutors from it
-typed  ──▶ Haiku 4.5, with Opus on call as an advisor, at most once per message
+photos ──▶ Opus 5 reads the page, once ──▶ stored as a "brief" ──▶ Sonnet 5.5 tutors from it
+typed  ──▶ Sonnet 5.5, with Opus on call as an advisor, at most once per message
 ```
 
 1. **The first question** sends the photographs. Opus 5 writes down everything on
@@ -81,9 +81,8 @@ in [`docs/superpowers/specs/2026-09-29-study-relay-design.md`](docs/superpowers/
 - **Your phone.** Show a QR code to the phone once, confirm that both screens
   show the same code, and from then on every photo taken on the phone appears
   on the computer by itself. The phone's key can upload a photo and nothing else.
-- **Past exam papers.** Grade-7 НВО maths papers from 2016 on (grade 10 and матура are
-  planned), already
-  photographed. Pick the year and the page; name the problem; ask.
+- **Past exam papers.** The grade-7 НВО maths papers from 2016 to 2026 (grade 10
+  and матура are planned), already photographed. Pick the year and the page; name the problem; ask.
 
 Or paste a screenshot (Ctrl+V), or drop an image on the screen.
 
@@ -109,9 +108,9 @@ Windows may show a blue **"Windows protected your PC"** screen — the app has n
 paid code-signing certificate; it is not a virus. Click **More info → Run anyway**.
 
 From then on Climby updates itself: it checks on launch, downloads quietly, and
-asks when to restart. You can sign in with an email address or username. New
-password-based accounts need a phone number and must verify both email and SMS;
-Google sign-in remains available.
+asks when to restart. You can sign in with an email address or username. A new
+account confirms its email with a code; a phone number is optional and is
+confirmed by SMS only when you add one. Google sign-in is available too.
 
 ---
 
@@ -133,7 +132,7 @@ This is an app for young people, so the lines are drawn deliberately and in one 
 - **No trackers, no advertising.** The only things stored in the browser are the
   sign-in and the settings on this device.
 
-New password-based accounts also verify their phone by SMS. Passwords are
+A phone number is optional and is confirmed by SMS when added. Passwords are
 stored as one-way hashes, and remote PostgreSQL connections use TLS. Account
 content is not end-to-end encrypted; at-rest protection depends on the database
 provider and is not added by the app itself.
@@ -151,8 +150,9 @@ whole point.
 - **Backend:** FastAPI + SQLAlchemy. Postgres (Neon) in production, SQLite locally.
 - **Frontend:** plain HTML, CSS and JavaScript — no framework, no build step.
 - **Desktop:** Electron + electron-builder, updates through GitHub Releases.
-- **AI:** Anthropic Claude — Opus 5 reads photographed pages and advises; Haiku 4.5
-  tutors, plans and splits tasks. See `relay.py`.
+- **AI:** Anthropic Claude — Opus 5 reads photographed pages and advises; Sonnet 5.5
+  tutors (`TUTOR_MODEL` overrides it); Haiku 4.5 plans and splits tasks. See
+  `relay.py` and `planner.py`.
 
 ### Running locally
 

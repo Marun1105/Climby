@@ -2,7 +2,7 @@
 
 > The code lives in [`Documents/project/`](Documents/project/).
 
-Climby is a study app for students aged 12 to 18, and for anyone who finds it
+Climby is a study app for students in grades 1 to 12, and for anyone who finds it
 hard to stay with their homework. Photograph a problem from the textbook and
 ClimbAI works through it with you, step by step, until it makes sense. Around it
 sit the things a study evening actually needs: a list of what is due, a quiet
@@ -38,13 +38,13 @@ The app is in Bulgarian and English and installs on Windows.
 ## How ClimbAI answers a photographed page
 
 A page of handwritten Bulgarian geometry is hard to read and harder to solve.
-The fast model that carries the conversation could do neither; the strongest
-model could do both, but is too slow and too expensive to run on every reply.
-So the two are split:
+The model that carries the conversation is quick but reads a photo less
+carefully; the strongest model reads it well, but is too slow and too expensive
+to run on every reply. So the two are split:
 
 ```
-photos ──▶ Opus 5 reads the page, once ──▶ stored as a "brief" ──▶ Haiku 4.5 tutors from it
-typed  ──▶ Haiku 4.5, with Opus on call as an advisor, at most once per message
+photos ──▶ Opus 5 reads the page, once ──▶ stored as a "brief" ──▶ Sonnet 5.5 tutors from it
+typed  ──▶ Sonnet 5.5, with Opus on call as an advisor, at most once per message
 ```
 
 1. **The first question** sends the photographs. Opus 5 writes down everything on
@@ -82,7 +82,7 @@ in [`docs/superpowers/specs/2026-09-29-study-relay-design.md`](Documents/project
 - **Your phone.** Show a QR code to the phone once, confirm that both screens
   show the same code, and from then on every photo taken on the phone appears
   on the computer by itself. The phone's key can upload a photo and nothing else.
-- **Past exam papers.** The national exams (НВО, матура) from past years, already
+- **Past exam papers.** The grade-7 НВО maths papers from 2016 to 2026, already
   photographed. Pick the year and the page; name the problem; ask.
 
 Or paste a screenshot (Ctrl+V), or drop an image on the screen.
@@ -144,8 +144,9 @@ whole point.
 - **Backend:** FastAPI + SQLAlchemy. Postgres (Neon) in production, SQLite locally.
 - **Frontend:** plain HTML, CSS and JavaScript — no framework, no build step.
 - **Desktop:** Electron + electron-builder, updates through GitHub Releases.
-- **AI:** Anthropic Claude — Opus 5 reads photographed pages and advises; Haiku 4.5
-  tutors, plans and splits tasks. See `relay.py`.
+- **AI:** Anthropic Claude — Opus 5 reads photographed pages and advises; Sonnet 5.5
+  tutors (`TUTOR_MODEL` overrides it); Haiku 4.5 plans and splits tasks. See
+  `relay.py` and `planner.py`.
 
 ### Running locally
 

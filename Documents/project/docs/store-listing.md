@@ -34,9 +34,11 @@ Answer *no* to everything except where noted. The honest answers give a
   and discarded; text read aloud by an online voice goes to Microsoft Azure.
   Both are processors, not sharing; say so if asked.)
 - In-app purchases, advertising: **No.**
-- Does the app use the camera? **Yes** — to photograph a textbook page, and
-  for an on-device face check before every Focus session and an optional
-  presence check during it. Neither uploads anything.
+- Does the app use the camera? **Yes**, and only when the user turns it on:
+  to photograph a textbook page, which is sent to the AI provider to answer the
+  question and is not stored; and, in a Focus session the user starts with the
+  camera, for a face check and a presence check that run on the device and
+  upload nothing. Focus works without the camera too.
 
 ## Store listing — English
 
