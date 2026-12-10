@@ -26,9 +26,11 @@ def refuse_network(*_args, **_kwargs):
 
 def lock_environment(database):
     """Do this before importing any application module, including dotenv."""
-    # Windows OpenSSL/DLL loading breaks without these; they hold no secrets.
+    # Windows OpenSSL/DLL loading needs the ordinary OS variables; drop anything secret-looking.
+    secret_parts = ("KEY", "SECRET", "TOKEN", "PASS", "CRED", "URL", "URI", "DATABASE", "DSN",
+                    "AUTH", "SID", "TWILIO", "RESEND", "ANTHROPIC", "GOOGLE", "SMTP", "GITHUB")
     keep = {k: v for k, v in os.environ.items()
-            if k.upper() in {"SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATHEXT"}}
+            if not any(part in k.upper() for part in secret_parts)}
     os.environ.clear()
     home = str(database.parent)  # fake home so no real credentials/config are read
     os.environ.update({
