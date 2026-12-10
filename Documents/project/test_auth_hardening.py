@@ -1043,3 +1043,22 @@ def test_the_username_check_says_taken_and_offers_free_ones():
     assert client.get("/auth/username-check", params={"username": "free.name77"}).json()["ok"] is True
     assert client.get("/auth/username-check", params={"username": "support"}).json()["reason"] == "taken"
     assert client.get("/auth/username-check", params={"username": "a b"}).json()["reason"] == "invalid"
+
+
+def test_a_google_only_account_costs_the_same_bcrypt_round_at_login(monkeypatch):
+    """SEC-14: no hash must not mean an instant answer, or timing tells which
+    addresses sign in with Google."""
+    db = SessionLocal()
+    db.add(User(display_name="Gee", email="sec14-google@example.com", password_hash=None,
+                is_email_verified=True, role="student"))
+    db.commit()
+    db.close()
+    calls = []
+    real = security.bcrypt.checkpw
+    monkeypatch.setattr(security.bcrypt, "checkpw", lambda *a: calls.append(1) or real(*a))
+    for who in ("sec14-google@example.com", "sec14-nobody@example.com"):
+        calls.clear()
+        res = client.post("/auth/login", json={"email": who, "password": "whatever123"})
+        assert res.status_code == 401 and res.json()["detail"] == "Incorrect username or email, or password."
+        assert calls == [1], who
+    assert security.verify_password("x", None) is False and security.verify_password("x", "") is False

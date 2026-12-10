@@ -107,6 +107,12 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, password_hash: str) -> bool:
+    # An account made with Google has no hash. Answering at once for it would
+    # tell anyone timing the login which addresses sign in with Google (SEC-14),
+    # so it pays for the same bcrypt round as everyone else, and fails.
+    if not password_hash:
+        _verify(password, DUMMY_PASSWORD_HASH)
+        return False
     return _verify(password, password_hash)
 
 
