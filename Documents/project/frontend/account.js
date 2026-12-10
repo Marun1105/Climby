@@ -157,6 +157,17 @@ const Account = (() => {
     if (overlay) overlay.classList.add('hidden');
   }
 
+  // ---- other devices (SEC-12) ----
+  async function signOutAll() {
+    const msg = $('accountSignOutAllMsg');
+    const res = await call('/auth/sign-out-all', { method: 'POST' }).catch(() => null);
+    const data = res ? await res.json().catch(() => ({})) : {};
+    if (!res || !res.ok || !data.token) { say(msg, detailText(data), true); return; }
+    // every token made before now is dead, this device's too; keep this one
+    Auth.swapToken(data.token);
+    say(msg, t('account.signedOutAll'), false);
+  }
+
   function sync() {
     const on = !!(window.Auth && Auth.isLoggedIn());
     const rows = $('accountRows');
@@ -165,6 +176,7 @@ const Account = (() => {
       resetPw();
       $('accountPwMsg').classList.add('hidden');
     }
+    if (!on && $('accountSignOutAllMsg')) $('accountSignOutAllMsg').classList.add('hidden');
     if (!on && $('accountDeleteForm')) {
       $('accountDeleteForm').classList.add('hidden');
       $('accountDeleteBtn').classList.remove('hidden');
@@ -180,6 +192,7 @@ const Account = (() => {
       e.preventDefault();
       Net.guardSubmit(e.currentTarget, changePassword);
     });
+    $('accountSignOutAllBtn').addEventListener('click', () => Net.guardClick($('accountSignOutAllBtn'), signOutAll));
     $('accountExportBtn').addEventListener('click', exportData);
     $('accountDeleteBtn').addEventListener('click', revealDelete);
     $('accountDeleteForm').addEventListener('submit', e => {

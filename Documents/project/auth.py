@@ -839,6 +839,37 @@ def set_role(body: RoleRequest, request: Request,
     return {"status": "ok"}
 
 
+@router.post("/refresh")
+def refresh(request: Request, user: User = Depends(get_current_user)):
+    """A fresh 7-day token for a session that is still alive (SEC-12).
+
+    The app asks at most once a day while it is open, so a session lasts as
+    long as it is used and ends a week after the last use. The session
+    version is kept: a password change or "sign out everywhere" still ends it.
+    """
+    rate_limit.enforce(request, "refresh", max_calls=30, window_seconds=3600,
+                       message="Too many attempts. Please wait a moment and try again.",
+                       user=user)
+    return {"token": security.create_access_token(user.id, user.token_version)}
+
+
+@router.post("/sign-out-all")
+def sign_out_all(request: Request, user: User = Depends(get_current_user),
+                 db: Session = Depends(get_db)):
+    """Ends every session of this account except the one asking (SEC-12).
+
+    For a phone left at school or a computer someone else used. The device in
+    the person's hand gets a new token, so pressing the button never throws
+    out the one person entitled to press it.
+    """
+    rate_limit.enforce(request, "sign-out-all", max_calls=10, window_seconds=3600,
+                       message="Too many attempts. Please wait a moment and try again.",
+                       user=user)
+    user.token_version = int(user.token_version or 0) + 1
+    db.commit()
+    return {"token": security.create_access_token(user.id, user.token_version)}
+
+
 @router.post("/set-password")
 def set_password(body: SetPasswordRequest, request: Request, background: BackgroundTasks,
                  user: User = Depends(get_current_user), db: Session = Depends(get_db)):

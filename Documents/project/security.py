@@ -75,7 +75,11 @@ if not JWT_SECRET:
         # that signs children out at random.
         raise RuntimeError("JWT_SECRET is missing. Set it in Render → Environment.")
 JWT_ALGORITHM = "HS256"
-JWT_EXPIRE_DAYS = 30
+# Seven days that renew while the app is used (SEC-12, Design 7): an open app
+# swaps its token for a fresh one at most once a day, so a person who uses
+# Climby every week never sees the sign-in screen, and a lost laptop goes cold
+# within a week.
+JWT_EXPIRE_DAYS = 7
 
 CODE_TTL_MINUTES = 15
 
@@ -152,6 +156,7 @@ def create_access_token(user_id: str, token_version: int = 0) -> str:
     payload = {
         "sub": user_id,
         "tv": int(token_version or 0),
+        "iat": datetime.now(timezone.utc),
         "exp": datetime.now(timezone.utc) + timedelta(days=JWT_EXPIRE_DAYS),
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)

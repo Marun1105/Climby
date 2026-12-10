@@ -1767,3 +1767,16 @@ def test_the_friends_gate_asks_a_parent_by_email_and_waits_for_them():
                 "parentHasClimby", "parentInApp", "parentCodeTitle", "parentCodeSub", "parentCodeAria",
                 "parentWaiting", "parentOther"):
         assert i18n.count(f"'crew.{key}':") == 2, key
+
+
+def test_the_app_renews_its_session_and_offers_sign_out_everywhere():
+    """SEC-12: renew once a day while open; a button in Account ends the rest."""
+    read = lambda name: open(os.path.join(FRONTEND, name), encoding="utf-8").read()
+    auth = read("auth.js")
+    assert "/auth/refresh" in auth and "visibilitychange" in auth and "swapToken" in auth
+    account = read("account.js")
+    assert "/auth/sign-out-all" in account and "Auth.swapToken" in account
+    html = read("index.html")
+    assert 'id="accountSignOutAllBtn"' in html and 'data-icon="devices"' in html
+    css = read("style.css")
+    assert '[data-icon="devices"]' in css

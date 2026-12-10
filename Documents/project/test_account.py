@@ -109,6 +109,39 @@ def test_a_google_only_account_needs_the_emailed_code_for_its_first_password():
     db.close()
 
 
+def test_sessions_last_seven_days_and_renew_while_used():
+    """SEC-12: a token lives a week; the app swaps it for a fresh one."""
+    import jwt
+    import security
+    _, h = _login("renew@example.com")
+    claims = jwt.decode(h["Authorization"][7:], options={"verify_signature": False})
+    assert claims["exp"] - claims["iat"] == 7 * 24 * 3600
+    res = client.post("/auth/refresh", headers=h)
+    assert res.status_code == 200
+    fresh = {"Authorization": f"Bearer {res.json()['token']}"}
+    assert client.get("/auth/me", headers=fresh).status_code == 200
+    # no session, no fresh token
+    assert client.post("/auth/refresh").status_code == 401
+    assert security.JWT_EXPIRE_DAYS == 7
+
+
+def test_sign_out_of_all_other_devices():
+    """SEC-12: the lost laptop is out; the device that pressed the button stays in."""
+    _, laptop = _login("everywhere@example.com")
+    rate_limit._hits.clear()
+    phone_token = client.post("/auth/login", json={"email": "everywhere@example.com",
+                                                   "password": PW}).json()["token"]
+    phone = {"Authorization": f"Bearer {phone_token}"}
+    res = client.post("/auth/sign-out-all", headers=phone)
+    assert res.status_code == 200
+    here = {"Authorization": f"Bearer {res.json()['token']}"}
+    assert client.get("/auth/me", headers=here).status_code == 200
+    assert client.get("/auth/me", headers=laptop).status_code == 401
+    assert client.get("/auth/me", headers=phone).status_code == 401
+    # a refresh cannot bring a dead session back
+    assert client.post("/auth/refresh", headers=laptop).status_code == 401
+
+
 def test_a_short_new_password_is_refused():
     _, h = _login("pw3@example.com")
     assert client.post("/account/password", json={"current_password": PW, "new_password": "short"}, headers=h).status_code == 422

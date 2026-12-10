@@ -593,6 +593,9 @@ const Auth = (() => {
     }
     updateEntryGateVisibility();
     window.addEventListener('climby:auth-changed', resetFormsOnLogout);
+    renewIfOld();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) renewIfOld(); });
+    setInterval(renewIfOld, 6 * 60 * 60 * 1000);   // a window left open for days
 
     $('entryGateClose').addEventListener('click', skipEntryGate);
     // Typing into a field marked invalid takes the mark off it; the message
@@ -782,6 +785,45 @@ const Auth = (() => {
     _setSession(token, user, typeof remember === 'boolean' ? remember : !!localStorage.getItem(TOKEN_KEY));
   }
 
+  // Same session, newer token: no sign-in to announce, nothing to repaint.
+  function swapToken(token) {
+    const store = localStorage.getItem(TOKEN_KEY) ? localStorage : sessionStorage;
+    if (store.getItem(TOKEN_KEY)) store.setItem(TOKEN_KEY, token);
+  }
+
+  // Sessions last 7 days and renew while the app is used (SEC-12). The token
+  // says when it was made; once it is a day old the app asks for a fresh one,
+  // so someone who opens Climby each week stays signed in, and a lost laptop
+  // goes cold a week after its last use. Tokens from before this change carry
+  // no date and are swapped at once.
+  const RENEW_AFTER_MS = 24 * 60 * 60 * 1000;
+  let renewing = false;
+  function tokenAgeMs(token) {
+    try {
+      const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      const iat = JSON.parse(atob(part)).iat;
+      return typeof iat === 'number' ? Date.now() - iat * 1000 : Infinity;
+    } catch { return 0; }   // unreadable: leave it to the server to judge
+  }
+  async function renewIfOld() {
+    const token = getToken();
+    if (!token || renewing || tokenAgeMs(token) < RENEW_AFTER_MS) return;
+    renewing = true;
+    try {
+      const res = await fetch(BACKEND + '/auth/refresh', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + token },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        // signed out, or signed in as someone else, while it was on its way
+        if (data && data.token && getToken() === token) swapToken(data.token);
+      }
+      // a 401 is not handled here: the next ordinary request meets it and
+      // signs out the usual way
+    } catch { /* offline: try again next time the app comes to the front */ }
+    finally { renewing = false; }
+  }
+
   // The profile changed (grade, town); the stored user should say so too,
   // without a new token and without re-announcing a sign-in.
   function updateUser(user) {
@@ -790,7 +832,7 @@ const Auth = (() => {
     window.dispatchEvent(new CustomEvent('climby:user-updated', { detail: { user } }));
   }
 
-  return { getToken, getUser, getRole, isLoggedIn, logout, init, openEntryGate: showEntryGate, replaceSession, updateUser };
+  return { getToken, getUser, getRole, isLoggedIn, logout, init, openEntryGate: showEntryGate, replaceSession, swapToken, updateUser };
 })();
 
 // Модулите се пишат като `const X = (() => {...})()`, а `const` на най-горно ниво
