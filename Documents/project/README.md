@@ -1,5 +1,7 @@
 # Climby
 
+**Your way.**
+
 Climby is a study app for students in grades 1 to 12, and for anyone who finds it
 hard to stay with their homework. Photograph a problem from the textbook and
 ClimbAI works through it with you, step by step, until it makes sense. Around it

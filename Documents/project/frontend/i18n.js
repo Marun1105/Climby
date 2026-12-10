@@ -5,6 +5,7 @@ const I18n = (() => {
 
   const STR = {
     bg: {
+      'brand.tagline': 'По твоя начин',
       'welcome.title': 'Домашни, които най-после имат смисъл.',
       'welcome.sub': 'Снимай задачата. ClimbAI я обяснява стъпка по стъпка, докато ти стане ясно.',
       'welcome.point1': 'Обяснява пътя, не само отговора',
@@ -1133,6 +1134,7 @@ const I18n = (() => {
       'settings.closeAria': 'Затвори настройките',
     },
     en: {
+      'brand.tagline': 'Your way',
       'welcome.title': 'Homework that finally makes sense.',
       'welcome.sub': 'Photograph a problem. ClimbAI explains it step by step, until it clicks.',
       'welcome.point1': 'Explains the way, not just the answer',

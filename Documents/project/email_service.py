@@ -60,7 +60,7 @@ def _shell(title: str, intro: str, middle: str, footer: str, lang: str = "en") -
         </td></tr>
       </table>
       <p style="margin:16px 0 0;font:400 12px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;
-                color:#9a9aa4;">Sent by Climby, the study app.</p>
+                color:#9a9aa4;">Climby — your way.</p>
     </td></tr>
   </table>
 </body>

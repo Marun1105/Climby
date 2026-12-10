@@ -278,7 +278,8 @@ body {
 
 /* The brand row is GitHub's header row: the mark and the name on one line,
    nothing glowing behind them, and a line under it that separates it from
-   the menu. */
+   the menu. The tagline lives on the sign-in card; here it wrapped onto two
+   lines at every width. */
 .sidebar-brand {
   display: flex;
   align-items: center;
@@ -287,6 +288,9 @@ body {
   margin: 0 -16px 12px;
   border-bottom: 1px solid var(--border);
 }
+/* The name and the slogan, as the owner asked: a bigger mark, "Climby" in the
+   heading face, and the slogan under it in ordinary letters (2026-10-18). */
+.sidebar .brand .tagline { display: block; }
 .sidebar-logo {
   width: 48px;
   height: 48px;
@@ -314,6 +318,20 @@ body {
   color: var(--text);
 }
 .entry-gate-brand .brand .name { font-size: 20px; }
+.brand .tagline {
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-dim);
+  /* Слоганът се пренася, вместо да се реже с многоточие. По-скоро два реда,
+     отколкото половин изречение — целият е кратък и без него марката куца. */
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.35;
+  font-weight: 600;
+  margin-top: 2px;
+}
 
 /* Menu rows the way GitHub draws them: 32px tall, normal-weight text in the
    main text colour, grey icons, a grey wash on hover. The selected row turns
