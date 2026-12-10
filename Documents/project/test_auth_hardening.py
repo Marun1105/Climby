@@ -516,9 +516,31 @@ def test_a_verified_phone_is_taken(codes):
     assert client.post("/auth/verify-phone", json={"code": codes[-1]}, headers=owner).status_code == 200
 
     other = _account("phone-other@example.com")
+    free = _account("phone-free@example.com")
     rate_limit._hits.clear()
+    # SEC-15: a taken number and a free one get the same answer...
     res = client.post("/auth/phone", json={"phone": "0888777002"}, headers=other)
-    assert res.status_code == 400
+    same = client.post("/auth/phone", json={"phone": "0888777099"}, headers=free)
+    assert res.status_code == same.status_code == 200 and res.json() == same.json()
+    # ...and "taken" is said only once the code proves the number is yours
+    rate_limit._hits.clear()
+    res = client.post("/auth/verify-phone", json={"code": codes[-2]}, headers=other)
+    assert res.status_code == 400 and "another account" in res.json()["detail"]
+    assert _find("phone-other@example.com").phone != "+359888777002"
+    # the owner keeps it
+    assert _find("phone-owner@example.com").is_phone_verified
+
+
+def test_sign_up_does_not_say_whether_a_phone_number_has_an_account(codes):
+    owner = _account("su-phone-owner@example.com")
+    codes.clear()
+    rate_limit._hits.clear()
+    client.post("/auth/phone", json={"phone": "+359888777011"}, headers=owner)
+    client.post("/auth/verify-phone", json={"code": codes[-1]}, headers=owner)
+    rate_limit._hits.clear()
+    taken = _register("su-phone-a@example.com", phone="+359888777011")
+    free = _register("su-phone-b@example.com", phone="+359888777012")
+    assert taken.status_code == free.status_code and taken.json() == free.json()
 
 
 def test_reset_by_sms_requires_a_verified_phone(codes):

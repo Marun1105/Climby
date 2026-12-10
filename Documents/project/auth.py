@@ -384,11 +384,10 @@ def register(body: RegisterRequest, request: Request, background: BackgroundTask
             q = q.filter(User.id != stale.id)
         if q.first():
             raise HTTPException(400, "That username is taken. Please choose another.")
-    # Само ПОТВЪРДЕН номер заема мястото си. Иначе достатъчно беше някой да се
-    # регистрира с чужд номер, без да го потвърждава, за да остане собственикът
-    # му отвън завинаги.
-    if phone and _phone_taken(db, phone, except_user_id=stale.id if stale is not None else None):
-        raise HTTPException(400, "That phone number is already verified on another account.")
+    # Whether a number is already someone's is said only after its SMS code is
+    # right (verify_registration_phone): saying it here let anyone check which
+    # phone numbers have an account (SEC-15). Only a VERIFIED number holds its
+    # place, so typing someone else's number never locks its owner out.
 
     if existing is not None and stale is None:
         background.add_task(email_service.send_account_exists_email, email)
@@ -613,8 +612,8 @@ def add_phone(
     phone = normalize_phone(body.phone)
     if not phone:
         raise HTTPException(400, "That phone number does not look valid.")
-    if _phone_taken(db, phone, except_user_id=user.id):
-        raise HTTPException(400, "That phone number is already verified on another account.")
+    # No "already in use" here (SEC-15): the code goes out the same way, and
+    # verify_phone says it once the code proves the number is yours.
     if user.is_phone_verified and user.phone == phone:
         user.pending_phone = None
         db.commit()
