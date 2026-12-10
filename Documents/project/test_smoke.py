@@ -660,3 +660,13 @@ def test_healthz_counts_where_new_accounts_stop():
     assert all(isinstance(v, int) for v in funnel.values())
     assert funnel["signed_up"] >= funnel["verified"] >= 0
     assert funnel["signed_up"] >= funnel["asked"]
+
+
+def test_the_health_check_names_a_missing_setting_but_never_a_value(monkeypatch):
+    """SEC-16: the monitor learns that JWT_SECRET is missing; nobody learns the key."""
+    monkeypatch.setattr(server.security, "JWT_SECRET_FROM_ENV", True)
+    assert client.get("/healthz").json()["config"] == "ok"
+    monkeypatch.setattr(server.security, "JWT_SECRET_FROM_ENV", False)
+    body = client.get("/healthz")
+    assert body.status_code == 200 and body.json()["config"] == "missing: JWT_SECRET"
+    assert server.security.JWT_SECRET not in body.text

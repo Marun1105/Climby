@@ -80,6 +80,24 @@ jobs:
           echo "❌ сървърът не отговори след три опита"
           exit 1
 
+      # SEC-16: without JWT_SECRET every worker makes up its own key and
+      # children are signed out at random. /healthz names a missing setting
+      # (never its value); a server too old to say anything is let through.
+      - name: Are the server's settings complete
+        run: |
+          URL="https://my-project-0gyk.onrender.com/healthz"
+          if ! curl -sS --fail --compressed --max-time 90 "$URL" -o config.json; then
+            echo "⚠️ /healthz did not answer; liveness was checked above"
+            exit 0
+          fi
+          CONFIG=$(python3 -c "import json;print(json.load(open('config.json')).get('config') or '')" 2>/dev/null || echo "")
+          if [ -z "$CONFIG" ] || [ "$CONFIG" = "ok" ]; then
+            echo "✅ config: ${CONFIG:-not reported yet}"
+            exit 0
+          fi
+          echo "❌ $CONFIG. Render → Environment → set it, then restart the service."
+          exit 1
+
       - name: А върви ли вътре това, което е в main
         run: |
           URL="https://my-project-0gyk.onrender.com/healthz"

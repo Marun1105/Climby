@@ -44,6 +44,7 @@ import account
 import activity
 import rate_limit
 import scans
+import security
 import support
 import tasks
 import relay
@@ -426,8 +427,11 @@ def healthz():
     with SessionLocal() as db_session:
         ai_today = usage.today(db_session)
         funnel = _funnel_7d(db_session)
+    # Names of missing settings only, never a value: the address is public.
+    missing = [name for name, ok in (("JWT_SECRET", security.JWT_SECRET_FROM_ENV),) if not ok]
     return {"status": "ok", "db": "ok", "commit": BUILD_COMMIT, "ai_today": ai_today,
-            "funnel_7d": funnel, "email": email_service.delivery_status()["state"]}
+            "funnel_7d": funnel, "email": email_service.delivery_status()["state"],
+            "config": "ok" if not missing else "missing: " + ", ".join(missing)}
 
 
 def _funnel_7d(db: Session) -> dict:

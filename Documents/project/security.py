@@ -38,6 +38,10 @@ def _verify(text: str, hashed: str) -> bool:
 # акаунт. Вместо това вдигаме случаен ключ за текущия процес — сесиите изтичат при
 # рестарт (малко неудобство), но никой не може да ги подправи.
 JWT_SECRET = os.environ.get("JWT_SECRET")
+# Read by /healthz as "config" (SEC-16): whether the key came from the
+# environment, never the key. Once the owner has seen "config": "ok" on the
+# live server, the raise at the end of this block is switched on.
+JWT_SECRET_FROM_ENV = bool(JWT_SECRET)
 if not JWT_SECRET:
     JWT_SECRET = secrets.token_urlsafe(48)
     print(
