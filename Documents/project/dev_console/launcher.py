@@ -32,6 +32,7 @@ def lock_environment(database):
     keep = {k: v for k, v in os.environ.items()
             if not any(part in k.upper() for part in secret_parts)}
     os.environ.clear()
+    os.environ.update(keep)
     home = str(database.parent)  # fake config dir so no real credentials/config are read
     os.environ.update({
         "APPDATA": home,
