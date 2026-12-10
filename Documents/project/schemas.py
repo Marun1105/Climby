@@ -87,6 +87,9 @@ class RoleRequest(BaseModel):
 
 class SetPasswordRequest(BaseModel):
     password: str = Field(min_length=8, max_length=128)
+    # The code emailed by the first call (SEC-11). Proves the mailbox, not
+    # just a session that may have been stolen.
+    code: Optional[str] = Field(default=None, max_length=12)
 
     _not_common = field_validator("password")(_check_new_password)
 

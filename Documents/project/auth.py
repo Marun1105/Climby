@@ -840,7 +840,7 @@ def set_role(body: RoleRequest, request: Request,
 
 
 @router.post("/set-password")
-def set_password(body: SetPasswordRequest, request: Request,
+def set_password(body: SetPasswordRequest, request: Request, background: BackgroundTasks,
                  user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """A second way in, for an account that has only ever had one.
 
@@ -858,6 +858,19 @@ def set_password(body: SetPasswordRequest, request: Request,
     if user.password_hash:
         raise HTTPException(400, "This account already has a password. "
                                  "Use “Forgot password” to change it.")
+    # A session alone is not enough (SEC-11): a stolen token could otherwise
+    # add a password the owner never knew about and keep a door open after
+    # the owner signs out. The first call emails a code; the second brings it.
+    if not body.code:
+        code = _issue_code(db, user, CodePurpose.reset_password)
+        if code is not None:
+            background.add_task(email_service.send_reset_email, user.email, code)
+        # JSONResponse, not HTTPException: a raised error drops the email task.
+        return JSONResponse({"detail": {"needs": "email_code"}}, status_code=403,
+                            background=background)
+    if not _consume_code(db, user, CodePurpose.reset_password, body.code.strip(),
+                         reveal_lock=True):
+        raise HTTPException(400, "That code is wrong or has expired.")
     user.password_hash = security.hash_password(body.password)
     # Existing sessions stay valid on purpose. Nothing was compromised — someone
     # gained a second key. Bumping token_version here would sign them out of the

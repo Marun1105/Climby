@@ -37,8 +37,8 @@ router = APIRouter(prefix="/account", tags=["account"])
 # ---------------------------------------------------------------------------
 
 class PasswordChange(BaseModel):
-    # None is allowed on purpose: an account made with Google has no password
-    # yet, and setting a first one is how it gains a second way in.
+    # Optional only so a Google-only account gets a clear answer rather than a
+    # 422; such an account sets its first password with an emailed code.
     current_password: Optional[str] = Field(default=None, max_length=200)
     new_password: str = Field(min_length=8, max_length=200)
 
@@ -64,11 +64,15 @@ def change_password(
 ):
     rate_limit.enforce(request, "password-change", max_calls=10, window_seconds=3600,
                        message="Too many attempts. Please wait a moment and try again.", user=user)
-    if user.password_hash:
-        if not body.current_password or not security.verify_password(body.current_password, user.password_hash):
-            # The same words as a wrong sign-in: nothing here should read
-            # differently to someone holding a stolen session.
-            raise HTTPException(400, "Incorrect email or password.")
+    if not user.password_hash:
+        # A first password needs the emailed code (SEC-11): /auth/set-password,
+        # or the "Change password" card, which goes through the reset code.
+        raise HTTPException(400, "This account has no password yet. "
+                                 "Set one with the code we email you.")
+    if not body.current_password or not security.verify_password(body.current_password, user.password_hash):
+        # The same words as a wrong sign-in: nothing here should read
+        # differently to someone holding a stolen session.
+        raise HTTPException(400, "Incorrect email or password.")
     user.password_hash = security.hash_password(body.new_password)
     # Every other session is ended. Whoever else held a token — a shared
     # tablet, a stolen one — is out; this one continues with a fresh token.

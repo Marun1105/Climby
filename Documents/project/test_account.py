@@ -92,7 +92,7 @@ def test_changing_the_password_ends_every_other_session():
     assert client.post("/auth/login", json={"email": "pw2@example.com", "password": "newpass123"}).status_code == 200
 
 
-def test_a_google_only_account_can_set_its_first_password():
+def test_a_google_only_account_needs_the_emailed_code_for_its_first_password():
     uid, h = _login("goog@example.com")
     db = SessionLocal()
     u = db.query(User).get(uid)
@@ -100,9 +100,13 @@ def test_a_google_only_account_can_set_its_first_password():
     db.add(OAuthIdentity(user_id=uid, provider="google", subject="123"))
     db.commit()
     db.close()
-    # no current password to give, and none is required
+    # SEC-11: a session alone cannot add a first password; that takes the
+    # emailed code (/auth/set-password or the reset code the card uses)
     res = client.post("/account/password", json={"new_password": "firstpass123"}, headers=h)
-    assert res.status_code == 200
+    assert res.status_code == 400 and "email" in res.json()["detail"]
+    db = SessionLocal()
+    assert db.query(User).get(uid).password_hash is None
+    db.close()
 
 
 def test_a_short_new_password_is_refused():

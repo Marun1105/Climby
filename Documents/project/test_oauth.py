@@ -214,10 +214,28 @@ def test_a_new_google_account_can_say_who_it_is():
     assert client.get("/auth/me", headers=headers).json()["role"] == "teacher"
 
 
-def test_setting_a_password_gives_a_second_way_in():
-    """A school Google account can be taken away. Then this is the only door left."""
+def test_setting_a_password_gives_a_second_way_in(monkeypatch):
+    """A school Google account can be taken away. Then this is the only door left.
+
+    SEC-11: the session alone is not enough. The first call emails a code to
+    the account's address; only the call that brings it sets the password."""
+    import email_service
+    sent = []
+    monkeypatch.setattr(email_service, "send_reset_email", lambda to, code: sent.append((to, code)))
     headers = _signed_in_via_google(email="pw@example.com", sub="sub-pw")
-    assert client.post("/auth/set-password", json={"password": "brandnew123"},
+    first = client.post("/auth/set-password", json={"password": "brandnew123"}, headers=headers)
+    assert first.status_code == 403 and first.json()["detail"] == {"needs": "email_code"}
+    assert sent and sent[-1][0] == "pw@example.com"
+    # a stolen session without the mailbox gets nowhere
+    wrong = client.post("/auth/set-password", json={"password": "brandnew123", "code": "000000"},
+                        headers=headers)
+    assert wrong.status_code == 400
+    assert client.post("/auth/login", json={"email": "pw@example.com",
+                                            "password": "brandnew123"}).status_code == 401
+    # and the old way round, through the account card, is shut too
+    assert client.post("/account/password", json={"new_password": "brandnew123"},
+                       headers=headers).status_code == 400
+    assert client.post("/auth/set-password", json={"password": "brandnew123", "code": sent[-1][1]},
                        headers=headers).status_code == 200
     signed_in = client.post("/auth/login",
                             json={"email": "pw@example.com", "password": "brandnew123"})
