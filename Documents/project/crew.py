@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 import holds
 import support
-from family import require_real_parent
+from family import require_parent_role, require_real_parent
 import rate_limit
 from auth import get_current_user
 from db import get_db
@@ -91,9 +91,11 @@ def _approved(db: Session, profile: SocialProfile) -> bool:
         return True
     if not profile.parent_approved_at or not profile.parent_approved_by:
         return False
-    return db.query(FamilyLink.id).filter(
+    # ...and only while the one who said yes is still a parent account (SEC-18).
+    return db.query(FamilyLink.id).join(User, User.id == FamilyLink.parent_user_id).filter(
         FamilyLink.parent_user_id == profile.parent_approved_by,
-        FamilyLink.student_user_id == profile.user_id).first() is not None
+        FamilyLink.student_user_id == profile.user_id,
+        User.role == "parent").first() is not None
 
 
 def state(db: Session, user: User, profile: Optional[SocialProfile] = None) -> str:
@@ -845,6 +847,7 @@ def took_break(request: Request, user: User = Depends(get_current_user), db: Ses
 @router.get("/approvals")
 def approvals(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """For a parent: each linked child, and whether Crew waits for their yes."""
+    require_parent_role(user)
     links = db.query(FamilyLink).filter(FamilyLink.parent_user_id == user.id).all()
     out = []
     for link in links:

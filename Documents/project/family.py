@@ -90,6 +90,15 @@ def require_real_parent(user: User) -> None:
         raise HTTPException(403, {"needs": "phone"})
 
 
+def require_parent_role(user: User) -> None:
+    """For reading a child's numbers: still a parent account (SEC-18). The role
+    is locked once chosen, but every read checks it again, so a role changed
+    from the console takes the view away at once. The phone is not asked for
+    here: SMS is not set up, and parents already linked must keep their view."""
+    if (user.role or "student") != "parent":
+        raise HTTPException(403, {"needs": "parent"})
+
+
 @router.post("/link")
 def link_student(
     body: FamilyLinkRequest,
@@ -276,6 +285,7 @@ def _progress_out(student: User, linked_at: datetime, numbers: dict) -> StudentP
 
 @router.get("/students", response_model=List[StudentProgressOut])
 def list_students(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require_parent_role(user)
     links = db.query(FamilyLink).filter(FamilyLink.parent_user_id == user.id).all()
     if not links:
         return []

@@ -132,6 +132,27 @@ def test_under_the_age_a_linked_parent_has_to_say_yes():
     assert client.get("/crew", headers=hk).json()["needs"] == "parent"
 
 
+def test_a_parent_whose_role_changed_loses_the_view_and_the_yes():
+    """SEC-18: reads and an earlier yes both check the parent role again."""
+    kid, hk = _login("crew-kid18@example.com")
+    parent, hp = _login("crew-kid18-parent@example.com", role="parent")
+    _setup(hk, "little_eighteen", age=crew.PARENT_APPROVAL_UNDER - 2)
+    db = SessionLocal()
+    db.add(FamilyLink(parent_user_id=parent, student_user_id=kid))
+    db.commit(); db.close()
+    assert client.post("/crew/approvals", json={"student_id": kid, "allow": True}, headers=hp).status_code == 200
+    assert client.get("/crew", headers=hk).json()["needs"] is None
+    assert client.get("/family/students", headers=hp).status_code == 200
+
+    db = SessionLocal()
+    db.query(User).filter(User.id == parent).update({User.role: "teacher"})
+    db.commit(); db.close()
+    for path in ("/family/students", "/crew/approvals"):
+        res = client.get(path, headers=hp)
+        assert res.status_code == 403 and res.json()["detail"] == {"needs": "parent"}, path
+    assert client.get("/crew", headers=hk).json()["needs"] == "parent"
+
+
 def test_only_a_linked_parent_can_approve():
     kid, hk = _login("crew-kid2@example.com")
     _, stranger = _login("crew-stranger-parent@example.com", role="parent")
