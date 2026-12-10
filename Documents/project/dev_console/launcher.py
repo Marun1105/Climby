@@ -32,12 +32,9 @@ def lock_environment(database):
     keep = {k: v for k, v in os.environ.items()
             if not any(part in k.upper() for part in secret_parts)}
     os.environ.clear()
-    home = str(database.parent)  # fake home so no real credentials/config are read
+    home = str(database.parent)  # fake config dir so no real credentials/config are read
     os.environ.update({
-        "HOME": home,
-        "USERPROFILE": home,
         "APPDATA": home,
-        "LOCALAPPDATA": home,
         "DATABASE_URL": f"sqlite:///{database.as_posix()}",
         "JWT_SECRET": secrets.token_urlsafe(48),
         "ANTHROPIC_API_KEY": "offline-demo-not-a-real-key",
