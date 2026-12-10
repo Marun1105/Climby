@@ -26,7 +26,11 @@ def refuse_network(*_args, **_kwargs):
 
 def lock_environment(database):
     """Do this before importing any application module, including dotenv."""
+    # Windows OpenSSL/DLL loading breaks without these; they hold no secrets.
+    keep = {k: v for k, v in os.environ.items()
+            if k.upper() in {"SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATHEXT"}}
     os.environ.clear()
+    os.environ.update(keep)
     os.environ.update({
         "DATABASE_URL": f"sqlite:///{database.as_posix()}",
         "JWT_SECRET": secrets.token_urlsafe(48),
