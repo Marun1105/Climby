@@ -171,7 +171,7 @@ _HEADERS = {
 TEXT = {
     "bg": {
         "title": "{name} иска да ползва Приятели в Climby",
-        "what": "Climby е приложение за учене. В Приятели учениците се добавят по потребителско име и стават "
+        "what": "Climby е приложение за учене. В Приятели учениците се намират по име или потребителско име и стават "
                 "приятели само когато и двамата кажат „да“. Приятелите виждат името, класа и дали другият учи "
                 "в момента, а точките и снимката само ако детето ги сподели. Няма чат. Задачите и въпросите "
                 "към ClimbAI не се показват на никого.",
@@ -194,7 +194,7 @@ TEXT = {
     },
     "en": {
         "title": "{name} asks to use Friends in Climby",
-        "what": "Climby is a study app. In Friends, students add each other by username and become friends "
+        "what": "Climby is a study app. In Friends, students find each other by name or username and become friends "
                 "only when both say yes. Friends see each other's name, grade and whether they are studying "
                 "right now, and points and photo only if the child shares them. There is no chat. Tasks and "
                 "questions to ClimbAI are never shown to anyone.",

@@ -665,7 +665,7 @@ const Crew = (() => {
       <p class="crew-card-sub">${esc(t('crew.findSub'))}</p>
       <div class="crew-search-field">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
-        <input class="crew-search-input" type="search" autocomplete="off" spellcheck="false" maxlength="21" placeholder="${esc(t('crew.findPlaceholder'))}" aria-label="${esc(t('crew.findPlaceholder'))}">
+        <input class="crew-search-input" type="search" autocomplete="off" spellcheck="false" maxlength="40" placeholder="${esc(t('crew.findPlaceholder'))}" aria-label="${esc(t('crew.findPlaceholder'))}">
       </div>
       <div class="crew-results" role="list"></div>
       <p class="crew-card-msg" role="status"></p>`, '.crew-search-input');

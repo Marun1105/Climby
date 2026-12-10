@@ -223,9 +223,8 @@ def test_search_finds_by_username_but_shows_strangers_no_numbers():
     db.commit(); db.close()
     found = client.get("/crew/search?q=zebra_found", headers=ha).json()
     assert [p["username"] for p in found] == ["zebra_found"]
-    # the whole username or nothing: the first letters find nobody
-    assert client.get("/crew/search?q=zeb", headers=ha).json() == []
-    assert client.get("/crew/search?q=zebra", headers=ha).json() == []
+    # the first letters are enough (Design 1), from three
+    assert [p["username"] for p in client.get("/crew/search?q=zeb", headers=ha).json()] == ["zebra_found"]
     assert found[0]["holds_total"] == 0 and found[0]["live"] is False
     assert client.get("/crew/search?q=ze", headers=ha).json() == []          # three letters at least
     assert client.get("/crew/search?q=%25", headers=ha).json() == []         # no wildcards
@@ -909,3 +908,37 @@ def test_a_birth_year_that_does_not_fit_the_grade_is_noted_not_refused():
     kinds = [s.kind for s in db.query(SafetySignal).filter(SafetySignal.user_id == a)]
     db.close()
     assert kinds == ["age_grade_mismatch"]
+
+
+def test_search_by_first_letters_of_a_username_or_any_word_of_a_name():
+    _, ha = _login("crew-fl-a@example.com")
+    _setup(ha, "fl_seeker")
+    people = (("crew-fl-1@example.com", "Martina Petrova", "tina_p"),
+              ("crew-fl-2@example.com", "Ivo Markov", "ivo_mk"),
+              ("crew-fl-3@example.com", "Gergana", "mart_g"))
+    for email, display, uname in people:
+        uid, h = _login(email)
+        db = SessionLocal()
+        db.get(User, uid).display_name = display
+        db.commit(); db.close()
+        _setup(h, uname)
+    got = {p["username"] for p in client.get("/crew/search?q=mar", headers=ha).json()}
+    assert got == {"tina_p", "ivo_mk", "mart_g"}       # name start, a later word, a username
+    assert [p["username"] for p in client.get("/crew/search?q=@mart_g", headers=ha).json()][0] == "mart_g"
+    # "_" is a letter here, not a wildcard; "%" is refused outright
+    assert client.get("/crew/search?q=ti_a", headers=ha).json() == []
+    assert client.get("/crew/search?q=ma%25", headers=ha).json() == []
+
+
+def test_first_letter_search_shows_at_most_eight_and_hides_the_blocked_and_the_unapproved():
+    _, ha = _login("crew-fl8-a@example.com")
+    _setup(ha, "fl8_seeker")
+    for i in range(10):
+        _, h = _login(f"crew-fl8-{i}@example.com")
+        _setup(h, f"many_{i:02d}")
+    _, hy = _login("crew-fl8-young@example.com")
+    _setup(hy, "many_young", age=crew.PARENT_APPROVAL_UNDER - 2)    # no parent's yes yet
+    client.post("/crew/block", json={"username": "many_00"}, headers=ha)
+    found = [p["username"] for p in client.get("/crew/search?q=many", headers=ha).json()]
+    assert len(found) == 8 and "many_00" not in found and "many_young" not in found
+    assert all(p["avatar"] is None and p["holds_total"] == 0 for p in client.get("/crew/search?q=many", headers=ha).json())

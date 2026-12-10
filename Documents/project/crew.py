@@ -434,20 +434,28 @@ def remove_avatar(request: Request, user: User = Depends(get_current_user), db: 
 
 @router.get("/search")
 def search(q: str, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    rate_limit.enforce(request, "crew-search", max_calls=120, window_seconds=3600,
+    rate_limit.enforce(request, "crew-search", max_calls=60, window_seconds=3600,
                        message="Too many searches. Please wait a moment.", user=user)
     profile = _me(db, user)
-    name = q.strip().lstrip("@").lower()
-    if len(name) < 3 or not re.match(r"^[a-z0-9._]+$", name):
+    name = " ".join(q.strip().lstrip("@").lower().split())
+    if len(name) < 3 or len(name) > 40 or not re.match(r"^[\w .'-]+$", name):
         return []
-    # The whole username, exactly. Matching on the first letters let anyone
-    # page through the students of the app three letters at a time; a friend is
-    # someone who told you their username.
+    # By the first letters of a username or of any word in a name, from three
+    # letters (the owner's choice, solutions Design 1, 10 Dec 2026). This lets
+    # people find classmates without being told an exact username. The cost is
+    # that strangers can browse; what keeps that in check: only students set up
+    # in Friends show, never anyone blocked, at most 8 at a time, a stranger
+    # sees no photo and no numbers, every request to someone arrives with
+    # warnings, and the rate limit above.
+    like = name.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     hits = (db.query(User.id)
             .join(SocialProfile, SocialProfile.user_id == User.id)
-            .filter(func.lower(User.username) == name, User.id != user.id,
-                    func.coalesce(User.role, "student") == "student")
-            .limit(1).all())
+            .filter(User.id != user.id, func.coalesce(User.role, "student") == "student",
+                    or_(func.lower(User.username).like(like + "%", escape="\\"),
+                        func.lower(User.display_name).like(like + "%", escape="\\"),
+                        func.lower(User.display_name).like("% " + like + "%", escape="\\")))
+            # more than shown: some will be hidden (not allowed in Friends yet, blocked)
+            .limit(60).all())
     blocked = _blocked_ids(db, user.id)
     friends = _friend_ids(db, user.id)
     found = _visible(db, [i for (i,) in hits if i not in blocked and i not in friends])
@@ -456,7 +464,12 @@ def search(q: str, request: Request, user: User = Depends(get_current_user), db:
     their_friends = _friend_map(db, found.keys())
     reported = _reported_counts(db, [i for i in found if i in incoming], user.id)
     out = []
-    for uid, (u, p) in sorted(found.items(), key=lambda kv: len(kv[1][0].username or "")):
+    def order(kv):
+        u = kv[1][0]
+        uname = (u.username or "").lower()
+        return (uname != name, -len(their_friends.get(kv[0], set()) & friends), len(uname), uname)
+
+    for uid, (u, p) in sorted(found.items(), key=order):
         m = len(their_friends.get(uid, set()) & friends)
         person = _stranger(u, m)
         person["request"] = "sent" if uid in outgoing else "incoming" if uid in incoming else None

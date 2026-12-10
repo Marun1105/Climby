@@ -23,7 +23,7 @@ Answer *no* to everything except where noted. The honest answers give a
 
 - Violence, fear, sexual content, drugs, gambling, bad language: **no**
 - Does the app allow users to interact or exchange content with each other?
-  **Yes.** Friends lets students find each other by username, send and accept
+  **Yes.** Friends lets students find each other by name or username, send and accept
   friend requests, send cheers, and see a friend's profile photo, grade and
   whether they are studying. There is no free-text messaging. Students under
   14 need a linked parent's approval; anyone can be blocked. (Parents and
