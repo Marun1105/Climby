@@ -168,6 +168,11 @@ AI budget in tokens; default 3,000,000, 0 for none).
 `python seed_demo_accounts.py` makes a student, a parent and a teacher account on
 the local database, so every screen can be opened without registering.
 
+### Developer console
+
+For an isolated, offline developer console with synthetic users and a real app
+preview, see the [developer console instructions](Documents/project/README.md#developer-console).
+
 ### Data that is generated, not typed
 
 - `frontend/places.json` — every country in English and Bulgarian, every Bulgarian

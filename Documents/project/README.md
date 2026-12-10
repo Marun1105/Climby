@@ -178,6 +178,36 @@ daily budget for online voices; defaults 16,000 and 4,000).
 `python seed_demo_accounts.py` makes a student, a parent and a teacher account on
 the local database, so every screen can be opened without registering.
 
+### Developer console
+
+From `Documents/project`, install the normal Python requirements, then run:
+
+```bash
+python dev_console/launcher.py
+```
+
+Open the complete link printed in the terminal. The link contains a temporary
+operator key: keep it private and do not expose the loopback ports to a network.
+Each run creates a fresh temporary SQLite database with synthetic student,
+parent and teacher accounts. Choose an account to open the real app preview;
+search and filter accounts, inspect aggregate account data, and refresh the
+live demo metrics. The preview has fluid, tablet and phone width controls
+(showing the actual available width). Theme, language, text size, reading
+layout, tutor style and streak controls change only that preview's
+browser-local preferences; “Reset shown” resets only these controls. The
+database is removed on normal exit
+with Ctrl+C; a forced termination may leave temporary files behind. Preview
+browser storage is separate from the console and other app origins.
+
+The console ignores existing database and credential environment variables and
+`.env`, blocks outbound network access, and does not connect to production.
+AI, email, SMS, Google sign-in, phone pairing and external content are not
+available. Some camera features need external libraries and are unavailable
+offline. The console is a local demo tool, not a production admin service:
+Climby does not currently have an admin authorization model, cross-user admin
+API, or global settings API. User management and server settings cannot be
+changed here. Treat the local machine and its other processes as trusted.
+
 ### Data that is generated, not typed
 
 - `frontend/places.json` — every country in English and Bulgarian, every Bulgarian

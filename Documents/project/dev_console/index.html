@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Climby · Developer console</title>
+  <link rel="stylesheet" href="/assets/console.css">
+  <script defer src="/assets/console.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#overview"><span class="brand-mark">C</span><span>climby <small>DEVELOPER</small></span></a>
+      <div class="workspace"><span class="workspace-icon">◇</span><span><strong>Demo workspace</strong><small>Local environment</small></span><span class="online-dot"></span></div>
+      <p class="nav-label">WORKSPACE</p>
+      <nav aria-label="Console navigation">
+        <a href="#overview"><span>◫</span> Overview</a>
+        <a href="#users"><span>♙</span> Demo users</a>
+        <a href="#inspector"><span>⌘</span> Inspector</a>
+        <a href="#settings"><span>⚙</span> Preview settings</a>
+        <a href="#preview"><span>▣</span> App preview</a>
+      </nav>
+      <div class="sidebar-bottom"><span class="status-pulse"></span><span><strong>Offline by design</strong><small>No production connection</small></span></div>
+    </aside>
+    <main>
+      <header class="topbar"><span>Workspace <span class="slash">/</span> <strong>Overview</strong></span><div class="top-actions"><span class="top-caption">DEVELOPER CONSOLE <span class="slash">/</span> LOCAL</span><span class="environment"><span></span> ISOLATED DEMO</span></div></header>
+      <div class="content">
+        <section id="overview" class="intro">
+          <div class="intro-copy"><p class="eyebrow"><span class="eyebrow-dot"></span> YOUR DEVELOPMENT WORKSPACE</p><h1>See the whole picture.<br><span>Build what’s next.</span></h1><p class="lede">Explore real app flows, inspect demo data and fine-tune your preview — without touching production.</p><a class="hero-link" href="#preview">Open app preview <span>↗</span></a></div>
+          <div class="hero-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="hero-core">✦</div><span class="hero-tag hero-tag-one">LOCAL / 01</span><span class="hero-tag hero-tag-two">✳ &nbsp; CLIMBY LAB</span><span class="hero-star">✧</span></div>
+        </section>
+        <div class="notice"><span class="notice-icon">◇</span><div><strong>A safe space to explore</strong><p>Only synthetic data lives here. This session is offline, resets when stopped, and never connects to production.</p></div><span class="notice-tag">DEMO ONLY</span></div>
+        <div class="section-title"><div><p class="eyebrow">AT A GLANCE</p><h2>Workspace overview</h2></div><button class="subtle-button" id="refresh-data" type="button">↻ &nbsp; Refresh data</button></div>
+        <div class="summary-grid">
+          <article class="summary-card"><span class="card-icon purple">♙</span><span class="card-label">DEMO ACCOUNTS</span><strong id="user-count">—</strong><small>Across all roles</small></article>
+          <article class="summary-card"><span class="card-icon blue">▤</span><span class="card-label">HOMEWORK TASKS</span><strong id="task-count">—</strong><small id="task-detail">Loading…</small></article>
+          <article class="summary-card"><span class="card-icon green">◷</span><span class="card-label">FOCUS TIME</span><strong id="focus-time">—</strong><small id="focus-detail">Loading…</small></article>
+          <article class="summary-card"><span class="card-icon amber">◇</span><span class="card-label">DEMO CLASSES</span><strong id="class-count">—</strong><small id="class-detail">Loading…</small></article>
+        </div>
+        <p class="data-caption" id="data-caption" role="status">Loading live demo data…</p>
+        <div class="main-grid">
+          <div class="stack">
+            <section id="users" class="panel">
+              <div class="section-head"><div><p class="eyebrow">PEOPLE</p><h2>Demo users</h2><p>Explore the app from different perspectives.</p></div><span class="pill">SYNTHETIC</span></div>
+              <div class="user-filters"><label class="search-wrap"><span aria-hidden="true">⌕</span><input id="user-search" type="search" placeholder="Search demo users" aria-label="Search demo users"></label><label><span class="sr-only">Filter by role</span><select id="role-filter"><option value="all">All roles</option><option value="student">Student</option><option value="parent">Parent</option><option value="teacher">Teacher</option></select></label></div>
+              <div class="table-wrap"><table><thead><tr><th>ACCOUNT</th><th>ROLE</th><th><span class="sr-only">Action</span></th></tr></thead><tbody id="users-body"><tr><td colspan="3">Loading demo users…</td></tr></tbody></table></div>
+              <p class="panel-foot">Accounts are created for this session. User management is not available.</p>
+            </section>
+            <section id="inspector" class="panel inspector">
+              <div class="section-head"><div><p class="eyebrow">ACCOUNT INSPECTOR</p><h2>Look a little closer.</h2><p>Safe, aggregate data from the selected demo account.</p></div><span class="card-icon lavender">⌘</span></div>
+              <div id="inspector-content" class="inspector-empty" role="status" aria-live="polite">Select <strong>Inspect</strong> on an account to see its details.</div>
+            </section>
+            <section id="settings" class="panel">
+              <div class="section-head"><div><p class="eyebrow">PERSONALIZE</p><h2>Preview settings</h2><p>Changes apply only to this browser’s demo preview.</p></div><button class="subtle-button" id="reset-settings" type="button" disabled>Reset shown</button></div>
+              <div class="settings-grid">
+                <label>Theme <select data-pref="theme" disabled><option value="auto">Match system</option><option value="midnight">Midnight</option><option value="galaxy">Galaxy</option><option value="ocean">Ocean</option><option value="northern">Northern</option><option value="forest">Forest</option><option value="sunset">Sunset</option><option value="ember">Ember</option><option value="neon">Neon</option><option value="slate">Slate</option><option value="contrast">Contrast</option><option value="daylight">Daylight</option><option value="lavender">Lavender</option><option value="sky">Sky</option><option value="mint">Mint</option><option value="sakura">Sakura</option><option value="peach">Peach</option><option value="paper">Paper</option></select></label>
+                <label>Language <select data-pref="language" disabled><option value="en">English</option><option value="bg">Bulgarian</option></select></label>
+                <label>Text size <select data-pref="text" disabled><option value="small">Small</option><option value="normal">Normal</option><option value="large">Large</option></select></label>
+                <label>Reading layout <select data-pref="reading" disabled><option value="normal">Standard</option><option value="easy">Easy reading</option></select></label>
+                <label>Tutor style <select data-pref="tutor" disabled><option value="hints">Hints first</option><option value="full">Full solutions</option></select></label>
+                <label>Streak display <select data-pref="streak" disabled><option value="on">Show streak</option><option value="off">Hide streak</option></select></label>
+              </div>
+              <p class="panel-foot">These are device preferences, not global app settings. Server configuration cannot be edited here.</p>
+            </section>
+          </div>
+          <section id="preview" class="panel preview-panel">
+            <div class="section-head"><div><p class="eyebrow">LIVE PLAYGROUND</p><h2>App preview</h2><p>The real app, in a disposable environment.</p></div><button id="refresh-preview" class="icon-button" type="button" aria-label="Reload preview">↻</button></div>
+            <div class="preview-toolbar"><div class="viewport-controls" role="group" aria-label="Preview width"><button type="button" data-viewport="desktop" aria-pressed="true">▣ <span>Fluid</span></button><button type="button" data-viewport="tablet" aria-pressed="false">▯ <span>Tablet</span></button><button type="button" data-viewport="phone" aria-pressed="false">▯ <span>Phone</span></button></div><span id="viewport-width" class="viewport-width">— px</span></div>
+            <div class="browser"><div class="browser-bar"><span class="dots"><i></i><i></i><i></i></span><span class="address">◇ &nbsp; climby / local preview</span><span class="live" id="preview-live">● STARTING</span></div><div class="preview-stage" data-viewport="desktop"><iframe id="app-preview" title="Isolated Climby app preview" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads" referrerpolicy="no-referrer"></iframe></div></div>
+            <div class="preview-foot"><span><span class="status-pulse"></span> <span id="preview-state" role="status">Connecting to preview…</span></span><span id="preview-account">Select an account to sign in</span></div>
+          </section>
+        </div>
+        <section class="limitations"><div class="limitations-icon">i</div><div><strong>What’s not connected</strong><p>AI, email, SMS, Google sign-in, phone pairing and external content are unavailable offline. Climby has no developer/admin role or global settings API; this console does not grant production access.</p></div></section>
+        <footer>CLIMBY DEVELOPER CONSOLE <span>Made for exploring, safely.</span></footer>
+      </div>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
