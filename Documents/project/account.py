@@ -8,6 +8,7 @@
 #
 # Deletion is total and immediate. Nothing is soft-deleted or kept "for a
 # while": the privacy policy says what is stored, and after this nothing is.
+import hashlib
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -22,7 +23,7 @@ from auth import get_current_user
 from db import get_db
 from models import (
     Block, ClassroomMember, Classroom, CodeAttempt, FamilyInvite, FamilyLink, FocusSession,
-    FriendRequest, Friendship, HoldEntry, SocialProfile,
+    FriendRequest, Friendship, HoldEntry, LoginThrottle, SocialProfile,
     OAuthIdentity, PairRequest, PairedDevice, PhonePhoto, ParentCheck, ProblemBrief, ProblemReport, SafetySignal, ScanHistory, Task, User, UserReport,
     VerificationCode,
 )
@@ -297,6 +298,7 @@ def delete_account(
     db.query(ProblemReport).filter(ProblemReport.user_id == uid).delete(synchronize_session=False)
     db.query(UserReport).filter((UserReport.reporter_id == uid) | (UserReport.reported_id == uid)).delete(synchronize_session=False)
     db.query(ParentCheck).filter(ParentCheck.student_id == uid).delete(synchronize_session=False)
+    db.query(LoginThrottle).filter(LoginThrottle.key == hashlib.sha256(f"u:{uid}".encode()).hexdigest()).delete(synchronize_session=False)
     db.query(SafetySignal).filter((SafetySignal.user_id == uid) | (SafetySignal.other_id == uid)).delete(synchronize_session=False)
     db.query(FocusSession).filter(FocusSession.user_id == uid).delete(synchronize_session=False)
     db.query(VerificationCode).filter(VerificationCode.user_id == uid).delete(synchronize_session=False)

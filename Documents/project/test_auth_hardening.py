@@ -29,7 +29,7 @@ import security  # noqa: E402
 import server  # noqa: E402
 import sms_service  # noqa: E402
 from db import SessionLocal, engine  # noqa: E402
-from models import CodePurpose, User, VerificationCode  # noqa: E402
+from models import CodePurpose, LoginThrottle, User, VerificationCode  # noqa: E402
 
 client = TestClient(server.app)
 
@@ -1084,3 +1084,57 @@ def test_a_google_only_account_costs_the_same_bcrypt_round_at_login(monkeypatch)
         assert res.status_code == 401 and res.json()["detail"] == "Incorrect username or email, or password."
         assert calls == [1], who
     assert security.verify_password("x", None) is False and security.verify_password("x", "") is False
+
+
+# ------------------------------------- wrong passwords in a row (SEC-05)
+
+def _unblock_all():
+    """Move every wait into the past, as if the seconds had gone by."""
+    db = SessionLocal()
+    db.query(LoginThrottle).update({LoginThrottle.blocked_until: datetime.now(timezone.utc) - timedelta(seconds=1)})
+    db.commit()
+    db.close()
+
+
+def _try(identifier, password):
+    rate_limit._hits.clear()       # the per-IP brake is not what is tested here
+    return client.post("/auth/login", json={"identifier": identifier, "password": password})
+
+
+def test_wrong_passwords_wait_longer_each_time_and_never_lock_out():
+    _account("sec05-a@example.com", username="sec05_a")
+    assert _try("sec05-a@example.com", "nope-nope-1").status_code == 401
+    assert _try("sec05-a@example.com", "nope-nope-2").status_code == 401     # two are free
+    assert _try("sec05-a@example.com", "nope-nope-3").status_code == 401     # this one starts a wait
+    res = _try("sec05-a@example.com", "testpass123")                         # even the right one waits
+    assert res.status_code == 429 and res.headers["retry-after"] == "1"
+    # the username is the same account: no fresh count by switching
+    assert _try("sec05_a", "testpass123").status_code == 429
+
+    _unblock_all()
+    assert _try("sec05_a", "nope-nope-4").status_code == 401
+    assert _try("sec05_a", "x").json()["detail"] == "Too many wrong passwords. Try again in 2 s."
+    _unblock_all()
+    assert _try("sec05-a@example.com", "testpass123").status_code == 200    # and the slate is clean
+    assert _try("sec05-a@example.com", "nope-nope-5").status_code == 401
+    assert _try("sec05-a@example.com", "testpass123").status_code == 200
+
+
+def test_the_wait_caps_at_thirty_seconds():
+    _account("sec05-cap@example.com")
+    for _ in range(12):
+        _try("sec05-cap@example.com", "wrong-wrong")
+        _unblock_all()
+    _try("sec05-cap@example.com", "wrong-wrong")
+    assert _try("sec05-cap@example.com", "x").headers["retry-after"] == "30"
+
+
+def test_a_name_with_no_account_waits_exactly_the_same():
+    """Otherwise the wait itself would say which addresses have an account."""
+    _account("sec05-real@example.com")
+    answers = {}
+    for who in ("sec05-real@example.com", "sec05-ghost@example.com"):
+        got = [_try(who, f"wrong-{i}").status_code for i in range(3)]
+        late = _try(who, "wrong-late")
+        answers[who] = (got, late.status_code, late.headers.get("retry-after"), late.json())
+    assert answers["sec05-real@example.com"] == answers["sec05-ghost@example.com"]

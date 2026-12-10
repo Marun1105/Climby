@@ -288,6 +288,23 @@ class CodeAttempt(Base):
     updated_at = Column(DateTime(timezone=True), default=_now)
 
 
+class LoginThrottle(Base):
+    """Wrong passwords in a row for one account, or for one typed name that has
+    no account (SEC-05). Kept in the database, so every worker and every
+    restart sees the same count; the in-memory limit was per process.
+
+    The key is a hash: of the account id when the name or email belongs to
+    one (so switching between username and email does not start over), and of
+    what was typed when it does not. Both kinds wait the same, so the delay
+    says nothing about whether an account exists."""
+    __tablename__ = "login_throttles"
+
+    key = Column(String(64), primary_key=True)
+    failures = Column(Integer, nullable=False, default=0)
+    blocked_until = Column(DateTime(timezone=True), nullable=True)
+    updated_at = Column(DateTime(timezone=True), default=_now, index=True)
+
+
 class VerificationCode(Base):
     __tablename__ = "verification_codes"
 

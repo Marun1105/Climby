@@ -12,7 +12,8 @@ import rate_limit
 import security
 import sms_service
 from db import get_db
-from models import CodeAttempt, CodePurpose, User, VerificationCode
+from models import CodeAttempt, CodePurpose, LoginThrottle, User, VerificationCode
+import hashlib
 import re
 import secrets
 
@@ -568,6 +569,51 @@ def resend_code(body: ResendCodeRequest, request: Request, background: Backgroun
                                        "we have sent a new code. Please check your spam folder too."}
 
 
+# Wrong passwords in a row (SEC-05): the first two are free, a child mistypes.
+# From the third, each one waits twice as long as the last: 1 s, 2 s, 4 s ...
+# up to 30 s. That is nothing to a person and ruinous to a script, and nobody
+# is ever locked out. The count is in the database, shared by every worker.
+FREE_LOGIN_FAILURES = 2
+MAX_LOGIN_WAIT_SECONDS = 30
+
+
+def _throttle_key(user: Optional[User], identifier: str) -> str:
+    raw = f"u:{user.id}" if user is not None else f"i:{identifier.strip().lower()}"
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def _wait_if_throttled(db: Session, key: str) -> None:
+    row = db.get(LoginThrottle, key)
+    until = row.blocked_until if row is not None else None
+    if until is not None and until.tzinfo is None:
+        until = until.replace(tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc)
+    if until is not None and until > now:
+        wait = max(1, int((until - now).total_seconds() + 0.999))
+        raise HTTPException(429, f"Too many wrong passwords. Try again in {wait} s.",
+                            headers={"Retry-After": str(wait)})
+
+
+def _login_failed(db: Session, key: str) -> None:
+    now = datetime.now(timezone.utc)
+    # Old rows are cleared on the way past: a day without a wrong try starts over.
+    db.query(LoginThrottle).filter(LoginThrottle.updated_at < now - timedelta(days=1)) \
+        .delete(synchronize_session=False)
+    row = db.get(LoginThrottle, key)
+    if row is None:
+        row = LoginThrottle(key=key, failures=0)
+        db.add(row)
+    row.failures = (row.failures or 0) + 1
+    row.updated_at = now
+    over = row.failures - FREE_LOGIN_FAILURES
+    row.blocked_until = now + timedelta(seconds=min(2 ** (over - 1), MAX_LOGIN_WAIT_SECONDS)) if over > 0 else None
+    try:
+        db.commit()
+    except IntegrityError:
+        # two wrong tries at the same moment both made the row: one counts
+        db.rollback()
+
+
 @router.post("/login", response_model=AuthResponse)
 def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)):
     # Позволяваме сгрешена парола много пъти — сгрешава се често — но не и
@@ -579,15 +625,21 @@ def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)):
         user = db.query(User).filter(_email_matches(identifier)).first()
     else:
         user = db.query(User).filter(func.lower(User.username) == identifier.lower()).first()
+    throttle_key = _throttle_key(user, identifier)
+    _wait_if_throttled(db, throttle_key)
     # Сравнението се прави ВИНАГИ, дори когато акаунт няма. Иначе непознатият
     # адрес се връщаше за няколко милисекунди, а познатият — за четвърт секунда,
     # и всеки можеше да провери кой имейл има профил, колкото и общо да е
     # написано съобщението.
     if not user:
         security.verify_password(body.password, security.DUMMY_PASSWORD_HASH)
+        _login_failed(db, throttle_key)
         raise HTTPException(401, "Incorrect username or email, or password.")
     if not security.verify_password(body.password, user.password_hash):
+        _login_failed(db, throttle_key)
         raise HTTPException(401, "Incorrect username or email, or password.")
+    db.query(LoginThrottle).filter(LoginThrottle.key == throttle_key).delete(synchronize_session=False)
+    db.commit()
     if not user.is_email_verified:
         raise HTTPException(403, "Please verify your email address before signing in.")
     # An unconfirmed phone is never a reason to refuse a sign-in: it locked out
