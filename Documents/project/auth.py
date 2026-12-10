@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -575,6 +576,10 @@ def resend_code(body: ResendCodeRequest, request: Request, background: Backgroun
 # is ever locked out. The count is in the database, shared by every worker.
 FREE_LOGIN_FAILURES = 2
 MAX_LOGIN_WAIT_SECONDS = 30
+# After this many in a row, the right password alone no longer signs in: it
+# also needs a code sent to the account's email. A guessed password is then
+# worth nothing without the inbox.
+SIGN_IN_CODE_AFTER = 10
 
 
 def _throttle_key(user: Optional[User], identifier: str) -> str:
@@ -615,7 +620,7 @@ def _login_failed(db: Session, key: str) -> None:
 
 
 @router.post("/login", response_model=AuthResponse)
-def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)):
+def login(body: LoginRequest, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
     # Позволяваме сгрешена парола много пъти — сгрешава се често — но не и
     # безброй: без лимит паролата на всеки акаунт е въпрос на време и скрипт.
     rate_limit.enforce(request, "login", max_calls=20, window_seconds=900,
@@ -638,6 +643,17 @@ def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)):
     if not security.verify_password(body.password, user.password_hash):
         _login_failed(db, throttle_key)
         raise HTTPException(401, "Incorrect username or email, or password.")
+    row = db.get(LoginThrottle, throttle_key)
+    if row is not None and row.failures >= SIGN_IN_CODE_AFTER:
+        if not body.code:
+            code = _issue_code(db, user, CodePurpose.sign_in)
+            if code is not None and user.email:
+                background.add_task(email_service.send_sign_in_code_email, user.email, code)
+            # Returned, not raised: a raised error drops the background task,
+            # and the email would never leave.
+            return JSONResponse({"detail": {"needs": "email_code"}}, status_code=403, background=background)
+        if not _consume_code(db, user, CodePurpose.sign_in, body.code.strip()):
+            raise HTTPException(400, "That code is incorrect or has expired.")
     db.query(LoginThrottle).filter(LoginThrottle.key == throttle_key).delete(synchronize_session=False)
     db.commit()
     if not user.is_email_verified:

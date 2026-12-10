@@ -134,6 +134,8 @@ class LoginRequest(BaseModel):
     # Не е политика за парола, а предпазител: passlib хвърля над 4096 байта и
     # входът връща 500 вместо "грешна парола".
     password: str = Field(max_length=1024)
+    # Only after SIGN_IN_CODE_AFTER wrong passwords in a row (SEC-05).
+    code: Optional[str] = Field(default=None, max_length=12)
 
 
 class RegistrationPhoneVerifyRequest(BaseModel):

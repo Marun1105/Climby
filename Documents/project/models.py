@@ -255,6 +255,8 @@ class CodePurpose(str, enum.Enum):
     verify_email = "verify_email"
     verify_phone = "verify_phone"
     reset_password = "reset_password"
+    # After many wrong passwords in a row, the right one also needs this (SEC-05).
+    sign_in = "sign_in"
 
 
 class CodeAttempt(Base):

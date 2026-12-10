@@ -108,6 +108,12 @@
         <input id="loginPassword" type="password" placeholder=" " autocomplete="current-password">
         <label for="loginPassword" data-i18n="auth.password">Парола</label>
       </div>
+      <!-- Only after many wrong passwords in a row: the server emailed a code (SEC-05). -->
+      <div id="loginCodeField" class="field hidden">
+        <span class="field-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="m9.5 12 2 2 3-3.5"/></svg></span>
+        <input id="loginCode" type="text" inputmode="numeric" placeholder=" " autocomplete="one-time-code" maxlength="12">
+        <label for="loginCode" data-i18n="auth.loginCodeLabel">Код от имейла</label>
+      </div>
       <label class="remember-row">
         <input id="loginRemember" type="checkbox">
         <span class="remember-box"></span>

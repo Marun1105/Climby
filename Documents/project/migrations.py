@@ -611,6 +611,23 @@ def _create_plain_index(table: str, cols: list, name: str) -> bool:
     return True
 
 
+def _add_sign_in_code_purpose() -> bool:
+    """SEC-05 adds CodePurpose.sign_in. On Postgres the column is a native enum
+    type, and a value the type does not know cannot be stored. SQLite stores
+    the text, so there is nothing to do there. ADD VALUE runs outside a
+    transaction, which older Postgres requires."""
+    if _dialect_name() != "postgresql":
+        return False
+    with engine.connect() as conn:
+        known = {row[0] for row in conn.execute(text(
+            "SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = 'codepurpose'"))}
+    if not known or "sign_in" in known:
+        return False
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        conn.execute(text("ALTER TYPE codepurpose ADD VALUE IF NOT EXISTS 'sign_in'"))
+    return True
+
+
 def run() -> list:
     """Връща имената на приложените промени — полезно в логовете на Render.
 
@@ -713,4 +730,6 @@ def run() -> list:
                             ("hold_entries", "ix_hold_entries_user_created")):
             if _tolerantly(name, lambda t=table, n=name: _create_plain_index(t, ["user_id", "created_at"], n)):
                 applied.append(name)
+        if _tolerantly("codepurpose.sign_in", _add_sign_in_code_purpose):
+            applied.append("codepurpose.sign_in")
     return applied

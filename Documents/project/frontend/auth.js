@@ -79,7 +79,11 @@ const Auth = (() => {
       throw new Error(t('auth.errOffline'));
     }
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(_errorMessage(data.detail));
+    if (!res.ok) {
+      const err = new Error(_errorMessage(data.detail));
+      err.detail = data.detail;       // {needs: ...} tells the form what comes next
+      throw err;
+    }
     return data;
   }
 
@@ -124,8 +128,8 @@ const Auth = (() => {
     return _post('/auth/resend-code', { email });
   }
 
-  async function login(identifier, password, remember) {
-    const data = await _post('/auth/login', { identifier, password });
+  async function login(identifier, password, remember, code) {
+    const data = await _post('/auth/login', code ? { identifier, password, code } : { identifier, password });
     _setSession(data.token, data.user, remember);
     return data;
   }
@@ -422,10 +426,26 @@ const Auth = (() => {
       setError(t('auth.errFillLogin'), 'error', firstEmpty('loginEmail', 'loginPassword'));
       return;
     }
+    // After many wrong passwords in a row the server also asks for a code it
+    // emailed (SEC-05). The box appears only then, under the password.
+    const codeBox = $('loginCodeField');
+    const code = codeBox.classList.contains('hidden') ? '' : $('loginCode').value.trim();
+    if (!codeBox.classList.contains('hidden') && !code) {
+      setError(t('auth.errEnterCode'), 'error', 'loginCode');
+      return;
+    }
     try {
-      await login(identifier, password, $('loginRemember').checked);
+      await login(identifier, password, $('loginRemember').checked, code);
+      codeBox.classList.add('hidden');
+      $('loginCode').value = '';
     } catch (err) {
-      setError(err.message);
+      if (err.detail && err.detail.needs === 'email_code') {
+        codeBox.classList.remove('hidden');
+        setNotice(t('auth.loginCodeSent'));
+        $('loginCode').focus();
+        return;
+      }
+      setError(err.message, 'error', codeBox.classList.contains('hidden') ? undefined : 'loginCode');
     }
   }
 
@@ -606,6 +626,11 @@ const Auth = (() => {
     showForm(isKnown() ? 'login' : 'welcome');
 
     _submitOnEnter('loginForm', 'loginBtn');
+    // A different account is a fresh start: the emailed code belonged to the last one.
+    $('loginEmail').addEventListener('input', () => {
+      $('loginCodeField').classList.add('hidden');
+      $('loginCode').value = '';
+    });
     _submitOnEnter('registerForm', 'registerBtn');
     _submitOnEnter('verifyForm', 'verifyBtn');
     _submitOnEnter('verifyPhoneForm', 'verifyPhoneBtn');

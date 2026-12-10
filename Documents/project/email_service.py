@@ -210,6 +210,27 @@ def send_reset_email(to: str, code: str) -> None:
     send_email(to, "Reset your Climby password", html, text)
 
 
+def send_sign_in_code_email(to: str, code: str) -> None:
+    """SEC-05: someone typed many wrong passwords for this account in a row.
+    The right password now also needs this code, so a guessed password alone
+    is not enough."""
+    html = _shell(
+        "Your sign-in code",
+        "There were many wrong passwords for your account in a row, so signing in "
+        "now also needs this code:",
+        _code_block(code),
+        "The code is valid for 15 minutes. If that was not you, someone may be "
+        "guessing your password: it was not enough on its own, and you may want "
+        "to change it in Settings.",
+    )
+    text = (
+        f"Your Climby sign-in code: {code}\n\n"
+        "There were many wrong passwords for your account in a row. The code is "
+        "valid for 15 minutes. If that was not you, consider changing your password."
+    )
+    send_email(to, "Your Climby sign-in code", html, text)
+
+
 # The parent check (parent_check.py). Written for a parent who may never have
 # heard of Climby, in the language the child uses the app in. The child's name
 # is typed by a child, so it is escaped before it goes anywhere near the HTML.

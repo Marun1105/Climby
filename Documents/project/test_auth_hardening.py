@@ -1138,3 +1138,28 @@ def test_a_name_with_no_account_waits_exactly_the_same():
         late = _try(who, "wrong-late")
         answers[who] = (got, late.status_code, late.headers.get("retry-after"), late.json())
     assert answers["sec05-real@example.com"] == answers["sec05-ghost@example.com"]
+
+
+def test_after_ten_wrong_passwords_the_right_one_also_needs_an_emailed_code(monkeypatch):
+    sent = []
+    monkeypatch.setattr(email_service, "send_sign_in_code_email", lambda to, code: sent.append((to, code)))
+    _account("sec05-code@example.com")
+    for i in range(10):
+        _try("sec05-code@example.com", f"guess-{i}")
+        _unblock_all()
+    res = _try("sec05-code@example.com", "testpass123")
+    assert res.status_code == 403 and res.json()["detail"] == {"needs": "email_code"}
+    assert sent and sent[-1][0] == "sec05-code@example.com"
+    # a wrong password still says only "wrong", never that a code is waiting
+    _unblock_all()
+    assert _try("sec05-code@example.com", "guess-x").status_code == 401
+    _unblock_all()
+    rate_limit._hits.clear()
+    bad = client.post("/auth/login", json={"identifier": "sec05-code@example.com", "password": "testpass123", "code": "000000"})
+    assert bad.status_code == 400
+    rate_limit._hits.clear()
+    ok = client.post("/auth/login", json={"identifier": "sec05-code@example.com", "password": "testpass123",
+                                          "code": sent[-1][1]})
+    assert ok.status_code == 200 and ok.json()["token"]
+    # and the next sign-in is ordinary again
+    assert _try("sec05-code@example.com", "testpass123").status_code == 200
