@@ -39,8 +39,7 @@ def _verify(text: str, hashed: str) -> bool:
 # рестарт (малко неудобство), но никой не може да ги подправи.
 JWT_SECRET = os.environ.get("JWT_SECRET")
 # Read by /healthz as "config" (SEC-16): whether the key came from the
-# environment, never the key. Once the owner has seen "config": "ok" on the
-# live server, the raise at the end of this block is switched on.
+# environment, never the key. On a real server a missing key is fatal (below).
 JWT_SECRET_FROM_ENV = bool(JWT_SECRET)
 if not JWT_SECRET:
     JWT_SECRET = secrets.token_urlsafe(48)
@@ -70,13 +69,11 @@ if not JWT_SECRET:
             "",
         ):
             print(_line, file=sys.stderr)
-        # Нарочно предупреждение, а не спиране: никой още не е потвърдил, че
-        # променливата е зададена на живата услуга, а спиране при стартиране би
-        # свалило приложението на следващото качване — за истински хора, заради
-        # настройка, която може вече да е наред. След като собственикът потвърди,
-        # че JWT_SECRET съществува в Render, редът по-долу се разкоментира и
-        # липсващият ключ става грешка още при стартиране:
-        # raise RuntimeError("JWT_SECRET липсва — задай го в Render → Environment.")
+        # The owner confirmed on 10 Dec 2026 that JWT_SECRET is set on Render
+        # (SEC-16). So a missing key now stops the server at start-up: a failed
+        # deploy that keeps the old build running is far better than a server
+        # that signs children out at random.
+        raise RuntimeError("JWT_SECRET is missing. Set it in Render → Environment.")
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRE_DAYS = 30
 

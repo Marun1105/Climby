@@ -670,3 +670,17 @@ def test_the_health_check_names_a_missing_setting_but_never_a_value(monkeypatch)
     body = client.get("/healthz")
     assert body.status_code == 200 and body.json()["config"] == "missing: JWT_SECRET"
     assert server.security.JWT_SECRET not in body.text
+
+
+def test_a_real_server_without_jwt_secret_refuses_to_start():
+    """SEC-16: with DATABASE_URL set, a missing JWT_SECRET is fatal, not a warning."""
+    import subprocess, sys
+    env = {k: v for k, v in os.environ.items() if k != "JWT_SECRET"}
+    env["DATABASE_URL"] = "sqlite:///./never-created.db"
+    run = subprocess.run([sys.executable, "-c", "import security"], cwd=os.path.dirname(__file__) or ".",
+                         env=env, capture_output=True, text=True)
+    assert run.returncode != 0 and "JWT_SECRET is missing" in run.stderr
+    # on someone's own machine (no DATABASE_URL) it still starts, with a warning
+    env.pop("DATABASE_URL")
+    assert subprocess.run([sys.executable, "-c", "import security"], cwd=os.path.dirname(__file__) or ".",
+                          env=env, capture_output=True, text=True).returncode == 0
