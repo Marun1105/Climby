@@ -978,7 +978,9 @@
 <!-- Нарочно НЕ носи класа .stage: той е кутията на визьора, с аспект 3:4 за
      портретна снимка. Върху екран с избор това е просто голяма празна дупка. -->
 <div class="explainer help-note hidden" data-ai-only>
-  <strong data-i18n="tutor.how">Как работи ClimbAI:</strong> <span data-i18n="tutor.howBody">снимаш задачата и получаваш пътя до отговора, а не само отговора — за да можеш следващата да я решиш сам. Самата снимка не се пази никъде. Каквото ClimbAI е прочел от страницата се записва, а по математика, физика и химия — и решение, което остава само на сървъра и по което те води, за да не чете страницата при всеки твой въпрос; в Завършени задачи остава какво си питал и какво е отговорено.</span>
+  <strong data-i18n="tutor.how">Как работи ClimbAI:</strong> <span data-i18n="tutor.howShort">снимаш задачата и получаваш пътя до отговора, а не само отговора — за да можеш следващата да я решиш сам.</span>
+  <span id="tutorHowMore" class="explainer-more" hidden><span data-i18n="tutor.howBody">Самата снимка не се пази никъде. Каквото ClimbAI е прочел от страницата се записва, а по математика, физика и химия — и решение, което остава само на сървъра и по което те води, за да не чете страницата при всеки твой въпрос; в Завършени задачи остава какво си питал и какво е отговорено.</span></span>
+  <button type="button" class="explainer-more-btn" aria-expanded="false" aria-controls="tutorHowMore" data-i18n="tutor.howMoreBtn">Какво пазим</button>
 </div>
 
 <div id="entryStage" data-ai-only class="entry-stage">
@@ -989,8 +991,10 @@
           <path d="M3 9a2 2 0 0 1 2-2h2l1.4-2h7.2L17 7h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.4"/>
         </svg>
       </span>
-      <span class="entry-choice-title" data-i18n="entry.cameraTitle">Камерата тук</span>
-      <span class="entry-choice-hint" data-i18n="entry.cameraHint">Насочи я към страницата.</span>
+      <span class="entry-choice-title entry-desk-only" data-i18n="entry.cameraTitle">Камерата тук</span>
+      <span class="entry-choice-title entry-touch-only" data-i18n="entry.cameraTitleTouch">Снимай домашното</span>
+      <span class="entry-choice-hint entry-desk-only" data-i18n="entry.cameraHint">Насочи я към страницата.</span>
+      <span class="entry-choice-hint entry-touch-only" data-i18n="entry.cameraHintTouch">Насочи камерата към страницата.</span>
     </button>
 
     <button id="entryPhoneBtn" class="entry-choice entry-choice-ai" type="button">
@@ -1011,7 +1015,7 @@
       <span class="entry-choice-hint" data-i18n="entry.paperHint">Изпитите по математика от НВО в 7. клас, 2016–2026, вече снимани.</span>
     </button>
   </div>
-  <p class="entry-paste-hint"><span data-i18n="entry.pasteHint">Or paste a picture (Ctrl+V), or drop one here.</span> <button id="entryChooseFile" type="button" class="entry-file-btn" data-i18n="entry.chooseFile">Choose a file</button></p>
+  <p class="entry-paste-hint"><span class="entry-desk-only" data-i18n="entry.pasteHint">Or paste a picture (Ctrl+V), or drop one here.</span> <button id="entryChooseFile" type="button" class="entry-file-btn" data-i18n="entry.chooseFile">Choose a file</button></p>
 
 <!-- Снимка от телефона: лаптопът рядко има камера, годна за страница от учебник,
      а телефонът в джоба винаги има. Свързва се веднъж и остава свързан. -->

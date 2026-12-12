@@ -106,7 +106,9 @@ const I18n = (() => {
       // Първият екран на ClimbAI: три равностойни пътя до снимка, не един път
       // и два резервни. Затова и трите са описани с това, което ще стане.
       'entry.cameraTitle': 'Камерата тук',
+      'entry.cameraTitleTouch': 'Снимай домашното',
       'entry.cameraHint': 'Насочи я към страницата.',
+      'entry.cameraHintTouch': 'Насочи камерата към страницата.',
       'entry.phoneTitle': 'Телефонът ти',
       'entry.phoneHint': 'По-добрата камера. Снимката идва тук сама.',
       'entry.fileTitle': 'Снимка отпреди',
@@ -116,7 +118,9 @@ const I18n = (() => {
       'entry.back': 'Назад към избора',
       'help.aria': 'Как работи този екран',
       'tutor.how': 'Как работи ClimbAI:',
-      'tutor.howBody': 'снимаш задачата и получаваш пътя до отговора, а не само отговора — за да можеш следващата да я решиш сам. Самата снимка не се пази никъде. Каквото ClimbAI е прочел от страницата се записва, а по математика, физика и химия — и решение, което остава само на сървъра и по което те води, за да не чете страницата при всеки твой въпрос; в Завършени задачи остава какво си питал и какво е отговорено.',
+      'tutor.howShort': 'снимаш задачата и получаваш пътя до отговора, а не само отговора — за да можеш следващата да я решиш сам.',
+      'tutor.howMoreBtn': 'Какво пазим',
+      'tutor.howBody': 'Самата снимка не се пази никъде. Каквото ClimbAI е прочел от страницата се записва, а по математика, физика и химия — и решение, което остава само на сървъра и по което те води, за да не чете страницата при всеки твой въпрос; в Завършени задачи остава какво си питал и какво е отговорено.',
       'nav.classes': 'Клас',
       'classes.why': 'Защо трябва да влезеш:',
       'classes.whyBody': 'класовете стоят в акаунта — на учителя или на ученика.',
@@ -1277,7 +1281,9 @@ const I18n = (() => {
       // ClimbAI's first screen: three equal ways to a photo, not one way and two
       // fallbacks. So all three are described by what will happen.
       'entry.cameraTitle': 'The camera here',
+      'entry.cameraTitleTouch': 'Photograph your homework',
       'entry.cameraHint': 'Point it at the page.',
+      'entry.cameraHintTouch': 'Point the camera at the page.',
       'entry.phoneTitle': 'Your phone',
       'entry.phoneHint': 'The better camera. The photo arrives here by itself.',
       'entry.fileTitle': 'A photo you have',
@@ -1287,7 +1293,9 @@ const I18n = (() => {
       'entry.back': 'Back to the choices',
       'help.aria': 'How this screen works',
       'tutor.how': 'How ClimbAI works:',
-      'tutor.howBody': 'you photograph the problem and get the road to the answer, not just the answer — so you can solve the next one yourself. The photo itself is never stored. What ClimbAI read off the page is written down, and for maths, physics and chemistry a worked solution it keeps to itself and steers by, so it does not have to read the page again for every question; Completed work keeps what you asked and what came back.',
+      'tutor.howShort': 'you photograph the problem and get the road to the answer, not just the answer — so you can solve the next one yourself.',
+      'tutor.howMoreBtn': 'What we keep',
+      'tutor.howBody': 'The photo itself is never stored. What ClimbAI read off the page is written down, and for maths, physics and chemistry a worked solution it keeps to itself and steers by, so it does not have to read the page again for every question; Completed work keeps what you asked and what came back.',
       'nav.classes': 'Class',
       'classes.why': 'Why you need to log in:',
       'classes.whyBody': "classes live in your account — the teacher's or the student's.",

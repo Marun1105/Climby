@@ -85,8 +85,10 @@ const Scanner = (() => {
       el.setAttribute('data-i18n', key);
       el.textContent = window.t ? t(key) : el.textContent;
     };
-    swap('.entry-choice-title', 'entry.fileTitle');
-    swap('.entry-choice-hint', 'entry.fileHint');
+    // On a phone the big "Photograph your homework" stays: there the file
+    // chooser itself offers the camera, so the promise still holds.
+    swap('.entry-choice-title:not(.entry-touch-only)', 'entry.fileTitle');
+    swap('.entry-choice-hint:not(.entry-touch-only)', 'entry.fileHint');
     const icon = btn.querySelector('.entry-choice-icon');
     if (icon) icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m4 17.5 4.4-4.4a2 2 0 0 1 2.8 0l2.8 2.8"/><path d="m13.4 14.8 1.8-1.8a2 2 0 0 1 2.8 0L20.5 15.5"/></svg>';
   }

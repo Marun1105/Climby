@@ -2128,6 +2128,22 @@ html[data-motion="calm"] .ai-shimmer {
   animation: climby-rise 0.35s ease both;
 }
 .explainer strong { color: var(--accent-fg); }
+.explainer-more::before { content: " "; }
+.explainer-more-btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  margin-left: 4px; padding: 1px 2px;
+  background: none; border: 0; border-radius: 4px;
+  font: inherit; font-weight: 600; color: var(--accent-fg);
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.explainer-more-btn::after {
+  content: ""; width: 0.42em; height: 0.42em; margin-left: 2px;
+  border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor;
+  transform: translateY(-2px) rotate(45deg); transition: transform 0.18s ease;
+}
+.explainer-more-btn[aria-expanded="true"]::after { transform: translateY(1px) rotate(-135deg); }
+.explainer-more-btn:hover { color: var(--accent-strong); }
+.explainer-more-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 
 /* ---------- избор на роля при регистрация ---------- */
@@ -6088,4 +6104,30 @@ html[data-reading="easy"] .chat-msg p { max-width: 58ch; }
   .adjust-stage .controls > button { flex: 1 1 calc(50% - 6px); padding: 12px 10px; }
   .adjust-stage #adjustConfirmBtn { order: 3; }
   .adjust-stage #adjustRetakeBtn { order: 2; }
+}
+
+/* ---- the phone's first screen: one big action (UI-07) -------------------
+   A phone is the camera, so "Your phone" has nothing to offer there, and the
+   paste and drop line describes a keyboard and a mouse it does not have.
+   What is left is one large "Photograph your homework", then the past papers. */
+.entry-touch-only { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .entry-touch-only { display: inline; }
+  .entry-choice .entry-desk-only, .entry-paste-hint .entry-desk-only { display: none; }
+  #entryPhoneBtn { display: none; }
+  #entryCameraBtn {
+    grid-column: 1 / -1;
+    min-height: 150px; justify-content: flex-end; gap: 6px;
+    padding: 22px 20px 20px;
+    background: linear-gradient(150deg, var(--accent), color-mix(in srgb, var(--accent) 72%, #000));
+    border-color: transparent;
+    color: var(--on-accent);
+    box-shadow: var(--shadow-contact);
+  }
+  #entryCameraBtn .entry-choice-icon { color: inherit; margin-bottom: auto; }
+  #entryCameraBtn .entry-choice-icon svg { width: 38px; height: 38px; }
+  #entryCameraBtn .entry-choice-title { font-size: 22px; font-weight: 750; letter-spacing: -0.01em; }
+  #entryCameraBtn .entry-choice-hint { font-size: 14px; color: inherit; }
+  #entryCameraBtn::after { display: none; }
+  .entry-paste-hint { text-align: center; }
 }
