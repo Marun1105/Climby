@@ -24,7 +24,7 @@ from db import get_db
 from models import (
     Block, ClassroomMember, Classroom, CodeAttempt, FamilyInvite, FamilyLink, FocusSession,
     FriendRequest, Friendship, HoldEntry, LoginThrottle, SocialProfile,
-    OAuthIdentity, PairRequest, PairedDevice, PhonePhoto, ParentCheck, ProblemBrief, ProblemReport, SafetySignal, ScanHistory, Task, User, UserReport,
+    OAuthIdentity, PairRequest, PairedDevice, PhonePhoto, ParentCheck, ProblemBrief, ProblemReport, SafetySignal, ScanHistory, SignInHandoff, Task, User, UserReport,
     VerificationCode,
 )
 from schemas import ProfileUpdate, UserOut
@@ -308,6 +308,7 @@ def delete_account(
     db.query(VerificationCode).filter(VerificationCode.user_id == uid).delete(synchronize_session=False)
     db.query(CodeAttempt).filter(CodeAttempt.user_id == uid).delete(synchronize_session=False)
     db.query(OAuthIdentity).filter(OAuthIdentity.user_id == uid).delete(synchronize_session=False)
+    db.query(SignInHandoff).filter(SignInHandoff.user_id == uid).delete(synchronize_session=False)
 
     # Crew: friendships, requests and blocks in both directions, the holds,
     # the profile. A parent's approval they gave a child stops existing with

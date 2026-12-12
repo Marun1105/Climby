@@ -346,3 +346,49 @@ def test_joining_a_proven_account_leaves_its_password_alone():
     assert is_new is False
     assert joined.password_hash == "a-real-looking-hash", "a proven password must survive"
     db.close()
+
+
+def _code_flow(monkeypatch, email, nonce="app-nonce-code"):
+    monkeypatch.setattr(oauth, "verify_google_id_token", lambda raw: _claims(email=email, sub="sub-" + email))
+    monkeypatch.setattr(oauth, "_exchange_code_for_id_token", lambda code: "pretend-id-token")
+    client.cookies.clear()
+    started = client.get("/auth/google/start", params={"app": nonce, "v": "2"})
+    assert started.status_code == 307
+    remembered = started.cookies["climby_oauth_state"]
+    assert remembered.endswith(".c")
+    client.cookies.set("climby_oauth_state", remembered)
+    res = client.get("/auth/google/callback", params={"code": "x", "state": remembered.split(".")[0]})
+    client.cookies.clear()
+    assert res.status_code == 307
+    return res.headers["location"]
+
+
+def test_an_updated_app_gets_a_one_time_code_not_a_token(monkeypatch):
+    """SEC-17: the climby:// link is worth nothing alone."""
+    import urllib.parse as up
+    link = _code_flow(monkeypatch, "handoff@example.com")
+    assert link.startswith("climby://auth?c=") and "t=" not in link
+    q = dict(up.parse_qsl(up.urlparse(link).query))
+    assert q["n"] == "app-nonce-code"
+    # without the app's nonce the code is useless, and it is spent by trying
+    assert client.post("/auth/google/exchange", json={"code": q["c"], "nonce": "guess"}).status_code == 400
+    assert client.post("/auth/google/exchange", json={"code": q["c"], "nonce": q["n"]}).status_code == 400
+    # a fresh one, used properly, signs in once
+    q = dict(up.parse_qsl(up.urlparse(_code_flow(monkeypatch, "handoff@example.com")).query))
+    ok = client.post("/auth/google/exchange", json={"code": q["c"], "nonce": q["n"]})
+    assert ok.status_code == 200 and ok.json()["user"]["email"] == "handoff@example.com"
+    assert client.get("/auth/me", headers={"Authorization": "Bearer " + ok.json()["token"]}).status_code == 200
+    assert client.post("/auth/google/exchange", json={"code": q["c"], "nonce": q["n"]}).status_code == 400
+
+
+def test_a_one_time_code_dies_after_sixty_seconds(monkeypatch):
+    import urllib.parse as up
+    from datetime import datetime, timedelta, timezone
+    from models import SignInHandoff
+    q = dict(up.parse_qsl(up.urlparse(_code_flow(monkeypatch, "late@example.com")).query))
+    db = SessionLocal()
+    row = db.query(SignInHandoff).first()
+    row.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    db.commit()
+    db.close()
+    assert client.post("/auth/google/exchange", json={"code": q["c"], "nonce": q["n"]}).status_code == 400

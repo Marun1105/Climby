@@ -1780,3 +1780,12 @@ def test_the_app_renews_its_session_and_offers_sign_out_everywhere():
     assert 'id="accountSignOutAllBtn"' in html and 'data-icon="devices"' in html
     css = read("style.css")
     assert '[data-icon="devices"]' in css
+
+
+def test_google_sign_in_swaps_a_one_time_code_for_the_session():
+    """SEC-17: the app asks for a code (v=2) and swaps it with its nonce."""
+    read = lambda name: open(os.path.join(FRONTEND, name), encoding="utf-8").read()
+    auth = read("auth.js")
+    assert "google/start?v=2&app=" in auth and "/auth/google/exchange" in auth
+    shell = open(os.path.join(os.path.dirname(__file__), "desktop", "main.js"), encoding="utf-8").read()
+    assert "searchParams.get('c')" in shell

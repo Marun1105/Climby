@@ -702,12 +702,13 @@ const Auth = (() => {
     crypto.getRandomValues(bytes);
     const nonce = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
     try { sessionStorage.setItem(NONCE_KEY, nonce); } catch { /* private mode: the check below fails closed */ }
-    window.open(BACKEND + '/auth/google/start?app=' + encodeURIComponent(nonce), '_blank');
+    // v=2: the link brings back a one-time code, not the session itself (SEC-17)
+    window.open(BACKEND + '/auth/google/start?v=2&app=' + encodeURIComponent(nonce), '_blank');
   }
 
   // The desktop shell catches climby://auth and hands the payload here.
   function receiveDesktopSignIn(payload) {
-    if (!payload || !payload.token) return;
+    if (!payload || !(payload.token || payload.code)) return;
     let expected = null;
     try { expected = sessionStorage.getItem(NONCE_KEY); } catch { /* nothing remembered */ }
     if (!expected || payload.nonce !== expected) {
@@ -716,6 +717,26 @@ const Auth = (() => {
     }
     try { sessionStorage.removeItem(NONCE_KEY); } catch { /* it was one-use anyway */ }
 
+    if (payload.code) {
+      // The link carried a 60-second, one-use code. Only this copy of the app
+      // knows the nonce that goes with it, so a program that caught the link
+      // has nothing it can use.
+      fetch(BACKEND + '/auth/google/exchange', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: payload.code, nonce: expected }),
+      })
+        .then(res => (res.ok ? res.json() : Promise.reject(res.status)))
+        .then(data => {
+          _setSession(data.token, data.user, true);
+          if (data.is_new) showRoleChoice();
+          else hideEntryGate();
+        })
+        .catch(() => setError(window.t ? t('auth.googleFailed') : 'Google sign-in did not work.'));
+      return;
+    }
+
+    // An older server still sends the token itself.
     fetch(BACKEND + '/auth/me', { headers: { Authorization: 'Bearer ' + payload.token } })
       .then(res => (res.ok ? res.json() : Promise.reject(res.status)))
       .then(user => {

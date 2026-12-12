@@ -3,15 +3,18 @@
 # The client secret lives only in the environment and never reaches the app. The
 # browser leg happens in the real browser, not an embedded webview: Google rejects
 # those outright, precisely so that an app cannot read its users' passwords.
+import hashlib
 import os
 
 import re
 import secrets
 import urllib.parse
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
 from jwt import PyJWKClient
 from sqlalchemy.orm import Session
 from starlette.responses import HTMLResponse, RedirectResponse
@@ -20,7 +23,8 @@ import rate_limit
 import security
 from auth import _email_matches, normalize_email
 from db import get_db
-from models import OAuthIdentity, User
+from models import OAuthIdentity, SignInHandoff, User
+from schemas import UserOut
 
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
@@ -216,7 +220,7 @@ def _limit(request: Request, bucket: str, max_calls: int):
 
 
 @router.get("/auth/google/start")
-def google_start(request: Request, app: str = ""):
+def google_start(request: Request, app: str = "", v: str = ""):
     # Keyed by IP because there is no account yet — but a whole school leaves
     # through one address, so the ceiling is set for a classroom pressing this at
     # the start of a lesson, not for one person. Nothing here costs money: it
@@ -247,6 +251,11 @@ def google_start(request: Request, app: str = ""):
     # their app into whichever account the sender chose, and everything they do
     # afterwards is written into a stranger's profile.
     remembered = state if not _SAFE_NONCE.match(app or "") else f"{state}.{app}"
+    # v=2: an app that swaps a one-time code for its token (SEC-17). Older
+    # installed apps don't send it and still get the token in the link until
+    # they update; dropping that path is a one-line change once they have.
+    if v == "2" and "." in remembered:
+        remembered += ".c"
     response.set_cookie(_STATE_COOKIE, remembered, httponly=True, secure=True,
                         samesite="lax", max_age=600)
     return response
@@ -291,7 +300,10 @@ def google_callback(request: Request, code: str = "", state: str = "",
         return _spent(_page("Sign-in was cancelled. Nothing has changed."))
 
     remembered = request.cookies.get(_STATE_COOKIE) or ""
-    issued, _, app_nonce = remembered.partition(".")
+    parts = remembered.split(".")
+    issued = parts[0]
+    app_nonce = parts[1] if len(parts) > 1 else ""
+    wants_code = len(parts) > 2 and parts[2] == "c"
     if not issued or not state or not secrets.compare_digest(issued, state):
         # Either a stale tab or somebody else's callback. Both mean: do nothing.
         return _spent(_page("This sign-in link has expired. Please try again from Climby.", status=400))
@@ -302,6 +314,15 @@ def google_callback(request: Request, code: str = "", state: str = "",
     except IdentityRejected as rejected:
         return _spent(_page(rejected.message, status=400))
 
+    if wants_code and _SAFE_NONCE.match(app_nonce or ""):
+        code = secrets.token_urlsafe(32)
+        now = datetime.now(timezone.utc)
+        db.query(SignInHandoff).filter(SignInHandoff.expires_at < now).delete(synchronize_session=False)
+        db.add(SignInHandoff(code_hash=_handoff_hash(code), user_id=user.id, nonce=app_nonce,
+                             is_new=bool(is_new), expires_at=now + HANDOFF_TTL))
+        db.commit()
+        return _spent(RedirectResponse(f"climby://auth?c={code}&n={app_nonce}"))
+
     token = security.create_access_token(user.id, user.token_version)
     target = f"climby://auth?t={urllib.parse.quote(token)}"
     if is_new:
@@ -309,3 +330,45 @@ def google_callback(request: Request, code: str = "", state: str = "",
     if _SAFE_NONCE.match(app_nonce or ""):
         target += f"&n={app_nonce}"
     return _spent(RedirectResponse(target))
+
+
+HANDOFF_TTL = timedelta(seconds=60)
+
+
+def _handoff_hash(code: str) -> str:
+    return hashlib.sha256(code.encode("utf-8")).hexdigest()
+
+
+class HandoffExchange(BaseModel):
+    code: str = Field(min_length=1, max_length=100)
+    nonce: str = Field(min_length=1, max_length=64)
+
+
+@router.post("/auth/google/exchange")
+def google_exchange(body: HandoffExchange, request: Request, db: Session = Depends(get_db)):
+    """Swap the code from the climby:// link for a session (SEC-17).
+
+    Once, within 60 seconds, and only with the nonce the app made up when it
+    started: a program that caught the link has the code but not the nonce,
+    and a link mailed to a child carries a code that belongs to nobody's app.
+    """
+    rate_limit.enforce(request, "oauth-exchange", max_calls=60, window_seconds=3600,
+                       message="Too many attempts. Please wait a moment and try again.")
+    row = db.get(SignInHandoff, _handoff_hash(body.code))
+    expired = "This sign-in has expired. Please try again from Climby."
+    if row is None:
+        raise HTTPException(400, expired)
+    # used up whatever happens next: a code is never tried twice
+    db.delete(row)
+    db.commit()
+    at = row.expires_at if row.expires_at.tzinfo else row.expires_at.replace(tzinfo=timezone.utc)
+    if at < datetime.now(timezone.utc) or not secrets.compare_digest(row.nonce, body.nonce):
+        raise HTTPException(400, expired)
+    user = db.get(User, row.user_id)
+    if user is None:
+        raise HTTPException(400, expired)
+    return {
+        "token": security.create_access_token(user.id, user.token_version),
+        "user": UserOut.model_validate(user).model_dump(mode="json"),
+        "is_new": bool(row.is_new),
+    }

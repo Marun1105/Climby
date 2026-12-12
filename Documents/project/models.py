@@ -126,6 +126,27 @@ class OAuthIdentity(Base):
     created_at = Column(DateTime(timezone=True), default=_now)
 
 
+class SignInHandoff(Base):
+    """The last step of a Google sign-in, as a one-time code (SEC-17).
+
+    The finished sign-in used to travel back to the desktop app as a 30-day
+    token inside a climby:// link, where any program that registered the
+    scheme could catch it and the link stayed in history. Now the link carries
+    a code that is worth nothing alone: within 60 seconds, once, and only
+    together with the nonce the app made up, it is swapped for a token by POST.
+    Only a hash of the code is stored.
+    """
+
+    __tablename__ = "sign_in_handoffs"
+
+    code_hash = Column(String(64), primary_key=True)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    nonce = Column(String(64), nullable=False)
+    is_new = Column(Boolean, default=False, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    created_at = Column(DateTime(timezone=True), default=_now)
+
+
 class Task(Base):
     __tablename__ = "tasks"
 

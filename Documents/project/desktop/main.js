@@ -293,10 +293,13 @@ if (!gotLock) {
     } catch {
       return; // неразбираем адрес не е вход
     }
-    // climby://auth?t=... — hostname е "auth". Само този адрес значи нещо тук.
+    // climby://auth?c=... (или по-старото ?t=...) — hostname е "auth". Само
+    // този адрес значи нещо тук. c е еднократен код за 60 секунди (SEC-17):
+    // страницата го разменя за сесия заедно със своя nonce.
     if (parsed.hostname !== 'auth') return;
     const token = parsed.searchParams.get('t');
-    if (!token) return;
+    const code = parsed.searchParams.get('c');
+    if (!token && !code) return;
     if (!mainWindow) {
       pendingSignIn = rawUrl;   // изчаква прозореца
       return;
@@ -305,7 +308,8 @@ if (!gotLock) {
     // Стойността я е измислила страницата и само тя знае коя е — обвивката просто
     // я пренася. Проверката е в auth.js, където живее очакваната стойност.
     mainWindow.webContents.send('climby:auth-token', {
-      token,
+      token: token || '',
+      code: code || '',
       isNew: parsed.searchParams.get('new') === '1',
       nonce: parsed.searchParams.get('n') || '',
     });
