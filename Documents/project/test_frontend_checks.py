@@ -1803,3 +1803,19 @@ def test_students_are_asked_their_age_and_young_ones_wait_for_a_parent():
     for key in ("age.birthTitle", "age.parentTitle", "age.codeTitle", "age.doneTitle", "age.confirmBody"):
         assert i18n.count(f"'{key}'") == 2, key
     assert ".age-gate-open #aiFab" in read("style.css")
+
+
+def test_guests_see_one_sign_in_button_instead_of_climbai():
+    """Decision 8: every AI control is marked, and one button replaces them."""
+    read = lambda name: open(os.path.join(FRONTEND, name), encoding="utf-8").read()
+    html = read("index.html")
+    for part in ("entryStage", "cameraStage", "uploadRow", "qa", "chatLog", "chatEmpty"):
+        assert f'id="{part}"' in html
+        tag = html[html.rindex("<", 0, html.index(f'id="{part}"')):html.index(">", html.index(f'id="{part}"'))]
+        assert "data-ai-only" in tag, part
+    assert html.count("data-ai-signin") == 2
+    css = read("style.css")
+    assert ".is-guest [data-ai-only]" in css and ".is-guest .ai-signin" in css
+    assert "is-guest" in read("auth.js")
+    i18n = read("i18n.js")
+    assert i18n.count("'ai.signIn'") == 2

@@ -467,6 +467,8 @@ const Scanner = (() => {
     const tag = (e.target && e.target.tagName) || '';
     if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
     const items = (e.clipboardData && e.clipboardData.files) || [];
+    // decision 8: a picture from a guest goes nowhere; offer the sign-in instead
+    if (items.length && window.Auth && !Auth.isLoggedIn()) { e.preventDefault(); Auth.openEntryGate(); return; }
     for (const file of items) {
       if (acceptImageFile(file)) { e.preventDefault(); return; }
     }
@@ -474,6 +476,11 @@ const Scanner = (() => {
 
   function handleDrop(e) {
     const files = (e.dataTransfer && e.dataTransfer.files) || [];
+    if (window.Auth && !Auth.isLoggedIn()) {
+      document.body.classList.remove('is-dragging-file');
+      Auth.openEntryGate();
+      return;
+    }
     for (const file of files) {
       if (acceptImageFile(file)) { e.preventDefault(); break; }
     }

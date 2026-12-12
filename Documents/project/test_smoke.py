@@ -26,6 +26,14 @@ client = TestClient(server.app)
 
 
 @pytest.fixture(autouse=True)
+def _signed_in_by_default(request):
+    """ClimbAI answers only signed-in students (decision 8). A guest is a
+    request with headers={"Authorization": ""}."""
+    from conftest import ask_as_a_student
+    yield from ask_as_a_student(client, request)
+
+
+@pytest.fixture(autouse=True)
 def _clear_rate_limits():
     rate_limit._hits.clear()
     yield
@@ -123,7 +131,7 @@ def test_tasks_crud_and_isolation():
 
 def test_protected_endpoints_require_auth():
     for method, path in [("get", "/tasks"), ("get", "/scans"), ("get", "/focus")]:
-        assert getattr(client, method)(path).status_code == 401
+        assert getattr(client, method)(path, headers={"Authorization": ""}).status_code == 401
 
 
 def test_focus_session_roundtrip_and_short_filter():
@@ -183,12 +191,16 @@ def _stub_anthropic(monkeypatch, text="Отговор."):
     monkeypatch.setattr(server.client.beta.messages, "create", lambda **kwargs: _Resp())
 
 
-def test_ask_as_guest_is_not_saved(monkeypatch):
+def test_a_guest_gets_no_answer_and_nothing_is_saved(monkeypatch):
+    """Decision 8: guests have no ClimbAI. The app shows them a sign-in button;
+    the server refuses before anything reaches the model."""
     _stub_anthropic(monkeypatch, "Отговор за гост.")
-    res = client.post("/ask", json={"images": [], "question": "Гост въпрос", "lang": "bg"})
-    assert res.status_code == 200
-    # същината на теста: гост няма история, а не просто "върна 200"
+    res = client.post("/ask", json={"images": [], "question": "Гост въпрос", "lang": "bg"}, headers={"Authorization": ""})
+    assert res.status_code == 401
     assert _scan_count("Гост въпрос") == 0
+    for path, body in (("/read", {"images": ["x"], "question": "q"}), ("/plan/split", {"text": "Read ch. 4"}),
+                       ("/plan", {"tasks": [{"text": "Maths"}]})):
+        assert client.post(path, json=body, headers={"Authorization": ""}).status_code in (401, 422), path
 
 
 def test_ask_while_logged_in_is_saved(monkeypatch):
@@ -475,9 +487,10 @@ def test_only_a_parent_with_a_verified_phone_can_link():
 
 
 def test_family_endpoints_require_auth():
-    assert client.post("/family/invite").status_code == 401
-    assert client.get("/family/students").status_code == 401
-    assert client.post("/family/link", json={"code": "ABC123"}).status_code == 401
+    guest = {"Authorization": ""}
+    assert client.post("/family/invite", headers=guest).status_code == 401
+    assert client.get("/family/students", headers=guest).status_code == 401
+    assert client.post("/family/link", json={"code": "ABC123"}, headers=guest).status_code == 401
 
 
 def test_password_minimum_length():

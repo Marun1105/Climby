@@ -17,6 +17,7 @@ os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_db}"
 os.environ["JWT_SECRET"] = "test-secret"
 os.environ["TRUSTED_PROXY_HOPS"] = "0"
 
+import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from conftest import phone_for_test_account  # noqa: E402
@@ -27,6 +28,14 @@ from db import SessionLocal  # noqa: E402
 from models import ProblemBrief, User  # noqa: E402
 
 client = TestClient(server.app)
+
+
+@pytest.fixture(autouse=True)
+def _signed_in_by_default(request):
+    """ClimbAI answers only signed-in students (decision 8). A guest is a
+    request with headers={"Authorization": ""}."""
+    from conftest import ask_as_a_student
+    yield from ask_as_a_student(client, request)
 
 # A real, decodable 1x1 JPEG, so the image type check passes.
 JPEG = ("/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////"
@@ -267,8 +276,9 @@ def test_the_tutor_has_the_advisor_and_a_fenced_search(monkeypatch):
     assert adv["model"] == relay.ADVISOR_MODEL
     assert adv["max_uses"] == 1, "one consultation per message — do not overdo it"
     assert adv["max_tokens"] == 2000, "uncapped it took 82 seconds"
-    # this question came from a guest: the advisor, but no web search
-    assert "web_search" not in tools
+    # Only signed-in students reach the tutor now (decision 8), and they get
+    # the fenced search as well as the advisor.
+    assert "web_search" in tools
     search = {t["name"]: t for t in relay.tutor_tools()}["web_search"]
     for site in ("domashno.bg", "zadachite.net", "gdz.ru"):
         assert site in search["blocked_domains"], f"{site} is an answer key"
@@ -409,8 +419,8 @@ def test_reading_is_limited_like_asking(monkeypatch):
     _fake(monkeypatch)
     rate_limit._hits.clear()
     payload = {"images": [JPEG], "question": "q", "lang": "en"}
-    codes = [client.post("/read", json=payload).status_code for _ in range(13)]
-    assert codes[:12] == [200] * 12 and codes[12] == 429
+    codes = [client.post("/read", json=payload).status_code for _ in range(31)]
+    assert codes[:30] == [200] * 30 and codes[30] == 429     # a signed-in student's hour
     rate_limit._hits.clear()
 
 
@@ -419,7 +429,7 @@ def test_page_reads_share_one_limit_across_both_doors(monkeypatch):
     rate_limit._hits.clear()
     read = {"images": [JPEG], "question": "q", "lang": "en"}
     ask = {"images": [JPEG], "question": "q", "lang": "en", "surface": "tutor"}
-    assert [client.post("/read", json=read).status_code for _ in range(12)] == [200] * 12
-    # the thirteenth page read of the hour is refused through /ask as well
+    assert [client.post("/read", json=read).status_code for _ in range(30)] == [200] * 30
+    # the 31st page read of the hour is refused through /ask as well
     assert client.post("/ask", json=ask).status_code == 429
     rate_limit._hits.clear()

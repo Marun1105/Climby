@@ -5995,3 +5995,14 @@ html[data-reading="easy"] .chat-msg p { max-width: 58ch; }
 .age-links .btn-link { flex: 0 0 auto; }
 /* nothing to ask ClimbAI until the gate is answered: the server would refuse */
 .age-gate-open #aiFab, .age-gate-open #chatPanel { display: none !important; }
+
+
+/* ---------- decision 8: guests see one button instead of ClimbAI ---------- */
+.ai-signin { display: none; }
+.is-guest .ai-signin { display: flex; justify-content: center; }
+.is-guest [data-ai-only] { display: none !important; }
+.tutor-signin { margin: 28px 0 16px; }
+.ai-signin-btn { min-width: 240px; padding: 14px 26px; font-size: 15.5px; font-weight: 700; border-radius: 14px; }
+.chat-signin { flex: 1; align-items: center; padding: 24px 18px; }
+.chat-signin .ai-signin-btn { flex: 0 0 auto; width: auto; }
+@media (max-width: 420px) { .ai-signin-btn { width: 100%; min-width: 0; } }

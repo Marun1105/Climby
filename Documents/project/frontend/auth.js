@@ -593,6 +593,18 @@ const Auth = (() => {
     }
     updateEntryGateVisibility();
     window.addEventListener('climby:auth-changed', resetFormsOnLogout);
+    // Decision 8: a guest gets no ClimbAI. One class lets the page swap every
+    // AI control for the "Sign in or sign up" button (style.css, data-ai-only).
+    const markGuest = () => document.documentElement.classList.toggle('is-guest', !isLoggedIn());
+    markGuest();
+    window.addEventListener('climby:auth-changed', markGuest);
+    document.addEventListener('click', e => {
+      const btn = e.target.closest && e.target.closest('[data-ai-signin]');
+      if (!btn) return;
+      const chat = $('chatPanel');
+      if (chat && !chat.classList.contains('hidden') && window.Chat && Chat.close) Chat.close();
+      showEntryGate();
+    });
     renewIfOld();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) renewIfOld(); });
     setInterval(renewIfOld, 6 * 60 * 60 * 1000);   // a window left open for days

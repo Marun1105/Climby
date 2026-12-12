@@ -22,6 +22,14 @@ from db import SessionLocal  # noqa: E402
 client = TestClient(server.app)
 
 
+@pytest.fixture(autouse=True)
+def _signed_in_by_default(request):
+    """ClimbAI answers only signed-in students (decision 8). A guest is a
+    request with headers={"Authorization": ""}."""
+    from conftest import ask_as_a_student
+    yield from ask_as_a_student(client, request)
+
+
 class _Usage:
     input_tokens = 700
     output_tokens = 300
@@ -135,7 +143,7 @@ def test_the_brake_stays_in_front_of_the_database(monkeypatch):
     queries = []
     real_check = usage.check
     monkeypatch.setattr(usage, "check", lambda db, lang="en": (queries.append(1), real_check(db, lang))[1])
-    for _ in range(12):            # a guest's hour
+    for _ in range(30):            # a signed-in student's hour
         assert _ask().status_code == 200
     seen = len(queries)
     for _ in range(5):             # over quota: refused by the brake alone

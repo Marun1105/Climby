@@ -63,10 +63,18 @@ REFUSED = {
 }
 
 
+SIGN_IN = "Sign in to use ClimbAI."
+
+
 def require_ok(db: Session, user: Optional[User]) -> None:
-    """For every route that sends a student's words or pages to the AI."""
+    """For every route that sends a student's words or pages to the AI.
+
+    Guests get no AI at all (decision 8): the app shows them one "Sign in or
+    sign up" button, and this is the lock behind it. It also closes the way
+    round the parent's yes: signing out and asking as a guest.
+    """
     if user is None:
-        return            # guests: decision 8 takes ClimbAI away from them
+        raise HTTPException(401, SIGN_IN)
     state = status(db, user)
     if state != "ok":
         raise HTTPException(403, REFUSED[state])

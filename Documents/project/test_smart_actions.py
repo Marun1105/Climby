@@ -6,6 +6,14 @@
 from datetime import datetime, timedelta, timezone
 
 from test_task_offer import _answers, _login, client, FENCE  # noqa: F401
+import pytest  # noqa: E402
+from conftest import ask_as_a_student  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _signed_in_by_default(request):
+    """ClimbAI answers only signed-in students (decision 8)."""
+    yield from ask_as_a_student(client, request)
 from db import SessionLocal
 from models import FocusSession, Task
 
@@ -43,10 +51,8 @@ def test_the_abilities_are_offered_in_the_chat_to_a_signed_in_student(monkeypatc
 
 def test_a_guest_and_the_photo_screen_get_nothing(monkeypatch):
     seen = _answers(monkeypatch, QUIZ + "\n" + TIMER)
-    data = _ask().json()
-    assert "climby-quiz" not in seen["system"]
-    assert data["quiz"] is None and data["timer"] is None and data["plan"] == []
-    assert FENCE not in data["answer"]
+    assert _ask({"Authorization": ""}).status_code == 401          # decision 8: no ClimbAI for guests
+    assert "system" not in seen
     _uid, h = _login("smart3@example.com")
     seen = _answers(monkeypatch, QUIZ)
     data = _ask(h, surface="tutor").json()

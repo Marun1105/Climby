@@ -15,6 +15,7 @@ os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_db}"
 os.environ["JWT_SECRET"] = "test-secret"
 os.environ["TRUSTED_PROXY_HOPS"] = "0"
 
+import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from conftest import phone_for_test_account  # noqa: E402
@@ -24,6 +25,14 @@ from db import SessionLocal  # noqa: E402
 from models import User  # noqa: E402
 
 client = TestClient(server.app)
+
+
+@pytest.fixture(autouse=True)
+def _signed_in_by_default(request):
+    """ClimbAI answers only signed-in students (decision 8). A guest is a
+    request with headers={"Authorization": ""}."""
+    from conftest import ask_as_a_student
+    yield from ask_as_a_student(client, request)
 
 FENCE = "```"
 
@@ -174,10 +183,11 @@ def test_a_signed_in_chat_is_invited_to_offer(monkeypatch):
     assert (date.today() + timedelta(days=1)).isoformat() in seen["system"]
 
 
-def test_a_guest_is_not(monkeypatch):
+def test_a_guest_is_not_answered_at_all(monkeypatch):
+    """Decision 8: no ClimbAI for guests, so nothing is offered to them either."""
     seen = _answers(monkeypatch, "Fine.")
-    assert _ask().status_code == 200
-    assert "Adding to Homework" not in seen["system"], "a guest has no Homework list"
+    assert _ask({"Authorization": ""}).status_code == 401
+    assert "system" not in seen, "nothing reached the model"
 
 
 def test_the_photo_screen_is_not(monkeypatch):

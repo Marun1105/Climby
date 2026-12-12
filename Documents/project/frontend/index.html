@@ -956,7 +956,12 @@
      streak. Hidden until there is something true to say. -->
 <p id="mirror" class="mirror hidden" aria-live="polite"></p>
 
-<div id="splash" class="splash">
+<!-- Decision 8: a guest sees no ClimbAI, only this. No counters, no explanation. -->
+<div class="ai-signin tutor-signin">
+  <button class="btn-ai ai-signin-btn" type="button" data-ai-signin data-i18n="ai.signIn">Sign in or sign up</button>
+</div>
+
+<div id="splash" data-ai-only class="splash">
   <!-- The mountain first, then ClimbAI's ring fades in over it once the loop is
        playing (data-ai-keep: the logo is the still frame, not the ring's). -->
   <span class="splash-logo" role="img" aria-label="Climby" data-ai-loop="reading" data-ai-keep><img src="logo.png" alt="" width="148" height="148"></span>
@@ -968,11 +973,11 @@
      Сега екранът първо пита, а камерата се пали чак когато я избереш. -->
 <!-- Нарочно НЕ носи класа .stage: той е кутията на визьора, с аспект 3:4 за
      портретна снимка. Върху екран с избор това е просто голяма празна дупка. -->
-<div class="explainer help-note hidden">
+<div class="explainer help-note hidden" data-ai-only>
   <strong data-i18n="tutor.how">Как работи ClimbAI:</strong> <span data-i18n="tutor.howBody">снимаш задачата и получаваш пътя до отговора, а не само отговора — за да можеш следващата да я решиш сам. Самата снимка не се пази никъде. Каквото ClimbAI е прочел от страницата се записва, а по математика, физика и химия — и решение, което остава само на сървъра и по което те води, за да не чете страницата при всеки твой въпрос; в Завършени задачи остава какво си питал и какво е отговорено.</span>
 </div>
 
-<div id="entryStage" class="entry-stage">
+<div id="entryStage" data-ai-only class="entry-stage">
   <div class="entry-choices">
     <button id="entryCameraBtn" class="entry-choice" type="button">
       <span class="entry-choice-icon" aria-hidden="true">
@@ -1006,7 +1011,7 @@
 
 <!-- Снимка от телефона: лаптопът рядко има камера, годна за страница от учебник,
      а телефонът в джоба винаги има. Свързва се веднъж и остава свързан. -->
-<div id="phonePanel" class="phone-panel">
+<div id="phonePanel" data-ai-only class="phone-panel">
   <p id="phoneLoggedOut" class="hint hidden" data-i18n="phone.loginFirst">Влез в профила си, за да свържеш телефон.</p>
 
   <div id="phoneUnpaired" class="hidden">
@@ -1080,7 +1085,7 @@
 </div>
 <!-- Past papers: exam, subject, year, page — and the page goes to the scanner as
      if it had been photographed. Hidden until the fourth entry card is pressed. -->
-<div id="paperPicker" class="paper-picker hidden">
+<div id="paperPicker" data-ai-only class="paper-picker hidden">
   <div class="paper-head">
     <button id="paperBack" class="paper-back" type="button" data-i18n-aria="papers.back" aria-label="Назад">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
@@ -1133,7 +1138,7 @@
 </div>
 
 <!-- показва се вместо камерата на компютри без такава: качването е равностоен път, не грешка -->
-<div id="noCamera" class="no-camera hidden">
+<div id="noCamera" data-ai-only class="no-camera hidden">
   <!-- Начертана, а не емоджи: емоджито идва оцветено от операционната система,
        а тук всичко е нарочно черно-бяло; освен това изглежда различно на всеки компютър. -->
   <div class="no-camera-icon" aria-hidden="true">
@@ -1151,26 +1156,26 @@
   </div>
 </div>
 
-<div id="cameraStage" class="stage hidden">
+<div id="cameraStage" data-ai-only class="stage hidden">
   <video id="video" autoplay playsinline muted></video>
   <!-- Живата рамка около страницата се рисува тук, върху видеото. -->
   <canvas id="edgeOverlay" class="edge-overlay" aria-hidden="true"></canvas>
 </div>
 
-<div id="controls" class="controls hidden">
+<div id="controls" data-ai-only class="controls hidden">
   <button id="cameraBackBtn" class="btn-ghost" type="button" data-i18n="entry.back">Назад към избора</button>
   <button id="shootBtn" class="btn-primary" type="button" data-i18n="scanner.shootBtn">Снимай</button>
 </div>
 
-<div class="controls" id="uploadRow" style="margin-top: 10px;">
+<div class="controls" id="uploadRow" data-ai-only style="margin-top: 10px;">
   <button id="uploadBtn" class="btn-ghost" type="button" data-i18n="scanner.uploadBtn">Качи снимка от файл</button>
   <input id="uploadInput" type="file" accept="image/*" class="hidden">
 </div>
 
-<p class="hint" id="scannerHint" data-i18n="scanner.hint">Постави страницата така, че да се вижда цялата. Скенерът намира ръбовете и я изправя автоматично — ако не успее, ползва цялата снимка, без да спира работата ти.</p>
+<p class="hint" id="scannerHint" data-ai-only data-i18n="scanner.hint">Постави страницата така, че да се вижда цялата. Скенерът намира ръбовете и я изправя автоматично — ако не успее, ползва цялата снимка, без да спира работата ти.</p>
 
 <!-- multi-page batch: thumbnail strip of confirmed pages + "ask about all of them" -->
-<div id="pageStrip" class="page-strip hidden">
+<div id="pageStrip" data-ai-only class="page-strip hidden">
   <div id="pageThumbs" class="page-thumbs"></div>
   <button id="pagesDoneBtn" class="btn-ai" type="button">
     <span class="spark climbai-mark" aria-hidden="true"></span>
@@ -1179,7 +1184,7 @@
 </div>
 
 <!-- step 2: drag the 4 corners to correct the auto-detected edges -->
-<div id="adjustStage" class="adjust-stage hidden">
+<div id="adjustStage" data-ai-only class="adjust-stage hidden">
   <div id="adjustWrap" class="adjust-wrap">
     <img id="adjustImg" alt="">
     <svg id="adjustSvg" class="adjust-svg" preserveAspectRatio="none"><polygon id="adjustPoly" class="adjust-poly"></polygon></svg>
@@ -1197,7 +1202,7 @@
 </div>
 
 <!-- step 3: pick a filter for the cropped page -->
-<div id="filterStage" class="filter-stage hidden">
+<div id="filterStage" data-ai-only class="filter-stage hidden">
   <div class="stage">
     <img id="filterPreview" class="result" alt="">
   </div>
@@ -1212,7 +1217,7 @@
   </div>
 </div>
 
-<div id="qa" class="qa composer card hidden">
+<div id="qa" data-ai-only class="qa composer card hidden">
   <label for="question" data-i18n="scanner.questionLabel">Питай нещо за страницата</label>
   <!-- The things people ask most, one tap each. They fill the box; the person
        can still edit before sending. -->
@@ -1231,7 +1236,7 @@
 
 <!-- What ClimbAI read off the photographed pages, folded shut. A misread number
      changes the whole answer; this is where it can be caught. Filled by tutor.js. -->
-<details id="readPanel" class="read-panel hidden">
+<details id="readPanel" data-ai-only class="read-panel hidden">
   <summary>
     <span class="read-panel-title ai-name" data-i18n="scanner.readTitle">What ClimbAI read</span>
     <span class="read-panel-hint" data-i18n="scanner.readHint">Check it matches your page</span>
@@ -1239,17 +1244,17 @@
   <div class="read-body"></div>
   <div class="read-actions"><button id="readFixBtn" type="button" class="wait-cancel" data-i18n="scanner.readFix">Не е вярно? Поправи го</button></div>
 </details>
-<div id="answer" class="card answer hidden" role="status" aria-live="polite"></div>
+<div id="answer" data-ai-only class="card answer hidden" role="status" aria-live="polite"></div>
 <!-- The rest of the conversation: the student's replies and the tutor's answers,
      in order. The reply box appears once there is something to reply to. -->
-<div id="thread" class="thread"></div>
+<div id="thread" data-ai-only class="thread"></div>
 <!-- To a guest, once, after the first answer. Dismissed with one press. -->
-<div id="guestKeep" class="guest-keep hidden" role="note">
+<div id="guestKeep" data-ai-only class="guest-keep hidden" role="note">
   <span data-i18n="scanner.guestKeep">Направи си акаунт, за да запазиш този отговор.</span>
   <button id="guestKeepBtn" type="button" class="quick-reply" data-i18n="scanner.guestKeepBtn">Създай акаунт</button>
   <button id="guestKeepClose" type="button" class="guest-keep-close" data-i18n-aria-label="scanner.guestKeepClose" aria-label="Затвори">✕</button>
 </div>
-<div id="followUp" class="follow-up hidden">
+<div id="followUp" data-ai-only class="follow-up hidden">
   <div class="quick-replies" role="group" data-i18n-aria-label="scanner.quickLabel" aria-label="Бързи въпроси">
     <button id="explainAgainBtn" type="button" class="quick-reply" data-i18n="scanner.explainAgain">Обясни по друг начин</button>
     <button id="fullSolutionBtn" type="button" class="quick-reply hidden" data-i18n="scanner.fullSolution">Покажи цялото решение</button>
@@ -1591,10 +1596,10 @@
       <strong>ClimbAI</strong>
       <span data-i18n="chat.sub">Питай каквото и да е</span>
     </div>
-    <button id="chatThreadsBtn" class="chat-icon" type="button" data-i18n-aria="chat.threads" aria-label="Your chats" aria-expanded="false" aria-controls="chatThreads">
+    <button id="chatThreadsBtn" data-ai-only class="chat-icon" type="button" data-i18n-aria="chat.threads" aria-label="Your chats" aria-expanded="false" aria-controls="chatThreads">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h11a2 2 0 0 1 2 2V13a2 2 0 0 1-2 2H9l-4 3.5V15H4a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2z"/><path d="M19.5 9.5H20a2 2 0 0 1 2 2V17h-1v3l-3.5-3H13"/></svg>
     </button>
-    <button id="chatNew" class="chat-icon" type="button" data-i18n-aria="chat.new" aria-label="Нов разговор" title="Нов разговор">
+    <button id="chatNew" data-ai-only class="chat-icon" type="button" data-i18n-aria="chat.new" aria-label="Нов разговор" title="Нов разговор">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
     </button>
     <button id="chatExpand" class="chat-icon" type="button" data-i18n-aria="chat.expand" aria-label="Make bigger" aria-pressed="false">
@@ -1609,13 +1614,13 @@
     <p class="chat-threads-title" data-i18n="chat.threads">Your chats</p>
     <div id="chatThreadList" class="chat-thread-list"></div>
   </div>
-  <div id="chatLog" class="chat-log" aria-live="polite">
+  <div id="chatLog" class="chat-log" aria-live="polite" data-ai-only>
   </div>
-  <div class="chat-memory-bar">
+  <div class="chat-memory-bar" data-ai-only>
     <span id="chatMemoryStatus" class="chat-memory-status" data-i18n="memory.chatOff">Memory is off. Choose what ClimbAI can use in Settings.</span>
     <button id="chatMemoryManage" class="chat-memory-manage" type="button" data-i18n="memory.manage">Manage</button>
   </div>
-  <div id="chatEmpty" class="chat-empty">
+  <div id="chatEmpty" class="chat-empty" data-ai-only>
     <p data-i18n="chat.empty">Ask anything — a problem, a word, a rule. I answer step by step.</p>
     <!-- A blank box with a blinking cursor is a blank page, and blank pages stop
          children. Three questions to press instead of compose. -->
@@ -1627,7 +1632,10 @@
     </div>
     <p id="chatSees" class="chat-sees hidden" data-i18n="chat.sees">ClimbAI only uses the app details you selected in Settings.</p>
   </div>
-  <div class="chat-input-row">
+  <div class="ai-signin chat-signin">
+    <button class="btn-ai ai-signin-btn" type="button" data-ai-signin data-i18n="ai.signIn">Sign in or sign up</button>
+  </div>
+  <div class="chat-input-row" data-ai-only>
     <textarea id="chatInput" data-i18n-aria-label="chat.placeholder" aria-label="Write a question" rows="1" data-i18n-placeholder="chat.placeholder" placeholder="Напиши въпрос…"></textarea>
     <button id="chatSend" class="btn-ai chat-send" type="button" data-i18n-aria="chat.send" aria-label="Изпрати">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
