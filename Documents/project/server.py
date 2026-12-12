@@ -45,6 +45,7 @@ import parent_check
 import account
 import activity
 import rate_limit
+import retention
 import web_security
 import scans
 import security
@@ -204,6 +205,9 @@ app.add_middleware(
     # cannot read it across origins and falls back to a generic name.
     expose_headers=["Content-Disposition", "X-Climby-Session"],
 )
+
+# Deletes what has outlived its use, once a day (PRI-06, retention.py).
+app.add_middleware(retention.SweepDailyMiddleware)
 
 # Outermost, so the 413 and CORS refusals carry the headers too (SEC-20).
 app.add_middleware(web_security.SecurityHeadersMiddleware)

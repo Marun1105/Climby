@@ -37,7 +37,7 @@
 
     <p><strong>Account.</strong> A display name, an email address, and a password (stored as a one-way hash, never in the clear). A username is optional, and so is a phone number: a new account confirms its email with a code, and a phone number is confirmed by SMS only if you add one (it can then be used to reset the password). If you sign in with Google, we receive your Google email and name and nothing else; we do not see your Google password.</p>
 
-    <p><strong>Questions and answers.</strong> When you ask the tutor something — by photo or in the chat — the text of your question and of the answer is saved to your history so you can look back at it, together with the text the AI read from the photographed page. That page text is deleted after 30 days; the question and the answer stay until you delete them or the account. The photo itself is not saved (see below).</p>
+    <p><strong>Questions and answers.</strong> When you ask the tutor something — by photo or in the chat — the text of your question and of the answer is saved to your history so you can look back at it, together with the text the AI read from the photographed page. That page text is deleted after 30 days; the question and the answer are deleted after 12 months, or sooner if you delete them or the account. The photo itself is not saved (see below).</p>
 
     <p><strong>ClimbAI memory.</strong> In Settings, a signed-in student can choose whether chat uses their profile grade, unfinished tasks, a short summary of up to seven recent focus sessions, a few earlier questions, and/or a note they write. Memory starts on for a signed-in student and can be switched off in Settings at any time; the written note starts off and is used only if the student ticks it. One thing is always sent: when the tutor reads a photographed page, your profile grade goes with it so the reading fits your level. The city in a profile is never included automatically, and ClimbAI does not infer personality or location. The note and category choices are stored in this browser on this device, not in the Climby account. If selected, the relevant context is sent with the chat request through Climby to Anthropic to answer that message; categories turned off are not included. The note is not saved as a separate server memory, but question and answer history continues to be saved as described above. Turns in the current chat are sent for continuity. ClimbAI is only for signed-in accounts; without an account the app offers only a button to sign in or sign up.</p>
 
@@ -103,8 +103,21 @@
     <p>Climby is meant for students, many of whom are children. If you are under 14, a parent agrees by email before you can use ClimbAI (see "Your age" above). A parent can ask us at any time what is stored for their child's account and have it deleted — see below. We never show advertising to anyone, and we never share a child's data with anyone for any commercial purpose.</p>
 
     <h2>How long we keep things</h2>
-    <p>For as long as the account exists. Verification and reset codes expire after 15 minutes. Phone photos are deleted when collected or after ten minutes. Server logs are kept for a short period for diagnostics and then discarded.</p>
-
+    <p>The account and what you made in it (tasks, focus sessions, friends) stay until you delete the account. Everything below is deleted automatically, by a check that runs every day:</p>
+    <table class="retention">
+      <thead><tr><th scope="col">What</th><th scope="col">Deleted</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Questions and answers in your history</th><td>12 months after they were asked</td></tr>
+        <tr><th scope="row">Text read from a photographed page</th><td>After 30 days</td></tr>
+        <tr><th scope="row">A sign-up whose email was never confirmed</th><td>After 7 days, with everything it held</td></tr>
+        <tr><th scope="row">Verification, reset and sign-in codes; family invites</th><td>They stop working after 15 minutes (invites after their stated time) and are deleted a day later</td></tr>
+        <tr><th scope="row">A parent's permission link nobody used</th><td>After 7 days</td></tr>
+        <tr><th scope="row">Photos sent from a paired phone</th><td>When collected, or after 10 minutes</td></tr>
+        <tr><th scope="row">Counters of wrong codes and wrong passwords</th><td>A day (codes) or 30 days (passwords) after the last one</td></tr>
+        <tr><th scope="row">Rate-limit counters</th><td>When their window passes, at most an hour</td></tr>
+        <tr><th scope="row">Server logs</th><td>Kept briefly for diagnostics by the hosting provider, then discarded</td></tr>
+      </tbody>
+    </table>
     <h2>Your rights</h2>
     <p>In <strong>Settings</strong> you can change your password, sign out of every other device, download a copy of everything we hold about you as one file, and delete the account. Deletion is immediate and total: it removes the account, tasks, history, sessions, linked phones, Crew profile, photo, friends, requests, blocks and holds, and any parent or class links; a linked parent or teacher simply stops seeing your numbers. Nothing is kept in the app afterwards; copies in the hosting providers’ short-lived logs and backups expire on their own schedule. If you would rather we did it for you, or want something corrected, email <a href="mailto:martin.hr.original11@gmail.com">martin.hr.original11@gmail.com</a> from the address on the account and we will do it within seven days.</p>
     <p>If you are in the European Union you also have the right to complain to your data protection authority; in Bulgaria that is the Commission for Personal Data Protection (КЗЛД).</p>

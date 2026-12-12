@@ -339,8 +339,18 @@ def delete_account(
     elif (body.confirm or "").strip().upper() != "DELETE":
         raise HTTPException(400, 'Type DELETE to confirm.')
 
-    uid = user.id
+    erase_user(db, user.id)
+    db.commit()
+    return {"status": "deleted"}
 
+
+
+def erase_user(db: Session, uid: str) -> None:
+    """Everything an account owns, then the account. The caller commits.
+
+    Used by "Delete account" and by the retention sweep for sign-ups that were
+    never confirmed (PRI-06), so both remove exactly the same things.
+    """
     # Order matters only where a row points at another row of ours: photos at
     # devices, members at classrooms. Everything else points at the user alone.
     device_ids = [d.id for d in db.query(PairedDevice.id).filter(PairedDevice.user_id == uid)]
@@ -388,5 +398,3 @@ def delete_account(
         {SocialProfile.parent_approved_by: None, SocialProfile.parent_approved_at: None}, synchronize_session=False)
     db.query(SocialProfile).filter(SocialProfile.user_id == uid).delete(synchronize_session=False)
     db.query(User).filter(User.id == uid).delete(synchronize_session=False)
-    db.commit()
-    return {"status": "deleted"}

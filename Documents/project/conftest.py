@@ -37,6 +37,16 @@ def _refuse(*_args, **_kwargs):
 
 
 @pytest.fixture(autouse=True)
+def _no_background_sweep(monkeypatch):
+    """The daily retention sweep runs in a thread on the first request; in a
+    test it would race the test's own database writes. test_retention.py
+    calls retention.sweep() directly instead."""
+    import retention
+    monkeypatch.setattr(retention, "_last_started", float("inf"))
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _no_real_model_calls(monkeypatch):
     import anthropic.resources.messages.messages as plain
     import anthropic.resources.beta.messages.messages as beta
