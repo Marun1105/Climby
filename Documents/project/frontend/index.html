@@ -1192,15 +1192,18 @@
   <div id="adjustWrap" class="adjust-wrap">
     <img id="adjustImg" alt="">
     <svg id="adjustSvg" class="adjust-svg" preserveAspectRatio="none"><polygon id="adjustPoly" class="adjust-poly"></polygon></svg>
-    <button type="button" class="corner-handle" id="cornerTL" data-i18n-aria="scanner.cornerHandle" aria-label="Ъгъл"></button>
-    <button type="button" class="corner-handle" id="cornerTR" data-i18n-aria="scanner.cornerHandle" aria-label="Ъгъл"></button>
-    <button type="button" class="corner-handle" id="cornerBR" data-i18n-aria="scanner.cornerHandle" aria-label="Ъгъл"></button>
-    <button type="button" class="corner-handle" id="cornerBL" data-i18n-aria="scanner.cornerHandle" aria-label="Ъгъл"></button>
+    <button type="button" class="corner-handle" id="cornerTL" data-i18n-aria="scanner.cornerTL" aria-label="Горен ляв ъгъл" aria-describedby="adjustKeysHint"></button>
+    <button type="button" class="corner-handle" id="cornerTR" data-i18n-aria="scanner.cornerTR" aria-label="Горен десен ъгъл" aria-describedby="adjustKeysHint"></button>
+    <button type="button" class="corner-handle" id="cornerBR" data-i18n-aria="scanner.cornerBR" aria-label="Долен десен ъгъл" aria-describedby="adjustKeysHint"></button>
+    <button type="button" class="corner-handle" id="cornerBL" data-i18n-aria="scanner.cornerBL" aria-label="Долен ляв ъгъл" aria-describedby="adjustKeysHint"></button>
   </div>
   <p class="hint" data-i18n="scanner.adjustHint">Провлачи ъглите, ако скенерът не е познал ръбовете точно.</p>
+  <p id="adjustKeysHint" class="visually-hidden" data-i18n="scanner.cornerKeys">Стрелките местят ъгъла, Shift със стрелка го мести повече.</p>
+  <p id="adjustSaid" class="visually-hidden" aria-live="polite"></p>
   <div class="controls">
     <button id="adjustRetakeBtn" class="btn-ghost" type="button" data-i18n="scanner.retakeBtn">Снимай пак</button>
     <button id="adjustAutoBtn" class="btn-ghost" type="button" data-i18n="scanner.autoEdges">Автоматично</button>
+    <button id="adjustWholeBtn" class="btn-ghost" type="button" data-i18n="scanner.wholePage">Цялата снимка</button>
     <button id="adjustConfirmBtn" class="btn-primary" type="button" data-i18n="scanner.confirmCrop">Продължи</button>
   </div>
 </div>

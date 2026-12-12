@@ -660,6 +660,37 @@ const Scanner = (() => {
     });
   }
 
+  // Dragging was the only way to move a corner (A11Y-06). Each corner is a
+  // button with its own name; arrow keys move it 1 % of the photo, Shift+arrow
+  // 5 %, and a screen reader hears where it ended up.
+  let saidTimer = null;
+  function makeNudgeable(handleId, key) {
+    const handle = $(handleId);
+    const STEP = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    handle.addEventListener('keydown', e => {
+      const dir = STEP[e.key];
+      if (!dir) return;
+      e.preventDefault();
+      const rect = $('adjustWrap').getBoundingClientRect();
+      const pct = e.shiftKey ? 0.05 : 0.01;
+      const pt = screenCorners[key];
+      screenCorners[key] = {
+        x: Math.max(0, Math.min(rect.width, pt.x + dir[0] * pct * rect.width)),
+        y: Math.max(0, Math.min(rect.height, pt.y + dir[1] * pct * rect.height)),
+      };
+      renderAdjustOverlay();
+      clearTimeout(saidTimer);
+      saidTimer = setTimeout(() => {
+        const now = screenCorners[key];
+        $('adjustSaid').textContent = t('scanner.cornerAt', {
+          corner: handle.getAttribute('aria-label'),
+          x: Math.round(100 * now.x / rect.width),
+          y: Math.round(100 * now.y / rect.height),
+        });
+      }, 250);
+    });
+  }
+
   function confirmAdjust() {
     const natural = {
       tl: screenToNatural(screenCorners.tl),
@@ -857,6 +888,13 @@ const Scanner = (() => {
     makeDraggable('cornerTR', 'tr');
     makeDraggable('cornerBR', 'br');
     makeDraggable('cornerBL', 'bl');
+    ['TL', 'TR', 'BR', 'BL'].forEach(k => makeNudgeable(`corner${k}`, k.toLowerCase()));
+    $('adjustWholeBtn').addEventListener('click', () => {
+      const rect = $('adjustWrap').getBoundingClientRect();
+      screenCorners = { tl: { x: 0, y: 0 }, tr: { x: rect.width, y: 0 },
+                        br: { x: rect.width, y: rect.height }, bl: { x: 0, y: rect.height } };
+      renderAdjustOverlay();
+    });
     $('adjustAutoBtn').addEventListener('click', () => setCorners(detectCorners($('capture'))));
     $('adjustConfirmBtn').addEventListener('click', confirmAdjust);
     $('adjustRetakeBtn').addEventListener('click', backToCamera);

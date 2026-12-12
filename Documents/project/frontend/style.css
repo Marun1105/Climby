@@ -6048,3 +6048,13 @@ html[data-reading="easy"] .chat-msg p { max-width: 58ch; }
   .task-split { min-height: 36px; padding: 7px 14px; font-size: 13px; }
   #taskDoneAllBtn { min-height: var(--tap); }
 }
+
+/* The crop step has four buttons. On a phone they do not fit one row, so the
+   two ways to reset the corners share the first row, and "Retake" and
+   "Continue" the second, with Continue where the thumb ends (A11Y-06). */
+.adjust-stage .controls { flex-wrap: wrap; }
+@media (max-width: 560px) {
+  .adjust-stage .controls > button { flex: 1 1 calc(50% - 6px); padding: 12px 10px; }
+  .adjust-stage #adjustConfirmBtn { order: 3; }
+  .adjust-stage #adjustRetakeBtn { order: 2; }
+}
