@@ -3043,7 +3043,27 @@ body.tour-open .sidebar { transition: none; }
   border-color: var(--accent-fg);
   background: var(--bg-sunken);
 }
-@media (max-width: 860px) { .ai-fab { right: 16px; bottom: 16px; width: 52px; height: 52px; } }
+@media (max-width: 860px) {
+  .ai-fab { right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); width: 52px; height: 52px; }
+  /* The button floats over the page, so the end of every screen gets room to
+     scroll out from under it (UI-14): the last task's ✕ and text stay reachable. */
+  .view { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+}
+/* It steps aside while the page is scrolled down (nav.js adds .fab-tucked) and
+   under anything that covers the page: the menu drawer, Settings, the
+   questions after sign-up, the sign-in gate, and on a phone the crop and
+   filter steps, where it sat on the "Continue" button. */
+.ai-fab { transition: transform .18s ease, box-shadow .35s ease, opacity .18s ease; }
+.ai-fab.fab-tucked { transform: translateY(calc(100% + 32px)); opacity: 0; pointer-events: none; }
+body:has(.sidebar.open) .ai-fab,
+body:has(.settings-overlay:not(.hidden)) .ai-fab,
+body:has(.onboarding:not(.hidden)) .ai-fab,
+body:has(#entryGate:not(.hidden)) .ai-fab { display: none; }
+@media (max-width: 860px) {
+  body:has(#adjustStage:not(.hidden)) .ai-fab,
+  body:has(#filterStage:not(.hidden)) .ai-fab { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .ai-fab.fab-tucked { transform: none; } }
 
 /* ---------- colour flow ---------- */
 /* Colour moves rather than jumps. Theme changes cross-fade on the big surfaces

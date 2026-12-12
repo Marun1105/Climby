@@ -158,6 +158,24 @@ const Nav = (() => {
       const place = () => fab.classList.toggle('hidden', document.body.classList.contains('focus-live'));
       window.addEventListener('climby:focus-live', place);
       place();
+      // On a phone it tucks away while the page scrolls down, and comes back
+      // as soon as it scrolls up or reaches the end (UI-14). Never while the
+      // chat is open: then it is the button that closes it.
+      const narrow = window.matchMedia('(max-width: 860px)');
+      let lastY = window.scrollY;
+      let ticking = false;
+      const onScroll = () => {
+        ticking = false;
+        const y = window.scrollY;
+        const atEnd = window.innerHeight + y >= document.documentElement.scrollHeight - 4;
+        const down = y > lastY + 4;
+        const up = y < lastY - 4;
+        if (!narrow.matches || fab.classList.contains('is-open') || atEnd || y < 40) fab.classList.remove('fab-tucked');
+        else if (down) fab.classList.add('fab-tucked');
+        else if (up) fab.classList.remove('fab-tucked');
+        if (down || up) lastY = y;
+      };
+      window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
     }
 
     const menuToggle = document.getElementById('menuToggle');
