@@ -179,6 +179,12 @@ Store, not through GitHub Releases, so the updater is not involved.
 attaches `Climby-X.Y.Z.AppImage` and `latest-linux.yml` to that release. To
 run it for an existing release: Actions → *Linux build* → Run workflow → tag.
 
+The workflow has two jobs. *build* runs npm and electron-builder with no
+token that can write (`npm ci --ignore-scripts`, checkout without saved
+credentials) and records SHA-256 checksums. *attach* holds the write token,
+runs no npm, checks the files against those checksums and uploads them. A bad
+npm package can therefore spoil a build, but cannot replace a published file.
+
 It cannot be built on Windows. electron-builder's AppImage tooling ships
 `mksquashfs` for Linux and macOS only, so on Windows the build ends with
 `darwin\mksquashfs … ENOENT` no matter what (and before that, a symlink error
