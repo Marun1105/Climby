@@ -1819,3 +1819,23 @@ def test_guests_see_one_sign_in_button_instead_of_climbai():
     assert "is-guest" in read("auth.js")
     i18n = read("i18n.js")
     assert i18n.count("'ai.signIn'") == 2
+
+
+def test_the_csp_names_exact_cdn_files_not_all_of_jsdelivr():
+    """SEC-07: jsDelivr serves any npm or GitHub file, so the bare host in the
+    CSP let any script in. Each CDN file the app uses is listed exactly."""
+    html = open(os.path.join(FRONTEND, "index.html"), encoding="utf-8").read()
+    csp = re.search(r'http-equiv="Content-Security-Policy" content="([^"]*)"', html).group(1)
+    directives = {d.split()[0]: d.split()[1:] for d in (x.strip() for x in csp.split(";")) if d}
+    for name, sources in directives.items():
+        for src in sources:
+            assert src.rstrip("/") != "https://cdn.jsdelivr.net", f"{name} allows all of jsDelivr"
+    scripts = directives["script-src"]
+    connects = directives["connect-src"]
+    sources = html + "".join(open(os.path.join(FRONTEND, f), encoding="utf-8").read()
+                             for f in os.listdir(FRONTEND) if f.endswith(".js"))
+    for url in set(re.findall(r"https://cdn\.jsdelivr\.net/[^'\"\s`)]+", sources)):
+        if url.endswith((".js",)) and url in scripts:
+            continue
+        assert url in connects or url + "/" in connects or any(
+            c.endswith("/") and url.startswith(c) for c in connects), f"the CSP does not name {url}"

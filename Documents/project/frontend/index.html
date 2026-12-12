@@ -8,7 +8,10 @@
      приложението за компютър. Заглавие би покрило само третия; така правилото пътува
      заедно със самата страница и е едно-единствено място за поправяне.
      script-src нарочно е тесен: в localStorage стои входът на ученика, а всеки скрипт
-     оттук може да го прочете.
+     оттук може да го прочете. От jsDelivr са разрешени само трите точни файла, не целият
+     адрес: jsDelivr раздава всеки файл от npm и GitHub, така че „целият jsDelivr“
+     значеше „всеки чужд скрипт“ (SEC-07). Същото за connect-src: работникът на pdf.js и
+     папката с моделите на face-api. Нова библиотека от CDN = нов точен ред тук.
      'unsafe-eval' е заради opencv.js — сглобката от Emscripten си прави функциите с
      new Function и без това не тръгва. Не е добавено за наш код.
      Двата 'sha256-...' са за двата <script> блока най-долу в тази страница. Ако някой
@@ -25,12 +28,12 @@
      грешка в конзолата. Ако някой ден е нужен, идва като заглавие от сървъра. -->
 <meta http-equiv="Content-Security-Policy" content="
   default-src 'self';
-  script-src 'self' https://cdn.jsdelivr.net 'unsafe-eval' 'sha256-yfXRsbPogFlz+YLz1I3RWkDSvR3u2cHzHXT8Qem/wCU=' 'sha256-cDK2thzqj8AxFRV87i8J5i6yXlNd0J1NnTzfShUyqkQ=';
-  style-src 'self' https://cdn.jsdelivr.net 'unsafe-inline';
-  font-src 'self' https://cdn.jsdelivr.net;
+  script-src 'self' https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js 'unsafe-eval' 'sha256-yfXRsbPogFlz+YLz1I3RWkDSvR3u2cHzHXT8Qem/wCU=' 'sha256-cDK2thzqj8AxFRV87i8J5i6yXlNd0J1NnTzfShUyqkQ=';
+  style-src 'self' 'unsafe-inline';
+  font-src 'self';
   img-src 'self' data: blob:;
   media-src 'self' blob:;
-  connect-src 'self' data: https://my-project-0gyk.onrender.com https://cdn.jsdelivr.net http://127.0.0.1:8000 http://localhost:8000;
+  connect-src 'self' data: https://my-project-0gyk.onrender.com https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/ http://127.0.0.1:8000 http://localhost:8000;
   worker-src 'self' blob:;
   child-src 'self' blob:;
   object-src 'none';
