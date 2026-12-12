@@ -37,7 +37,13 @@ from models import ProblemBrief, User  # noqa: E402
 
 # The belt to the braces above. If anything ever points this file at a real
 # database, fail at import rather than delete rows in it.
-assert engine.url.get_backend_name() == "sqlite", (
+# The one exception is the throwaway Postgres database CI's Postgres job names
+# itself (conftest.py, GAP-05); it is created empty for the run.
+# Its name has to say so: it starts with "climby_test".
+assert engine.url.get_backend_name() == "sqlite" or (
+    os.environ.get("CLIMBY_TEST_DATABASE_URL")
+    and (engine.url.database or "").startswith("climby_test")
+), (
     f"test_guest_briefs.py issues a DELETE and is bound to {engine.url!r}, "
     f"which is not SQLite — refusing to run"
 )

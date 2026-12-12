@@ -80,3 +80,17 @@ def test_the_deploy_waits_for_the_same_suite_ci_runs():
     flow, _ = _triggers("deploy-backend.yml")
     assert flow["jobs"]["test"].get("uses") == "./.github/workflows/ci.yml"
     assert flow["jobs"]["deploy"]["needs"] == "test"
+
+
+def test_ci_also_runs_on_postgres_and_runs_the_js_tests():
+    # GAP-05: production is Postgres and the frontend has logic of its own.
+    flow, _ = _triggers("ci.yml")
+    pg = flow["jobs"]["tests-postgres"]
+    assert pg["services"]["postgres"]["image"].startswith("postgres:16")
+    url = pg["env"]["CLIMBY_TEST_DATABASE_URL"]
+    assert url.rsplit("/", 1)[-1].startswith("climby_test"), "conftest refuses any other name"
+    assert any("pytest" in (step.get("run") or "") for step in pg["steps"])
+    js = flow["jobs"]["js"]
+    runs = " ".join(step.get("run") or "" for step in js["steps"])
+    assert "npm ci --ignore-scripts" in runs and "npm test" in runs
+    assert (Path(__file__).resolve().parent / "js-tests" / "package-lock.json").is_file()

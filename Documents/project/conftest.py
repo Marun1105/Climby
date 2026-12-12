@@ -16,6 +16,22 @@ import hashlib
 os.environ["ANTHROPIC_API_KEY"] = "sk-test-never-real"
 os.environ.setdefault("ADMIN_STATS_KEY", "test-admin-key-test-admin-key")
 
+# GAP-05: the same suite on Postgres. Each test file points DATABASE_URL at a
+# SQLite file of its own before importing the app, but the engine is made once,
+# by whoever imports db.py first. With CLIMBY_TEST_DATABASE_URL set, that is
+# this file, so every test runs against that (empty, throwaway) Postgres
+# database instead. CI's "tests on Postgres" job sets it; nothing else does.
+_PG = os.environ.get("CLIMBY_TEST_DATABASE_URL")
+if _PG:
+    # Only a database named for it: the suite creates and deletes rows freely.
+    assert _PG.rsplit("/", 1)[-1].split("?")[0].startswith("climby_test"), (
+        "CLIMBY_TEST_DATABASE_URL must name a throwaway database whose name starts with climby_test"
+    )
+    os.environ["DATABASE_URL"] = _PG
+    import db  # noqa: E402,F401  (binds the engine to Postgres now)
+    import models  # noqa: E402
+    models.Base.metadata.create_all(bind=db.engine)
+
 import pytest  # noqa: E402
 
 
@@ -34,6 +50,21 @@ def _refuse(*_args, **_kwargs):
         "a test reached the Anthropic API without stubbing it — "
         "patch the create() it calls"
     )
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _fresh_postgres_per_file():
+    """With SQLite every test file gets its own new database file; on the
+    shared Postgres database each file starts from empty tables instead, so
+    two files that both sign up kid@example.com don't meet."""
+    if _PG:
+        import db
+        import models
+        from sqlalchemy import text
+        names = ", ".join(f'"{t.name}"' for t in models.Base.metadata.sorted_tables)
+        with db.engine.begin() as conn:
+            conn.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
+    yield
 
 
 @pytest.fixture(autouse=True)

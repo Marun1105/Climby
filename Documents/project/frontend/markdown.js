@@ -28,9 +28,10 @@ const Md = (() => {
     const hold = m => { kept.push(m); return `${tag}x${kept.length - 1}end`; };
     const lifted = String(text)
       .replace(/\$\$[\s\S]+?\$\$/g, hold)
-      // inline: starts and ends on a non-space, stays on one line — so
-      // "costs $5, or $10" is not taken for a formula
-      .replace(/\$(?!\s)(?:\\.|[^$\\\n])+?(?<!\s)\$/g, hold);
+      // inline: starts and ends on a non-space, stays on one line, and the
+      // closing $ is not followed by a digit (pandoc's rule) — so "costs $5,
+      // or $10" and "$5, or **$10**" are prices, not one formula
+      .replace(/\$(?!\s)(?:\\.|[^$\\\n])+?(?<!\s)\$(?!\d)/g, hold);
     const box = document.createElement('template');
     box.innerHTML = DOMPurify.sanitize(marked.parse(lifted));
     const placeholder = new RegExp(`${tag}x(\\d+)end`, 'g');

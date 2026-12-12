@@ -57,11 +57,14 @@ def _fill(uid):
     db.add(PhonePhoto(user_id=uid, device_id=dev.id, data="abc"))
     db.add(ProblemReport(user_id=uid, screen="checklist", app_version="1.4.0", platform="Windows, desktop app",
                          note="The list is empty"))
-    # a report about the account (the reporter is not a real row here; only the deletion matters)
-    db.add(UserReport(reporter_id="someone-else", reported_id=uid, screen="crew-card", relation="stranger",
+    # a report about the account, from another student (a real row: Postgres checks the link)
+    other = User(display_name="Someone else", email=f"someone-else-{uid}@example.com")
+    db.add(other)
+    db.flush()
+    db.add(UserReport(reporter_id=other.id, reported_id=uid, screen="crew-card", relation="stranger",
                       snapshot="{}", interactions="[]"))
     db.add(SafetySignal(user_id=uid, kind="age_grade_mismatch", detail="{}"))
-    db.add(SafetySignal(user_id="someone-else", other_id=uid, kind="request_to_younger", detail="{}"))
+    db.add(SafetySignal(user_id=other.id, other_id=uid, kind="request_to_younger", detail="{}"))
     db.commit()
     db.close()
 

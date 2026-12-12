@@ -33,7 +33,12 @@ def _clean():
     yield
     db = SessionLocal()
     db.query(OAuthIdentity).delete()
-    db.query(User).delete()
+    # Through account.erase_user, which removes what each account owns first:
+    # Postgres enforces the foreign keys a bare DELETE FROM users skipped on
+    # SQLite (GAP-05).
+    import account
+    for (uid,) in db.query(User.id).all():
+        account.erase_user(db, uid)
     db.commit()
     db.close()
 

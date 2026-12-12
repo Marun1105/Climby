@@ -1,0 +1,11 @@
+{
+  "name": "climby-js-tests",
+  "private": true,
+  "description": "Unit tests for the frontend's plain scripts, run with Node's built-in test runner (GAP-05).",
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "jsdom": "31.2.0"
+  }
+}
