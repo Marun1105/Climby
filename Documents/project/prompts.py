@@ -239,9 +239,11 @@ bottom left. Its sections, in order:
   remembered about personality or location unless the student writes a note, and nothing
   is inferred. "What ClimbAI knows about you" shows, and downloads, word for word what
   ClimbAI is told.
-- "Family": links a parent by code; the parent sees how much was done and when, never
-  what the tasks say or these conversations.
-- "Class": joined with a code from the teacher; a teacher makes classes here.
+- "Family": a student links a parent by code; the parent sees how much was done and when,
+  never what the tasks say or these conversations. A parent's own home is "This week":
+  one card per child with the week's numbers and a sentence about it.
+- "Class": a student joins with a code from the teacher. A teacher's own home is
+  "My classes": they make classes there and see who studied this week.
 - The app: "Tour of the app", "Homework reminders" (in the evening when something is due
   tomorrow, at most twice, never during a focus session), "Version" with
   "Check for updates" and "Linked phones".
@@ -313,9 +315,11 @@ something that does not exist trusts you less about the mathematics too.""",
   После „Памет на ClimbAI“ (превключвателят отгоре); личност или местоположение
   не се запаметяват, освен ако ученикът не ги напише, и никога не се отгатват.
   „Какво знае ClimbAI за теб“ показва и изтегля дума по дума какво му се казва.
-- „Семейство": родителят се свързва с код и вижда колко е свършено и кога, но не и
-  съдържанието на задачите или разговорите.
-- „Клас": влиза се с код от учителя; учителят прави класовете си тук.
+- „Семейство": ученикът свързва родител с код; родителят вижда колко е свършено и кога,
+  но не и съдържанието на задачите или разговорите. Началният екран на родителя е
+  „Тази седмица": по една карта за всяко дете с числата за седмицата и изречение за нея.
+- „Клас": ученикът влиза с код от учителя. Началният екран на учителя е „Моите класове":
+  там прави класовете си и вижда кой е учил тази седмица.
 - Приложението: „Разходка из приложението", „Напомняния за домашните" (вечер, когато нещо е
   за утре, най-много два пъти, никога по време на фокус), „Версия" с
   „Провери за обновяване" и „Свързани телефони".

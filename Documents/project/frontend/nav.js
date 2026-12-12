@@ -90,25 +90,46 @@ const Nav = (() => {
   // Родителят няма нужда от "Клас", учителят — от "Родител". Скриваме каквото
   // не важи за ролята, вместо да го показваме и да отказваме достъп после.
   // Гост (без вход) вижда всичко: иначе менюто се променя при влизане и обърква.
-  function applyRole() {
-    const role = window.Auth && Auth.isLoggedIn() ? Auth.getRole() : null;
+  // A group marked with roles is that role's own screen (the parent's week,
+  // the teacher's classes): nobody else sees it, a guest included.
+  function role() {
+    return window.Auth && Auth.isLoggedIn() ? Auth.getRole() : null;
+  }
+
+  // Where each role starts (UI-16). Parents and teachers used to land on the
+  // student's photo screen.
+  const HOMES = { parent: 'week', teacher: 'myclasses' };
+  function home() {
+    return HOMES[role()] || 'tutor';
+  }
+
+  function applyRole(e) {
+    const r = role();
     document.querySelectorAll('.nav-group[data-role]').forEach(group => {
-      const allowed = group.dataset.role.split(' ');
-      const hide = !!role && !allowed.includes(role);
+      const hide = !r || !group.dataset.role.split(' ').includes(r);
       group.classList.toggle('hidden', hide);
       // ако скриваме групата, в която сме, се връщаме на началния изглед
-      if (hide && group.querySelector('.nav-link.active')) activate('tutor');
+      if (hide && group.querySelector('.nav-link.active')) activate(home(), 'replace');
     });
+    // Just signed in on the default screen: go to this role's own home.
+    if (e && e.detail && e.detail.loggedIn && currentView() === 'tutor' && home() !== 'tutor') {
+      activate(home(), 'replace');
+    }
   }
 
   // Кой екран е валиден за адрес — иначе #каквото-и-да-е отваря празно.
+  // A screen whose menu item is hidden for this role is not one either: a
+  // student typing #week saw an empty parent page.
   function knownView(name) {
-    return !!(name && document.getElementById('view-' + name));
+    if (!name || !document.getElementById('view-' + name)) return false;
+    const link = document.querySelector(`.nav-link[data-view="${CSS.escape(name)}"]`);
+    const group = link && link.closest('.nav-group');
+    return !(group && group.classList.contains('hidden'));
   }
 
   function initHistory() {
     const fromUrl = (location.hash || '').replace(/^#/, '');
-    const start = knownView(fromUrl) ? fromUrl : currentView();
+    const start = knownView(fromUrl) ? fromUrl : home();
     history.replaceState({ view: start }, '', '#' + start);
     if (start !== currentView()) activate(start, 'none');
 
@@ -120,8 +141,8 @@ const Nav = (() => {
         history.pushState({ view: currentView() }, '', '#' + currentView());
         return;
       }
-      const view = (e.state && e.state.view) || 'tutor';
-      if (knownView(view)) activate(view, 'none');
+      const view = (e.state && e.state.view) || home();
+      activate(knownView(view) ? view : home(), 'none');
     });
   }
 

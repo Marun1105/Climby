@@ -205,7 +205,7 @@ def _progress_by_student(db: Session, student_ids: Iterable[str]) -> Dict[str, d
     ids = list(set(student_ids))
     result = {
         sid: {"tasks_pending": 0, "tasks_done": 0, "tasks_overdue": 0,
-              "focus_minutes_7d": 0, "focus_streak_days": 0}
+              "focus_minutes_7d": 0, "focus_streak_days": 0, "focus_days_7d": 0}
         for sid in ids
     }
     if not ids:
@@ -268,8 +268,12 @@ def _progress_by_student(db: Session, student_ids: Iterable[str]) -> Dict[str, d
             .all()
         ):
             days[sid].add(_local_date(created_at))
+        week_start = today - timedelta(days=6)
         for sid, dates in days.items():
             result[sid]["focus_streak_days"] = _streak_from_days(dates)
+            # UI-16: "studied on 3 days this week" for the parent's and the
+            # teacher's home; the last seven days on the student's own calendar
+            result[sid]["focus_days_7d"] = sum(1 for d in dates if d >= week_start)
 
     return result
 

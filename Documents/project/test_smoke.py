@@ -432,6 +432,7 @@ def test_family_invite_link_and_progress():
     assert s["tasks_done"] == 1 and s["tasks_pending"] == 1
     assert s["focus_minutes_7d"] == 30
     assert s["focus_streak_days"] == 1
+    assert s["focus_days_7d"] == 1
 
     # ученикът вижда кой го следи и може да прекъсне връзката
     parents = client.get("/family/parents", headers=student).json()
@@ -718,3 +719,24 @@ def test_admin_stats_needs_the_key(monkeypatch):
     assert client.get("/admin/stats", headers={"X-Admin-Key": "short"}).status_code == 404
     monkeypatch.delenv("ADMIN_STATS_KEY")
     assert client.get("/admin/stats", headers={"X-Admin-Key": ""}).status_code == 404
+
+
+def test_days_studied_this_week_counts_distinct_days_in_the_last_seven():
+    """UI-16: the parent's and teacher's homes say "on 3 days this week". Two
+    sessions on one day are one day; a session eight days ago is not this week,
+    though it still counts towards the streak's window."""
+    from datetime import datetime, timedelta, timezone
+    from db import SessionLocal
+    from models import FocusSession, User
+    import family
+    _register_and_login("weekdays@example.com")
+    db = SessionLocal()
+    uid = db.query(User).filter(User.email == "weekdays@example.com").one().id
+    noon = datetime.now(family.APP_TZ).replace(hour=12, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    for days_ago in (0, 0, 2, 5, 8):
+        db.add(FocusSession(user_id=uid, duration_seconds=1200, presence_pct=90,
+                            created_at=noon - timedelta(days=days_ago)))
+    db.commit()
+    numbers = family._progress_by_student(db, [uid])[uid]
+    db.close()
+    assert numbers["focus_days_7d"] == 3

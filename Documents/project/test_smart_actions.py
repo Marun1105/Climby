@@ -94,7 +94,7 @@ def test_the_week_in_numbers_follows_what_memory_allows(monkeypatch):
     assert "finished 1 tasks" in seen["system"]
     seen = _answers(monkeypatch, "Good week.")
     _ask(h, memory={"learning_level": True})
-    assert "This week" not in seen["system"], "nothing is read that memory did not allow"
+    assert "This week (last 7 days):" not in seen["system"], "nothing is read that memory did not allow"
 
 
 def server_quiz(raw):

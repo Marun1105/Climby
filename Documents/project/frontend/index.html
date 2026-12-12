@@ -305,8 +305,8 @@
       <button type="button" class="settings-nav-link settings-nav-account" data-settings-jump="accountRows" data-i18n="settings.secAccount">Account</button>
       <button type="button" class="settings-nav-link" data-settings-jump="setAppearance" data-i18n="settings.secAppearance">Appearance</button>
       <button type="button" class="settings-nav-link" data-settings-jump="setTutor"><span class="ai-name" data-i18n="settings.secTutor">ClimbAI</span></button>
-      <button type="button" class="settings-nav-link" data-settings-jump="setFamily" data-settings-role="parent student" data-i18n="nav.family">Family</button>
-      <button type="button" class="settings-nav-link" data-settings-jump="setClass" data-settings-role="teacher student" data-i18n="nav.classes">Class</button>
+      <button type="button" class="settings-nav-link" data-settings-jump="setFamily" data-settings-role="student" data-i18n="nav.family">Family</button>
+      <button type="button" class="settings-nav-link" data-settings-jump="setClass" data-settings-role="student" data-i18n="nav.classes">Class</button>
       <button type="button" class="settings-nav-link" data-settings-jump="setWhoSees" data-settings-role="student" data-i18n="whosees.title">Кой какво вижда</button>
       <button type="button" class="settings-nav-link" data-settings-jump="setApp" data-i18n="settings.secApp">The app</button>
       <button type="button" class="settings-nav-link" data-settings-jump="setHelp" data-i18n="help.title">Help &amp; contact</button>
@@ -593,7 +593,7 @@
       <textarea id="memoryPersonalNote" class="memory-note-input hidden" maxlength="600" rows="3" data-i18n-placeholder="memory.personalPlaceholder" placeholder="For example: Please use visual examples when explaining fractions."></textarea>
     </div>
     </section>
-    <section class="settings-group" id="setFamily" data-settings-role="parent student">
+    <section class="settings-group" id="setFamily" data-settings-role="student">
       <h3 class="settings-section" data-icon="family" data-i18n="nav.family">Family</h3>
       <p class="settings-note settings-description" data-i18n="page.familySubtitle">A parent and a student, linked with a code. Only the numbers are shared — tasks stay private.</p>
   <div id="familyGate" class="auth-gate-simple">
@@ -609,37 +609,6 @@
     <!-- One screen, two people. A parent enters a code and sees numbers; a
          student makes a code and sees who holds their rope. The account has a
          role, so each person sees their half and never the other's. -->
-    <div id="familyParentHalf" class="hidden">
-    <div class="explainer settings-explainer">
-      <strong data-i18n="family.intro">Parent view.</strong> <span data-i18n="family.introBody">You see summary numbers only — how many tasks are done and how long they studied. The text of tasks and questions to ClimbAI stays private to the student.</span>
-    </div>
-
-    <h3 class="history-section-title" data-i18n="family.studentsTitle">Свързани ученици</h3>
-    <div id="familyStudents" class="family-students"></div>
-    <div id="familyStudentsEmpty" class="empty-state hidden"><span class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8.5" cy="8.5" r="3.2"/><path d="M2.5 19.5c0-3.1 2.7-5.2 6-5.2s6 2.1 6 5.2"/><circle cx="17.5" cy="10" r="2.4"/><path d="M17 14.6c2.3.3 4 1.9 4 4.9"/></svg></span><p class="empty-title" data-i18n="family.noStudents">Още нямаш свързан ученик. Поискай код от детето си и го въведи отдолу.</p></div>
-
-    <form id="familyLinkForm" class="family-link-form">
-      <input id="familyCodeInput" class="code-input" type="text" maxlength="6" autocomplete="off"
-             data-i18n-placeholder="family.codePlaceholder" placeholder="Код от ученика">
-      <button class="btn-primary" type="submit" data-i18n="family.linkBtn">Свържи</button>
-    </form>
-    <p id="familyLinkError" class="auth-error hidden"></p>
-    <!-- Linking and Crew approval need a phone verified by SMS. A parent who
-         signed up with Google has none yet, so they add it here. -->
-    <div id="familyPhoneBox" class="family-phone hidden">
-      <p class="settings-note" data-i18n="family.phoneWhy">To link to a child, verify a phone number by SMS. It makes sure a child can't approve themselves from a second account.</p>
-      <form id="familyPhoneForm" class="family-link-form">
-        <input id="familyPhoneInput" type="tel" autocomplete="tel" maxlength="32" data-i18n-placeholder="family.phonePlaceholder" placeholder="Phone number">
-        <button class="btn-secondary" type="submit" data-i18n="family.phoneSend">Send code</button>
-      </form>
-      <form id="familyPhoneCodeForm" class="family-link-form hidden">
-        <input id="familyPhoneCode" class="code-input" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" data-i18n-placeholder="family.phoneCodePlaceholder" placeholder="Code from the SMS">
-        <button class="btn-primary" type="submit" data-i18n="family.phoneVerify">Verify</button>
-      </form>
-      <p id="familyPhoneMsg" class="settings-note hidden" role="status"></p>
-    </div>
-    </div>
-
     <div id="familyStudentHalf" class="hidden">
     <div class="explainer settings-explainer">
       <strong data-i18n="family.introStudent">Your family circle.</strong> <span data-i18n="family.introStudentBody">Whoever you give a code to sees your numbers — how many tasks, how many minutes, how many days in a row. Never what a task says or what you asked.</span>
@@ -661,7 +630,7 @@
     </div>
   </div>
     </section>
-    <section class="settings-group" id="setClass" data-settings-role="teacher student">
+    <section class="settings-group" id="setClass" data-settings-role="student">
       <h3 class="settings-section" data-icon="class" data-i18n="nav.classes">Class</h3>
       <p class="settings-note settings-description" data-i18n="page.classesSubtitle">Your class and the code to join it. The teacher sees only the numbers.</p>
   <div id="classesGate" class="auth-gate-simple">
@@ -671,23 +640,6 @@
     <div class="controls">
       <button id="classesLoginBtn" class="btn-primary" type="button" data-i18n="classes.login">Влез</button>
     </div>
-  </div>
-
-  <!-- изглед за УЧИТЕЛ -->
-  <div id="teacherApp" class="hidden">
-    <div class="explainer settings-explainer">
-      <strong data-i18n="classes.teacherIntro">Твоите класове.</strong> <span data-i18n="classes.teacherIntroBody">Кажи кода на класа и учениците се присъединяват сами. Виждаш само числа — колко задачи и колко време са учили. Какво пише в задачите и какво питат остава лично за тях.</span>
-    </div>
-
-    <form id="classCreateForm" class="family-link-form">
-      <input id="classNameInput" type="text" maxlength="40" autocomplete="off"
-             data-i18n-placeholder="classes.namePlaceholder" placeholder="Име на класа, напр. 7А">
-      <button class="btn-primary" type="submit" data-i18n="classes.createBtn">Направи клас</button>
-    </form>
-    <p id="classesError" class="auth-error hidden"></p>
-
-    <div id="classesList"></div>
-    <div id="classesEmpty" class="empty-state hidden"><span class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.2 2.5 9 12 13.8 21.5 9z"/><path d="M6.5 11.3V16c0 1.7 2.5 3 5.5 3s5.5-1.3 5.5-3v-4.7"/></svg></span><p class="empty-title" data-i18n="classes.emptyTeacher">Още нямаш класове — направи първия отгоре.</p></div>
   </div>
 
   <!-- изглед за УЧЕНИК -->
@@ -830,6 +782,17 @@
     </div>
 
     <nav class="side-nav">
+      <!-- the home of a parent and of a teacher (UI-16); hidden for anyone else -->
+      <div class="nav-group" data-role="parent">
+        <button class="nav-link nav-parent" data-view="week"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><path d="M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 16.5h2"/></svg>
+          <span data-i18n="nav.week">This week</span>
+        </button>
+      </div>
+      <div class="nav-group" data-role="teacher">
+        <button class="nav-link nav-parent" data-view="myclasses"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5 2.5 9 12 13.5 21.5 9z"/><path d="M6.5 11.3V16c0 1.7 2.5 3 5.5 3s5.5-1.3 5.5-3v-4.7"/><path d="M21.5 9v5"/></svg>
+          <span data-i18n="nav.myclasses">My classes</span>
+        </button>
+      </div>
       <div class="nav-group expanded">
         <!-- Единственото цветно нещо в менюто, и то нарочно: лилавото в това
              приложение значи "тук работи AI" и никъде другаде. Знакът е този,
@@ -1342,6 +1305,72 @@
     <div id="taskEmpty" class="empty-state"><span class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 6.5h11M9.5 12h11M9.5 17.5h11"/><path d="m3 6.5 1.4 1.4L7 5.4"/><path d="m3 12 1.4 1.4L7 10.9"/><path d="m3 17.5 1.4 1.4L7 16.4"/></svg></span><p class="empty-title" data-i18n="checklist.emptyDefault">Няма добавени задачи още — добави първата отгоре.</p></div>
 
 
+  </div>
+
+</main>
+
+<!-- UI-16: a parent's home and a teacher's home. They used to land on the
+     student's photo screen, with the one thing they came for buried in
+     Settings. The panels are the same ones (family.js, classes.js), moved here;
+     Settings keeps only the student's half of each. -->
+<main id="view-week" class="view hidden">
+<header class="page-header">
+  <h1 data-i18n="nav.week">This week</h1>
+  <p class="page-subtitle" data-i18n="page.weekSubtitle">How your child's week went, in numbers. Never what their tasks or questions say.</p>
+</header>
+    <div id="familyParentHalf" class="hidden">
+    <div class="explainer settings-explainer">
+      <strong data-i18n="family.intro">Parent view.</strong> <span data-i18n="family.introBody">You see summary numbers only — how many tasks are done and how long they studied. The text of tasks and questions to ClimbAI stays private to the student.</span>
+    </div>
+
+    <h3 class="history-section-title" data-i18n="family.studentsTitle">Свързани ученици</h3>
+    <div id="familyStudents" class="family-students"></div>
+    <div id="familyStudentsEmpty" class="empty-state hidden"><span class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8.5" cy="8.5" r="3.2"/><path d="M2.5 19.5c0-3.1 2.7-5.2 6-5.2s6 2.1 6 5.2"/><circle cx="17.5" cy="10" r="2.4"/><path d="M17 14.6c2.3.3 4 1.9 4 4.9"/></svg></span><p class="empty-title" data-i18n="family.noStudents">Още нямаш свързан ученик. Поискай код от детето си и го въведи отдолу.</p></div>
+
+    <form id="familyLinkForm" class="family-link-form">
+      <input id="familyCodeInput" class="code-input" type="text" maxlength="6" autocomplete="off"
+             data-i18n-placeholder="family.codePlaceholder" placeholder="Код от ученика">
+      <button class="btn-primary" type="submit" data-i18n="family.linkBtn">Свържи</button>
+    </form>
+    <p id="familyLinkError" class="auth-error hidden"></p>
+    <!-- Linking and Crew approval need a phone verified by SMS. A parent who
+         signed up with Google has none yet, so they add it here. -->
+    <div id="familyPhoneBox" class="family-phone hidden">
+      <p class="settings-note" data-i18n="family.phoneWhy">To link to a child, verify a phone number by SMS. It makes sure a child can't approve themselves from a second account.</p>
+      <form id="familyPhoneForm" class="family-link-form">
+        <input id="familyPhoneInput" type="tel" autocomplete="tel" maxlength="32" data-i18n-placeholder="family.phonePlaceholder" placeholder="Phone number">
+        <button class="btn-secondary" type="submit" data-i18n="family.phoneSend">Send code</button>
+      </form>
+      <form id="familyPhoneCodeForm" class="family-link-form hidden">
+        <input id="familyPhoneCode" class="code-input" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" data-i18n-placeholder="family.phoneCodePlaceholder" placeholder="Code from the SMS">
+        <button class="btn-primary" type="submit" data-i18n="family.phoneVerify">Verify</button>
+      </form>
+      <p id="familyPhoneMsg" class="settings-note hidden" role="status"></p>
+    </div>
+    </div>
+
+</main>
+
+<main id="view-myclasses" class="view hidden">
+<header class="page-header">
+  <h1 data-i18n="nav.myclasses">My classes</h1>
+  <p class="page-subtitle" data-i18n="page.myclassesSubtitle">Who studied this week, class by class. Numbers only, never a student's questions.</p>
+</header>
+  <!-- изглед за УЧИТЕЛ -->
+  <div id="teacherApp" class="hidden">
+    <div class="explainer settings-explainer">
+      <strong data-i18n="classes.teacherIntro">Твоите класове.</strong> <span data-i18n="classes.teacherIntroBody">Кажи кода на класа и учениците се присъединяват сами. Виждаш само числа — колко задачи и колко време са учили. Какво пише в задачите и какво питат остава лично за тях.</span>
+    </div>
+
+    <form id="classCreateForm" class="family-link-form">
+      <input id="classNameInput" type="text" maxlength="40" autocomplete="off"
+             data-i18n-placeholder="classes.namePlaceholder" placeholder="Име на класа, напр. 7А">
+      <button class="btn-primary" type="submit" data-i18n="classes.createBtn">Направи клас</button>
+    </form>
+    <p id="classesError" class="auth-error hidden"></p>
+
+    <div id="classesList"></div>
+    <div id="classesEmpty" class="empty-state hidden"><span class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.2 2.5 9 12 13.8 21.5 9z"/><path d="M6.5 11.3V16c0 1.7 2.5 3 5.5 3s5.5-1.3 5.5-3v-4.7"/></svg></span><p class="empty-title" data-i18n="classes.emptyTeacher">Още нямаш класове — направи първия отгоре.</p></div>
   </div>
 
 </main>

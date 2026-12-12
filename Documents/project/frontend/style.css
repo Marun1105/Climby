@@ -1937,9 +1937,8 @@ html[data-motion="calm"] .ai-shimmer {
   padding: 10px 8px;
   text-align: center;
 }
-.family-stat.warn { border-color: var(--danger); }
 .family-stat-value { font-size: 18px; font-weight: 700; color: var(--text); }
-.family-stat.warn .family-stat-value { color: var(--danger); }
+.family-week-line { margin: -4px 0 14px; font-size: 15px; line-height: 1.5; color: var(--text); text-wrap: pretty; }
 .family-stat-label {
   margin-top: 3px;
   font-size: 11px;

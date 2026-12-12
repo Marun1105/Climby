@@ -276,6 +276,7 @@ class StudentProgressOut(BaseModel):
     tasks_overdue: int
     focus_minutes_7d: int
     focus_streak_days: int
+    focus_days_7d: int = 0
     linked_at: datetime
 
 

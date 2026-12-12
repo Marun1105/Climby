@@ -825,6 +825,7 @@ def test_both_screens_say_which_one_they_are():
 _MAP_MUST_NAME = [
     # the screens
     "nav.tutor", "nav.checklist", "nav.history", "nav.focus", "nav.classes", "nav.family", "nav.crew",
+    "nav.week", "nav.myclasses",
     # the ways into ClimbAI
     "entry.cameraTitle", "entry.phoneTitle", "entry.paperTitle",
     # every row of Settings
@@ -1031,10 +1032,20 @@ def test_family_and_class_are_sections_inside_settings_with_role_visibility():
     sidebar = html[html.index('<nav class="side-nav">'):html.index("</nav>", html.index('<nav class="side-nav">'))]
     assert 'data-view="family"' not in sidebar
     assert 'data-view="classes"' not in sidebar
-    # not screens of their own any more: sections of Settings
+    # not screens of their own any more: sections of Settings, for the student's half
     assert 'id="view-family"' not in html and 'id="view-classes"' not in html
-    assert '<section class="settings-group" id="setFamily" data-settings-role="parent student">' in html
-    assert '<section class="settings-group" id="setClass" data-settings-role="teacher student">' in html
+    assert '<section class="settings-group" id="setFamily" data-settings-role="student">' in html
+    assert '<section class="settings-group" id="setClass" data-settings-role="student">' in html
+    # UI-16: the parent's and the teacher's halves are their own homes now
+    week = html[html.index('<main id="view-week"'):html.index('</main>', html.index('<main id="view-week"'))]
+    mine = html[html.index('<main id="view-myclasses"'):html.index('</main>', html.index('<main id="view-myclasses"'))]
+    assert 'id="familyParentHalf"' in week and 'id="familyStudentHalf"' not in week
+    assert 'id="teacherApp"' in mine and 'id="studentClassesApp"' not in mine
+    assert '<div class="nav-group" data-role="parent">' in sidebar and 'data-view="week"' in sidebar
+    assert '<div class="nav-group" data-role="teacher">' in sidebar and 'data-view="myclasses"' in sidebar
+    nav = _read("nav.js")
+    assert "HOMES = { parent: 'week', teacher: 'myclasses' }" in nav
+    assert "const hide = !r || " in nav, "a guest must not see a role's own screen"
     assert 'data-settings-jump="setFamily"' in html and 'data-settings-jump="setClass"' in html
     # the account comes first
     main = html[html.index('<div class="settings-main">'):]
