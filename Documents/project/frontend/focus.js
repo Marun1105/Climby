@@ -207,6 +207,11 @@ const Focus = (() => {
   function clearError() { $('focusError').classList.add('hidden'); }
 
   async function ensureModel() {
+    // face-api comes on demand (lazy.js, UI-03), the first time a focus
+    // session opens its camera.
+    if (typeof faceapi === 'undefined' && window.Lazy) {
+      await Lazy.load('faceapi').catch(() => {});
+    }
     if (typeof faceapi === 'undefined') {
       throw new Error(t('focus.errModelLoading'));
     }

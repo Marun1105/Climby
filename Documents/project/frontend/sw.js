@@ -17,7 +17,7 @@
 // ТРЯБВА да се вдигне — инак хората продължават да виждат старата, а на диска
 // стои новата. Точно това се случи при смяната на знака на ClimbAI: файлът беше
 // нов, екранът показваше стария и нищо не подсказваше защо.
-const CACHE = 'climby-shell-v67';
+const CACHE = 'climby-shell-v68';
 
 // Файлове, чието съдържание не се променя под същото име. Само за тях кешът изпреварва
 // мрежата; всичко останало от нашия произход тръгва по мрежата.
@@ -67,6 +67,7 @@ const SHELL = [
   './nav.js',
   './dialog.js',
   './help.js',
+  './lazy.js',
   './scanner.js',
   './phone.js',
   './vendor/qrcode.min.js',
@@ -105,14 +106,13 @@ const SHELL = [
   './vendor/marked.min.js',
   './vendor/purify.min.js',
   './manifest.json',
-  './logo.png',
-  './logo-icon.png',
+  './logo-128.webp',
+  './logo-256.webp',
   './climbai-mark.png',
   './media/climbai-thinking.webm',
   './media/climbai-thinking-poster.jpg',
   './media/climbai-reading.webm',
   './media/climbai-reading-poster.jpg',
-  './logo-favicon.png',
   './icon-192.png',
   './icon-512.png',
 ];

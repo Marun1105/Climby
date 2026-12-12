@@ -55,10 +55,21 @@ const AIActivity = (() => {
     ? new IntersectionObserver(entries => entries.forEach(entry => {
         const video = entry.target.querySelector('video');
         if (!video) return;
-        if (entry.isIntersecting) video.play().catch(() => { /* the poster stays */ });
+        if (entry.isIntersecting) wake(video).play().catch(() => { /* the poster stays */ });
         else video.pause();
       }))
     : null;
+
+  // A loop fetches nothing until it is first seen (UI-03): the splash and the
+  // status lines sit in the page from the start, and the 1.6 MB webm used to
+  // download on the welcome screen for a spinner nobody had asked for.
+  function wake(video) {
+    if (!video.src && video.dataset.src) {
+      video.poster = video.dataset.poster || '';
+      video.src = video.dataset.src;
+    }
+    return video;
+  }
 
   // The black tile with the loop in it. Used inside the status line, and on its
   // own by anything marked data-ai-loop="thinking|reading" in the page.
@@ -74,6 +85,7 @@ const AIActivity = (() => {
     if (!('aiKeep' in art.dataset)) {
       const poster = document.createElement('img');
       poster.className = 'ai-activity-poster';
+      poster.loading = 'lazy';
       poster.src = media.poster;
       poster.alt = '';
       art.appendChild(poster);
@@ -82,18 +94,17 @@ const AIActivity = (() => {
     if (!calm()) {
       const video = document.createElement('video');
       video.className = 'ai-activity-video';
-      video.src = media.video;
-      video.poster = media.poster;
+      video.dataset.src = media.video;
+      video.dataset.poster = media.poster;
       video.muted = true;
       video.loop = true;
-      video.autoplay = true;
       video.playsInline = true;
-      video.preload = 'metadata';
+      video.preload = 'none';
       video.setAttribute('aria-hidden', 'true');
       video.addEventListener('playing', () => art.classList.add('is-playing'), { once: true });
       art.appendChild(video);
       if (watcher) watcher.observe(art);
-      else video.play().catch(() => { /* the poster stays */ });
+      else wake(video).play().catch(() => { /* the poster stays */ });
     }
     return art;
   }

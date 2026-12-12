@@ -706,7 +706,7 @@
 .tp-brand { display: flex; align-items: center; gap: 0.5em; font-family: var(--font-heading); font-size: 1.25em; margin-bottom: 0.7em; }
 .tp-logo {
   width: 1.6em; height: 1.6em; flex: none;
-  background: url('logo-icon.png') center / contain no-repeat;
+  background: url('logo-128.webp') center / contain no-repeat;
   filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--tint, #a855f7) 50%, transparent));
 }
 .tp-nav {
@@ -738,7 +738,7 @@
 .tp-main { position: relative; padding: 1.4em 1.6em; display: flex; flex-direction: column; gap: 0.8em; min-width: 0; }
 .tp-mark {
   position: absolute; right: 6%; bottom: 4%; width: 42%; aspect-ratio: 1;
-  background: url('logo-icon.png') center / contain no-repeat;
+  background: url('logo-256.webp') center / contain no-repeat;
   opacity: 0.06; z-index: -1;
 }
 .theme-preview[data-watermark="off"] .tp-mark { display: none; }

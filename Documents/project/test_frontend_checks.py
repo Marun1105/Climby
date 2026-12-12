@@ -963,7 +963,10 @@ def test_brand_assets_are_used_on_app_and_public_surfaces():
     html = _read("index.html")
     with open(os.path.join(os.path.dirname(__file__), "site", "index.html"), encoding="utf-8") as f:
         site = f.read()
-    assert 'src="logo-icon.png"' in html and 'src="logo.png"' in html
+    # UI-03: the page shows small copies of the same mark; logo.png stays as their source
+    assert 'src="logo-128.webp"' in html and 'src="logo-256.webp"' in html
+    for name in ("logo-128.webp", "logo-256.webp"):
+        assert os.path.getsize(os.path.join(FRONTEND, name)) < 20_000, f"{name} is no longer small"
     assert 'src="climby.png"' in site and 'content="climby-dark.jpg"' in site
     assert os.path.isfile(os.path.join(os.path.dirname(__file__), "site", "climby-dark.jpg"))
     assert os.path.isfile(os.path.join(os.path.dirname(__file__), "desktop", "build", "icon.ico"))
@@ -1849,3 +1852,22 @@ def test_the_csp_names_exact_cdn_files_not_all_of_jsdelivr():
             continue
         assert url in connects or url + "/" in connects or any(
             c.endswith("/") and url.startswith(c) for c in connects), f"the CSP does not name {url}"
+
+
+def test_heavy_libraries_wait_until_they_are_needed():
+    """UI-03: OpenCV (2.4 MB) and face-api used to load with the welcome screen.
+    They now come from lazy.js when the camera, a picture or the focus camera
+    asks, with the same pinned files and integrity hashes the CSP allows."""
+    html = _read("index.html")
+    lazy = _read("lazy.js")
+    assert not re.search(r'<script[^>]+src="https://cdn\.jsdelivr\.net/npm/@techstark/opencv-js', html)
+    assert not re.search(r'<script[^>]+src="https://cdn\.jsdelivr\.net/npm/@vladmandic/face-api', html)
+    assert html.index('src="lazy.js"') < html.index('src="scanner.js"') < html.index('src="focus.js"')
+    meta = re.search(r'<meta http-equiv="Content-Security-Policy" content="(.*?)"', html, re.S).group(1)
+    csp = re.search(r'script-src ([^;]+);', meta).group(1)
+    for url in re.findall(r"src: '([^']+)'", lazy):
+        assert url in csp, f"{url} loads lazily but the CSP does not allow it"
+    assert lazy.count("integrity: 'sha384-") == 2
+    assert "Lazy.load('opencv')" in _read("scanner.js")
+    assert "Lazy.load('faceapi')" in _read("focus.js")
+    assert "'./lazy.js'" in _read("sw.js")

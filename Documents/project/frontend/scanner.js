@@ -5,15 +5,20 @@ const Scanner = (() => {
   const $ = id => document.getElementById(id);
   let cvReady = false;
 
-  // opencv.js вика тази функция, когато е готово (виж <script onload> в index.html)
+  // OpenCV arrives on demand (lazy.js, UI-03): asked for when the camera
+  // opens or a picture comes in. Until it is ready the scanner still works,
+  // with the whole frame as the page; cvArrived settles once it is.
+  let markCvReady;
+  const cvArrived = new Promise(resolve => { markCvReady = resolve; });
   function onCvReady() {
-    if (window.cv && cv.getBuildInformation) {
-      cvReady = true;
-    } else if (window.cv) {
-      cv['onRuntimeInitialized'] = () => { cvReady = true; };
-    }
+    const ready = () => { cvReady = true; markCvReady(); };
+    if (window.cv && cv.getBuildInformation) ready();
+    else if (window.cv) cv['onRuntimeInitialized'] = ready;
   }
-  window.onCvReady = onCvReady;
+  function needCv() {
+    if (cvReady || !window.Lazy) return;
+    Lazy.load('opencv').then(onCvReady).catch(() => { /* whole-frame crop it is */ });
+  }
 
   // ---------- състояние ----------
   const pages = []; // { dataUrl } за всяка потвърдена страница, в реда на добавяне
@@ -146,6 +151,7 @@ const Scanner = (() => {
   // ---------- камера ----------
   async function start() {
     wantCamera = true;
+    needCv();
     if (stream) return;              // вече върви
     if (starting) return starting;   // камерата вече е поискана — чакаме същия отговор
     starting = openCamera();
@@ -428,6 +434,7 @@ const Scanner = (() => {
   // филтрите трябва да важат и за трите пътя, а два екземпляра се разминават тихо.
   function loadIntoAdjust(dataUrl) {
     cameFrom = 'entryStage';
+    needCv();
     // A picture that did not come from the camera does not need it. Pasted or
     // dropped while the viewfinder was open, the camera used to stay on behind
     // the crop screen, light and all.
@@ -601,11 +608,25 @@ const Scanner = (() => {
     $('adjustImg').src = rawCanvas.toDataURL('image/jpeg', PREVIEW_QUALITY);
     showStage('adjustStage');
 
+    cornersTouched = false;
+    const shown = ++adjustShown;
     requestAnimationFrame(() => {
       dispRect = computeDispRect();
       setCorners(detectCorners(rawCanvas));
     });
+    // OpenCV still on its way: the whole frame stands in, and the moment it
+    // arrives the page is found, unless the person has already moved a corner.
+    if (!cvReady) {
+      cvArrived.then(() => {
+        if (shown === adjustShown && stage === 'adjustStage' && !cornersTouched) {
+          dispRect = computeDispRect();
+          setCorners(detectCorners(rawCanvas));
+        }
+      });
+    }
   }
+  let adjustShown = 0;
+  let cornersTouched = false;
 
   function setCorners(naturalCorners) {
     screenCorners = {
@@ -633,6 +654,7 @@ const Scanner = (() => {
     const handle = $(handleId);
     handle.addEventListener('pointerdown', e => {
       e.preventDefault();
+      cornersTouched = true;
       handle.setPointerCapture(e.pointerId);
       const wrap = $('adjustWrap');
       const startPt = { ...screenCorners[key] }; // откъде тръгна ъгълът, ако жестът бъде прекъснат
@@ -678,6 +700,7 @@ const Scanner = (() => {
       const dir = STEP[e.key];
       if (!dir) return;
       e.preventDefault();
+      cornersTouched = true;
       const rect = $('adjustWrap').getBoundingClientRect();
       const pct = e.shiftKey ? 0.05 : 0.01;
       const pt = screenCorners[key];

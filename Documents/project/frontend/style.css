@@ -5166,7 +5166,7 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
   transform: translate(-50%, -50%);
   width: min(62vw, 640px);
   height: min(62vw, 640px);
-  background: url('logo-icon.png') center/contain no-repeat;
+  background: url('logo-256.webp') center/contain no-repeat;
   opacity: 0.08;
   pointer-events: none;
   /* Over the content, not under it. Under it, the solid cards covered parts

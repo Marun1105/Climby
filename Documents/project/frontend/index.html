@@ -28,7 +28,7 @@
      грешка в конзолата. Ако някой ден е нужен, идва като заглавие от сървъра. -->
 <meta http-equiv="Content-Security-Policy" content="
   default-src 'self';
-  script-src 'self' https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js 'unsafe-eval' 'sha256-yfXRsbPogFlz+YLz1I3RWkDSvR3u2cHzHXT8Qem/wCU=' 'sha256-cDK2thzqj8AxFRV87i8J5i6yXlNd0J1NnTzfShUyqkQ=';
+  script-src 'self' https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js 'unsafe-eval' 'sha256-59za96cgP4N070f2rGNNjaYaydWWZ80tPW7yK6qRpAw=' 'sha256-cDK2thzqj8AxFRV87i8J5i6yXlNd0J1NnTzfShUyqkQ=';
   style-src 'self' 'unsafe-inline';
   font-src 'self';
   img-src 'self' data: blob:;
@@ -43,8 +43,8 @@
 <title>Climby — Your way</title>
 <meta name="description" content="Climby помага на ученици 1–12 клас да разберат уроците си, да си организират домашните и да се изкачат до върха, стъпка по стъпка.">
 <meta name="theme-color" content="#0d1117">
-<link rel="icon" href="logo-favicon.png">
-<link rel="apple-touch-icon" href="logo-favicon.png">
+<link rel="icon" href="logo-128.webp" type="image/webp">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.json">
 <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -70,7 +70,7 @@
        clear button. welcome.js reveals the headline word by word. Someone who has
        signed in on this computer before goes straight to the sign-in form. -->
   <div id="welcomePanel" class="welcome hidden">
-    <span class="welcome-logo"><img src="logo.png" alt="" width="104" height="104"></span>
+    <span class="welcome-logo"><img src="logo-256.webp" alt="" width="104" height="104"></span>
     <h1 id="welcomeTitle" class="welcome-title" data-i18n="welcome.title">Homework that finally makes sense.</h1>
     <p class="welcome-sub" data-i18n="welcome.sub">Photograph a problem. ClimbAI explains it step by step, until it clicks.</p>
     <ul class="welcome-points">
@@ -89,7 +89,7 @@
 
   <div id="entryGateCard" class="auth-card entry-gate-card">
     <div class="entry-gate-brand">
-      <span class="sidebar-logo"><img src="logo-icon.png" alt=""></span>
+      <span class="sidebar-logo"><img src="logo-128.webp" alt="" width="128" height="128"></span>
       <div class="brand">
         <span class="name" id="entryGateName" data-dialog-name>Climby</span>
         <span class="tagline" data-i18n="brand.tagline">По твоя начин</span>
@@ -822,7 +822,7 @@
 
   <aside id="sidebar" class="sidebar">
     <div class="sidebar-brand">
-      <span class="sidebar-logo"><img src="logo-icon.png" alt=""></span>
+      <span class="sidebar-logo"><img src="logo-128.webp" alt="" width="128" height="128"></span>
       <div class="brand">
         <span class="name">Climby</span>
         <span class="tagline" data-i18n="brand.tagline">По твоя начин</span>
@@ -944,7 +944,7 @@
     <header class="mobile-bar">
       <button id="menuToggle" class="menu-toggle" type="button" aria-controls="sidebar" aria-expanded="false" data-i18n-aria="menu.open" aria-label="Отвори менюто"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <span class="mobile-branding">
-        <img class="mobile-brand-mark" src="logo-icon.png" alt="">
+        <img class="mobile-brand-mark" src="logo-128.webp" alt="" width="30" height="30">
         <span class="mobile-brand">Climby</span>
       </span>
     </header>
@@ -968,7 +968,7 @@
 <div id="splash" data-ai-only class="splash">
   <!-- The mountain first, then ClimbAI's ring fades in over it once the loop is
        playing (data-ai-keep: the logo is the still frame, not the ring's). -->
-  <span class="splash-logo" role="img" aria-label="Climby" data-ai-loop="reading" data-ai-keep><img src="logo.png" alt="" width="148" height="148"></span>
+  <span class="splash-logo" role="img" aria-label="Climby" data-ai-loop="reading" data-ai-keep><img src="logo-256.webp" alt="" width="148" height="148"></span>
   <p class="loading-text ai-shimmer" data-i18n="scanner.loadingCamera">Зарежда камерата…</p>
 </div>
 
@@ -1569,10 +1569,7 @@
      папки се трият (4.10.0 вече връща 404, тоест скенерът мълчаливо остана без opencv),
      а и адресът не дава CORS заглавие, без което integrity изобщо не може да се сложи.
      Пакетът @techstark/opencv-js е същата сглобка на OpenCV 4.10.0, само публикувана в npm. -->
-<script async id="opencvScript"
-        src="https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js"
-        integrity="sha384-XsTfGA62I8LzqS3D7IcgiSOCrJuECWLcg4s1M0AnrkDCcJ8lXX+j+qdg+o6t7KZa"
-        crossorigin="anonymous"></script>
+<!-- It loads on demand now, from lazy.js (UI-03): the welcome screen no longer waits for 2.4 MB. -->
 <!-- marked превръща Markdown отговора в четимо форматиране, DOMPurify чисти получения HTML
      (AI отговорът не е доверен вход). Двата стоят при нас, а не на CDN: през тях минава
      всеки отговор на AI учителя, а в училищна мрежа jsdelivr често е спрян — тогава
@@ -1586,7 +1583,7 @@
 <script src="vendor/katex/katex.min.js"></script>
 <script src="vendor/katex/auto-render.min.js"></script>
 <!-- face-api.js разпознава дали има лице в кадъра — изцяло в браузъра, снимката никога не напуска устройството -->
-<script defer src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js" integrity="sha384-M5nePoB6/w/a9JhtegEibSLGiJy/+QMZZMfvcxjWVCQW/HPwrQ7i21V/Px/8AyVA" crossorigin="anonymous"></script>
+<!-- (loaded by lazy.js when the focus camera opens) -->
 
 <!-- скрити работни canvas-и, ползвани от scanner.js -->
 <canvas id="capture" class="hidden"></canvas>
@@ -1654,6 +1651,7 @@
   </div>
 </div>
 <script src="config.js"></script>
+<script src="lazy.js"></script>
 <script src="prefs.js"></script>
 <script src="i18n.js"></script>
 <script src="memory.js"></script>
@@ -1711,15 +1709,6 @@
   document.getElementById('uploadBtn').addEventListener('click', () => {
     document.getElementById('uploadInput').click();
   });
-
-  // opencv.js се зарежда асинхронно и по-рано известяваше скенера през onload="onCvReady()".
-  // Същата причина: атрибутът отпада. Проверява се и дали библиотеката вече е дошла —
-  // scanner.js се зарежда след нея, така че редът на пристигане не е гарантиран.
-  (() => {
-    const notify = () => { if (window.onCvReady) window.onCvReady(); };
-    if (window.cv) notify();
-    else document.getElementById('opencvScript').addEventListener('load', notify);
-  })();
 </script>
 
 <script>
