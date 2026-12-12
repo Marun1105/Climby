@@ -7,6 +7,8 @@
 // deleting safe without a confirmation box standing in the way.
 const Toast = (() => {
   let host = null;
+  // the toasts on screen that offer a way back, newest last (for Ctrl/Cmd+Z)
+  const undoable = [];
 
   function stage() {
     if (!host) {
@@ -41,16 +43,22 @@ const Toast = (() => {
       clearTimeout(timer);
       el.classList.add('is-going');
       setTimeout(() => el.remove(), 200);
+      const at = undoable.indexOf(entry);
+      if (at !== -1) undoable.splice(at, 1);
       if (!viaAction && onClose) onClose();
     };
+    const entry = { run: null };
 
     if (action) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'toast-action';
       btn.textContent = action.label;
-      btn.addEventListener('click', () => { close(true); action.onClick(); });
+      btn.setAttribute('aria-keyshortcuts', 'Control+Z Meta+Z');
+      entry.run = () => { close(true); action.onClick(); };
+      btn.addEventListener('click', entry.run);
       el.appendChild(btn);
+      undoable.push(entry);
     }
 
     stage().appendChild(el);
@@ -66,6 +74,27 @@ const Toast = (() => {
     el.addEventListener('focusout', resume);
     return { close: () => close() };
   }
+
+  // The region exists from the start: a live region created together with its
+  // first message is often not announced at all (A11Y-09).
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', stage);
+  else stage();
+
+  // Ctrl+Z (Cmd+Z on a Mac) presses the newest toast's action, so Undo does
+  // not depend on reaching a button that is about to disappear. Not while
+  // typing: there the browser's own undo belongs to the text.
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'z' && e.key !== 'Z') return;
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+    const el = document.activeElement;
+    const typing = el && (el.isContentEditable || el.tagName === 'TEXTAREA' ||
+      (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|range|color|file)$/.test(el.type)));
+    if (typing) return;
+    const last = undoable[undoable.length - 1];
+    if (!last) return;
+    e.preventDefault();
+    last.run();
+  });
 
   return { show };
 })();

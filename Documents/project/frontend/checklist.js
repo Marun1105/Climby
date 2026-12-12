@@ -227,6 +227,7 @@ const Checklist = (() => {
     const dl = deadlineLabel(t.deadline);
     const li = document.createElement('li');
     li.className = 'task';
+    li.dataset.id = t.id;
 
     const check = document.createElement('label');
     check.className = 'task-check';
@@ -308,6 +309,10 @@ const Checklist = (() => {
       // the deletes that were meant. So the delete happens, and for a few
       // seconds there is a way back. The task returns with a new id, which
       // nothing in the list depends on.
+      if (li.contains(document.activeElement)) {
+        const next = li.nextElementSibling || li.previousElementSibling;
+        focusAfterDraw = next && next.dataset.id ? next.dataset.id : null;
+      }
       removeTask(t.id).then(() => {
         if (!window.Toast) return;
         Toast.show(window.t('checklist.deleted'), {
@@ -369,6 +374,10 @@ const Checklist = (() => {
   // изхвърля — иначе изтрита задача се появява пак, защото по-бавната заявка е
   // тръгнала преди триенето и се връща след него.
   let renderSeq = 0;
+  // After a delete the row and its ✕ are gone, and focus fell back to the top
+  // of the page (A11Y-09). The next row (or the one before) takes it instead;
+  // with none left, the field for a new task does.
+  let focusAfterDraw = undefined;
 
   // The line above the list: how much of today is done, and one button for the
   // evening when everything on it is. Hidden while there is nothing to count.
@@ -469,10 +478,21 @@ const Checklist = (() => {
           ? t('checklist.emptyDefault')
           : t('checklist.emptyAllDone'));
       empty.classList.remove('hidden');
+      restoreFocus(list);
       return;
     }
     empty.classList.add('hidden');
     for (const t of filtered) list.appendChild(buildTaskItem(t));
+    restoreFocus(list);
+  }
+
+  function restoreFocus(list) {
+    if (focusAfterDraw === undefined) return;
+    const id = focusAfterDraw;
+    focusAfterDraw = undefined;
+    const row = id && [...list.children].find(li => li.dataset.id === id);
+    const target = row ? row.querySelector('.task-check input') : $('taskText');
+    if (target) target.focus({ preventScroll: false });
   }
 
   async function handleAdd(e) {
