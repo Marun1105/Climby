@@ -11,6 +11,10 @@
 // same way — they drop the `hidden` class — so one observer is enough.
 (() => {
   const PANELS = '.settings-overlay, .chat-panel, .onboarding, #entryGate';
+  // The chat sits beside the page, which stays usable: it is a complementary
+  // panel, not a modal dialog (A11Y-05). Escape still closes it (chat.js), and
+  // focus still comes back to whatever opened it, but Tab may leave it.
+  const NON_MODAL = '.chat-panel';
   const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
   // what had focus before each panel opened, so it can be handed back
@@ -37,15 +41,31 @@
     }
   }
 
+  // A dialog needs a name a screen reader can say. Panels that change what
+  // they show (the entry gate: welcome, sign in, sign up) are named after the
+  // heading on view, or failing that after an element marked data-dialog-name.
+  let uid = 0;
+  function nameAfterHeading(panel) {
+    if (!panel.dataset.namedByHeading &&
+        (panel.hasAttribute('aria-label') || panel.hasAttribute('aria-labelledby'))) return;
+    const heading = [...panel.querySelectorAll('h1, h2, [data-dialog-name]')].find(visible);
+    if (!heading) return;
+    if (!heading.id) heading.id = `dialogName${++uid}`;
+    panel.setAttribute('aria-labelledby', heading.id);
+    panel.dataset.namedByHeading = '1';
+  }
+
   function opened(panel) {
     if (panel.dataset.trapped === '1') return;
     panel.dataset.trapped = '1';
     cameFrom.set(panel, document.activeElement);
+    if (panel.matches(NON_MODAL)) return;
     panel.addEventListener('keydown', onKey);
     // A panel announced as a dialog is read as one; without this a screen
     // reader carries on through the page behind it.
     if (!panel.getAttribute('role')) panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'true');
+    nameAfterHeading(panel);
     // The close button is a poor landing place — it reads as "leave". The first
     // real control is where the panel actually starts.
     const items = stops(panel);
@@ -66,6 +86,10 @@
   function watch(panel) {
     const sync = () => (panel.classList.contains('hidden') ? closed(panel) : opened(panel));
     new MutationObserver(sync).observe(panel, { attributes: true, attributeFilter: ['class'] });
+    // inner panels switching (welcome → sign in → sign up) rename the dialog
+    new MutationObserver(() => {
+      if (panel.dataset.trapped === '1' && panel.dataset.namedByHeading) nameAfterHeading(panel);
+    }).observe(panel, { attributes: true, attributeFilter: ['class'], subtree: true });
     sync();
   }
 

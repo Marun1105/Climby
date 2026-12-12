@@ -90,7 +90,7 @@
     <div class="entry-gate-brand">
       <span class="sidebar-logo"><img src="logo-icon.png" alt=""></span>
       <div class="brand">
-        <span class="name">Climby</span>
+        <span class="name" id="entryGateName" data-dialog-name>Climby</span>
         <span class="tagline" data-i18n="brand.tagline">По твоя начин</span>
       </div>
     </div>
@@ -1590,7 +1590,7 @@
   <span class="climbai-mark climbai-mark--color" aria-hidden="true"></span>
 </button>
 <!-- The chat the corner circle opens: ClimbAI from any screen, no photo needed. -->
-<div id="chatPanel" class="chat-panel hidden" role="dialog" aria-label="ClimbAI">
+<div id="chatPanel" class="chat-panel hidden" role="complementary" aria-label="ClimbAI">
   <!-- drag the corner to make the chat bigger; double-click it to go back -->
   <button id="chatGrip" class="chat-grip" type="button" data-i18n-aria="chat.resize" aria-label="Resize the chat" title="Drag to resize · double-click to reset"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M3 8l5-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
   <div class="chat-head">
