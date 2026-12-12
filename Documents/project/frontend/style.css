@@ -2071,18 +2071,27 @@ html[data-motion="calm"] .ai-shimmer {
 }
 .onboarding-actions { display: flex; gap: 10px; }
 
+/* "Split into steps" was 15 px of bare text, below even the 24 px minimum
+   (A11Y-10). Now a chip like the chat starters: one clear thing to tap. */
 .task-split {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
   margin-top: 10px;
-  padding: 0;
-  background: none;
-  border: none;
-  font-size: 12px;
+  min-height: 30px;
+  padding: 5px 12px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 12.5px;
   font-weight: 600;
+  line-height: 1.2;
   color: var(--text-dim);
   cursor: pointer;
-  transition: color 0.15s ease;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
 }
-.task-split:hover:not(:disabled) { color: var(--accent-fg); }
+.task-split:hover:not(:disabled) { color: var(--accent-fg); border-color: var(--accent); background: var(--accent-soft); }
 .task-split:disabled { cursor: default; opacity: 0.7; }
 /* Серията вече не стои вътре в центрирания етап на камерата, а сама в колоната.
    Затова се подравнява отляво, като всичко останало на екрана — центрирана между
@@ -6018,3 +6027,24 @@ html[data-reading="easy"] .chat-msg p { max-width: 58ch; }
 @media (prefers-reduced-motion: reduce) { .skip-link { transition: none; } }
 /* a heading that receives focus on a screen change needs no ring around it */
 .view h1[tabindex="-1"]:focus, .view[tabindex="-1"]:focus { outline: none; }
+
+
+/* ---------- touch targets (A11Y-10) ----------
+   On a touch screen every control takes a finger of at least 44 px (Apple's
+   44 pt, Material's 48 dp). Where the drawing must stay small, an invisible
+   ::after square carries the target instead, the way .task-delete already did. */
+@media (pointer: coarse) {
+  .help-toggle::after,
+  .task-edit-btn::after,
+  .task-split::after,
+  .recent-asked-all::after {
+    content: "";
+    position: absolute;
+    top: 50%; left: 50%;
+    width: max(100%, var(--tap)); height: max(100%, var(--tap));
+    transform: translate(-50%, -50%);
+  }
+  .task-edit-btn, .recent-asked-all { position: relative; }
+  .task-split { min-height: 36px; padding: 7px 14px; font-size: 13px; }
+  #taskDoneAllBtn { min-height: var(--tap); }
+}
