@@ -58,7 +58,7 @@
 
     <p><strong>Problem reports (optional).</strong> If you press “Report a problem” in Settings › Help &amp; contact, we store which screen you were on, the app version, the kind of device (for example “Windows, desktop app”), the app language, any note you add, and which account sent it (none for a guest). It is emailed to the developer so it can be fixed. It is part of your data download and is deleted with the account.</p>
 
-    <p><strong>Technical logs.</strong> Our server keeps short-lived logs that include your IP address, used to limit abuse (for example, how many requests an address can make per hour) and to diagnose failures. They are not used to profile anyone.</p>
+    <p><strong>Technical logs.</strong> Our server keeps short-lived logs that include your IP address, used to limit abuse (for example, how many requests an address can make per hour) and to diagnose failures. They are not used to profile anyone. The counters behind those limits are kept in our database under a keyed hash of the account or address, never the address itself, and each count is deleted once its window (at most an hour) has passed.</p>
 
     <h2>What we deliberately do not keep</h2>
 

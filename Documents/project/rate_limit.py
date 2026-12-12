@@ -4,10 +4,13 @@
 # Брои се по АКАУНТ, където има акаунт, и по адрес само преди вход и за гости.
 # Причината е в _identity(): цяло училище излиза в интернет през един адрес.
 #
-# Забележка: състоянието стои в паметта на процеса. На Render работниците са
-# няколко и всеки има свое копие, тоест истинската квота е неопределена — умножена
-# по броя работници и нулирана при всеки рестарт. За квота, а не за спирачка срещу
-# бот, това трябва да е в базата.
+# Two layers (SEC-05). Memory stays first: a bot flooding one key is stopped
+# without a database write per request. Behind it, every admitted call is a
+# row in rate_hits, so the quota holds across Render's workers and restarts.
+# If the database is unreachable the memory brake still stands alone.
+import hashlib
+import hmac
+import logging
 import os
 import time
 from collections import defaultdict
@@ -15,8 +18,20 @@ from threading import Lock
 
 from fastapi import HTTPException, Request
 
+log = logging.getLogger("climby.rate_limit")
+
+
+class _Hits(defaultdict):
+    """The memory layer. clear() forgets the database rows as well, so a test
+    that starts from a clean slate gets one on both layers."""
+
+    def clear(self):
+        super().clear()
+        _clear_rows()
+
+
 _lock = Lock()
-_hits: dict[str, list] = defaultdict(list)
+_hits: dict[str, list] = _Hits(list)
 # Прозорецът на всяка кофа се помни отделно. Ключовете на всички кофи стоят в един
 # речник, а изтичат по различно време: "register" е с час, "login" — с петнайсет
 # минути. Ако чистенето реши кой ключ е стар по прозореца на кофата, която случайно
@@ -66,6 +81,11 @@ def _client_key(request: Request) -> str:
 # чистим изтеклите наведнъж, вместо при всяка заявка.
 _CLEANUP_EVERY = 500
 _calls_since_cleanup = 0
+# On a quiet day 500 calls can take a week, and the privacy policy says a
+# count is deleted once its window has passed: the table is also swept at
+# least this often.
+_PURGE_EVERY_SECONDS = 600
+_last_purge = 0.0
 
 
 def _evict_stale(now: float) -> None:
@@ -80,6 +100,92 @@ def _evict_stale(now: float) -> None:
             stale.append(key)
     for key in stale:
         del _hits[key]
+
+
+def _who(identity: str) -> str:
+    """What the database stores instead of the account id or the address.
+
+    Addresses never left this process's memory before; in a table they would
+    be new personal data. A keyed hash still tells two callers apart.
+    """
+    import security
+    digest = hmac.new(security.JWT_SECRET.encode(), identity.encode(), hashlib.sha256)
+    return digest.hexdigest()[:32]
+
+
+def _session():
+    from db import SessionLocal
+    return SessionLocal()
+
+
+def _clear_rows() -> None:
+    from models import RateHit
+    try:
+        with _session() as db:
+            db.query(RateHit).delete()
+            db.commit()
+    except Exception:  # the table may not exist yet in a bare test process
+        pass
+
+
+def _purge(db, now: float) -> None:
+    from models import RateHit
+    db.query(RateHit).filter(RateHit.at + RateHit.window_seconds < now).delete(
+        synchronize_session=False)
+
+
+def _admit_in_db(bucket: str, identity: str, max_calls: int, window_seconds: int,
+                 now: float, purge: bool) -> bool:
+    """Count this call in the shared table. False means over the limit.
+
+    Count-then-insert is not atomic, so two workers racing can let one call
+    too many through. For a brake that is fine. Any database error lets the
+    call through: the memory layer has already counted it, and a Neon hiccup
+    must not turn every limited route into a 500.
+    """
+    from models import RateHit
+    from sqlalchemy import func
+    who = _who(identity)
+    try:
+        with _session() as db:
+            if purge:
+                _purge(db, now)
+            used = (db.query(func.count(RateHit.id))
+                    .filter(RateHit.bucket == bucket, RateHit.who == who,
+                            RateHit.at > now - window_seconds)
+                    .scalar())
+            if used >= max_calls:
+                db.commit()  # keep the purge
+                return False
+            db.add(RateHit(bucket=bucket, who=who, at=now, window_seconds=window_seconds))
+            db.commit()
+            return True
+    except Exception as exc:
+        log.warning("rate limit table unavailable, memory only: %s", type(exc).__name__)
+        return True
+
+
+def _forgive_in_db(bucket: str, identity: str) -> None:
+    from models import RateHit
+    from sqlalchemy import func
+    who = _who(identity)
+    try:
+        with _session() as db:
+            newest = (db.query(func.max(RateHit.id))
+                      .filter(RateHit.bucket == bucket, RateHit.who == who).scalar())
+            if newest is not None:
+                db.query(RateHit).filter(RateHit.id == newest).delete()
+                db.commit()
+    except Exception as exc:
+        log.warning("rate limit table unavailable, memory only: %s", type(exc).__name__)
+
+
+def count(bucket: str) -> int:
+    """How many calls the shared table holds for a bucket (for tests and /healthz)."""
+    from models import RateHit
+    from sqlalchemy import func
+    with _session() as db:
+        return db.query(func.count(RateHit.id)).filter(RateHit.bucket == bucket).scalar()
 
 
 def _identity(request: Request, user) -> str:
@@ -102,9 +208,11 @@ def _identity(request: Request, user) -> str:
 
 def enforce(request: Request, bucket: str, max_calls: int, window_seconds: int,
             message: str, user=None) -> None:
-    global _calls_since_cleanup
-    key = f"{bucket}:{_identity(request, user)}"
+    global _calls_since_cleanup, _last_purge
+    identity = _identity(request, user)
+    key = f"{bucket}:{identity}"
     now = time.time()
+    purge = False
     with _lock:
         # Записваме прозореца, преди да е създаден ключ на тази кофа — така чистенето
         # никога не среща ключ, за който не знае по колко време изтича.
@@ -116,6 +224,11 @@ def enforce(request: Request, bucket: str, max_calls: int, window_seconds: int,
         if _calls_since_cleanup >= _CLEANUP_EVERY:
             _calls_since_cleanup = 0
             _evict_stale(now)
+            purge = True
+        if now - _last_purge >= _PURGE_EVERY_SECONDS:
+            purge = True
+        if purge:
+            _last_purge = now
 
         hits = _hits[key]
         cutoff = now - window_seconds
@@ -124,6 +237,15 @@ def enforce(request: Request, bucket: str, max_calls: int, window_seconds: int,
         if len(hits) >= max_calls:
             raise HTTPException(429, message)
         hits.append(now)
+
+    # The table is asked only once memory has let the call through, and outside
+    # the lock: a slow database must not hold up every other request.
+    if not _admit_in_db(bucket, identity, max_calls, window_seconds, now, purge):
+        with _lock:
+            hits = _hits.get(key)
+            if hits and now in hits:
+                hits.remove(now)  # refused calls cost nothing, as in memory
+        raise HTTPException(429, message)
 
 
 def forgive(request: Request, bucket: str, user=None) -> None:
@@ -134,8 +256,10 @@ def forgive(request: Request, bucket: str, user=None) -> None:
     then refuses, the hit is returned: a call that spent nothing should cost
     nothing, or the hour after the reset is spent on 429s.
     """
-    key = f"{bucket}:{_identity(request, user)}"
+    identity = _identity(request, user)
+    key = f"{bucket}:{identity}"
     with _lock:
         hits = _hits.get(key)
         if hits:
             hits.pop()
+    _forgive_in_db(bucket, identity)

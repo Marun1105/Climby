@@ -132,10 +132,12 @@ def test_a_call_refused_for_budget_does_not_charge_the_hour(monkeypatch):
     monkeypatch.setattr(usage, "DAILY_TOKEN_CAP", 1)
     _ask()  # spends the day
     hits_before = sum(len(v) for k, v in rate_limit._hits.items() if k.startswith("ask:"))
+    rows_before = rate_limit.count("ask")
     for _ in range(5):
         assert _ask().status_code == 503
     hits_after = sum(len(v) for k, v in rate_limit._hits.items() if k.startswith("ask:"))
     assert hits_after == hits_before, "refused-for-budget calls must not count against the hourly quota"
+    assert rate_limit.count("ask") == rows_before, "nor against the shared one"
 
 
 def test_the_brake_stays_in_front_of_the_database(monkeypatch):

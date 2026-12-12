@@ -10,6 +10,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -149,6 +150,27 @@ class SignInHandoff(Base):
     is_new = Column(Boolean, default=False, nullable=False)
     expires_at = Column(DateTime(timezone=True), nullable=False)
     created_at = Column(DateTime(timezone=True), default=_now)
+
+
+class RateHit(Base):
+    """One counted call for rate_limit (SEC-05).
+
+    The limits used to live only in each server process's memory, so the real
+    quota was the limit times the number of workers, and a restart forgave
+    everyone. One row per call keeps the same sliding window across workers
+    and restarts. `who` is an HMAC of the account or address, never the raw
+    address; rows are deleted once their window has passed.
+    """
+
+    __tablename__ = "rate_hits"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    bucket = Column(String(40), nullable=False)
+    who = Column(String(32), nullable=False)
+    at = Column(Float, nullable=False)
+    window_seconds = Column(Integer, nullable=False)
+
+    __table_args__ = (Index("ix_rate_hits_bucket_who_at", "bucket", "who", "at"),)
 
 
 class Task(Base):
