@@ -1,4 +1,5 @@
-# parent_check.py — a parent allows Friends by email (PRI-01, decision 1).
+# parent_check.py — a parent allows Friends, or the whole account, by email
+# (PRI-01 decision 1; PRI-03 uses the same check with purpose "account").
 #
 # Friends needs a parent's yes below 14. That yes used to need a parent account
 # with a phone verified by SMS, and SMS is not set up in production, so for
@@ -28,6 +29,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 from starlette.responses import HTMLResponse
 
+import ages
 import crew
 import email_service
 import rate_limit
@@ -63,39 +65,57 @@ def _sweep(db: Session) -> None:
                                  ParentCheck.created_at < _now() - FORGET_UNUSED).delete(synchronize_session=False)
 
 
-def is_allowed(db: Session, student_id: str) -> bool:
+PURPOSES = ("friends", "account")
+
+
+def _purpose(value: str) -> str:
+    if value not in PURPOSES:
+        raise HTTPException(422, "Unknown purpose.")
+    return value
+
+
+def is_allowed(db: Session, student_id: str, purpose: str = "friends") -> bool:
+    if purpose == "account":
+        return ages.parent_said_yes(db, student_id)
     return crew.allowed_by_email(db, student_id)
 
 
-def _pending(db: Session, student_id: str) -> Optional[ParentCheck]:
+def _pending(db: Session, student_id: str, purpose: str) -> Optional[ParentCheck]:
     row = (db.query(ParentCheck)
-           .filter(ParentCheck.student_id == student_id, ParentCheck.confirmed_at.is_(None))
+           .filter(ParentCheck.student_id == student_id, ParentCheck.purpose == purpose,
+                   ParentCheck.confirmed_at.is_(None))
            .order_by(ParentCheck.created_at.desc()).first())
     if row is None or _aware(row.expires_at) <= _now() or row.attempts >= MAX_TRIES:
         return None
     return row
 
 
-def status_for(db: Session, student_id: str) -> dict:
+def status_for(db: Session, student_id: str, purpose: str = "friends") -> dict:
     """What the child's screen shows: nothing sent yet, the code to show, or done."""
-    if is_allowed(db, student_id):
+    if is_allowed(db, student_id, purpose):
         return {"status": "allowed"}
-    row = _pending(db, student_id)
+    row = _pending(db, student_id, purpose)
     if row is None:
         return {"status": "none"}
     return {"status": "pending", "code": row.code, "email": email_service._mask(row.parent_email),
             "expires_at": _aware(row.expires_at).isoformat()}
 
 
-def _child_needing_a_parent(db: Session, user: User) -> SocialProfile:
+def _child_needing_a_parent(db: Session, user: User, purpose: str) -> None:
     if (user.role or "student") != "student":
         raise HTTPException(403, {"needs": "role"})
+    if purpose == "account":
+        age = ages.account_age(user)
+        if age is None:
+            raise HTTPException(403, {"needs": "birth"})
+        if age >= ages.CONSENT_UNDER:
+            raise HTTPException(409, "Climby does not need a parent's yes at your age.")
+        return
     profile = db.get(SocialProfile, user.id)
     if profile is None or not user.username:
         raise HTTPException(403, {"needs": "setup"})
     if crew.age_of(profile) >= crew.PARENT_APPROVAL_UNDER:
         raise HTTPException(409, "Friends does not need a parent's yes at your age.")
-    return profile
 
 
 # ---------------------------------------------------------------------------
@@ -108,50 +128,55 @@ class AskIn(BaseModel):
 
 
 @router.get("")
-def my_check(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return status_for(db, user.id)
+def my_check(purpose: str = "friends", user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return status_for(db, user.id, _purpose(purpose))
 
 
 @router.post("", status_code=201)
-def ask_a_parent(body: AskIn, request: Request, background: BackgroundTasks,
+def ask_a_parent(body: AskIn, request: Request, background: BackgroundTasks, purpose: str = "friends",
                  user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     rate_limit.enforce(request, "parent-check-ask", max_calls=10, window_seconds=3600,
                        message="Too many tries. Please wait a moment.", user=user)
-    _child_needing_a_parent(db, user)
+    purpose = _purpose(purpose)
+    _child_needing_a_parent(db, user, purpose)
     _sweep(db)
-    if is_allowed(db, user.id):
+    if is_allowed(db, user.id, purpose):
         return {"status": "allowed"}
     email = str(body.email).strip().lower()
     if email == (user.email or "").strip().lower():
         raise HTTPException(400, "Use your parent's email address, not your own.")
     # Counted in the database, so a restart or a second worker does not reset it.
     sent_today = db.query(ParentCheck.id).filter(
-        ParentCheck.student_id == user.id, ParentCheck.created_at >= _now() - timedelta(days=1)).count()
+        ParentCheck.student_id == user.id, ParentCheck.purpose == purpose,
+        ParentCheck.created_at >= _now() - timedelta(days=1)).count()
     if sent_today >= PER_DAY:
         raise HTTPException(429, "That is enough emails for today. Try again tomorrow.")
 
     # One live link at a time: a new one (a typo fixed, say) retires the last.
-    db.query(ParentCheck).filter(ParentCheck.student_id == user.id, ParentCheck.confirmed_at.is_(None)) \
+    db.query(ParentCheck).filter(ParentCheck.student_id == user.id, ParentCheck.purpose == purpose,
+                                 ParentCheck.confirmed_at.is_(None)) \
         .update({ParentCheck.expires_at: _now()}, synchronize_session=False)
     token = secrets.token_urlsafe(32)
     lang = body.lang if body.lang in ("bg", "en") else "bg"
-    row = ParentCheck(student_id=user.id, parent_email=email, lang=lang, link_hash=_hash(token),
+    row = ParentCheck(student_id=user.id, purpose=purpose, parent_email=email, lang=lang, link_hash=_hash(token),
                       code=f"{secrets.randbelow(10000):04d}", expires_at=_now() + LINK_TTL)
     db.add(row)
     db.commit()
 
     link = f"{str(request.base_url).rstrip('/')}/parent-check/{token}"
-    background.add_task(email_service.send_parent_check_email, email, lang, user.display_name, link)
-    return status_for(db, user.id)
+    background.add_task(email_service.send_parent_check_email, email, lang, user.display_name, link, purpose)
+    return status_for(db, user.id, purpose)
 
 
 @router.delete("")
-def cancel(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def cancel(purpose: str = "friends", user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """The address was wrong: retire the link so the parent's page says so."""
-    db.query(ParentCheck).filter(ParentCheck.student_id == user.id, ParentCheck.confirmed_at.is_(None)) \
+    purpose = _purpose(purpose)
+    db.query(ParentCheck).filter(ParentCheck.student_id == user.id, ParentCheck.purpose == purpose,
+                                 ParentCheck.confirmed_at.is_(None)) \
         .update({ParentCheck.expires_at: _now()}, synchronize_session=False)
     db.commit()
-    return status_for(db, user.id)
+    return status_for(db, user.id, purpose)
 
 
 # ---------------------------------------------------------------------------
@@ -218,9 +243,59 @@ TEXT = {
 }
 
 
-def _t(lang: str, key: str, **kw) -> str:
+# The same pages for the whole account (PRI-03): what is asked is different,
+# so the words are. Anything not listed here is shared with Friends.
+ACCOUNT_TEXT = {
+    "bg": {
+        "title": "{name} иска да ползва Climby",
+        "what": "Climby е приложение за учене. Ученикът снима домашното си или задава въпрос, а ClimbAI, "
+                "асистент с изкуствен интелект, обяснява стъпка по стъпка, без да издава отговора. За да отговори, "
+                "Climby изпраща въпроса и снимката на страницата на Anthropic, компанията, която управлява модела. "
+                "Въпросите и отговорите се пазят в историята на детето. Под 14 години за това е нужно "
+                "разрешение от родител.",
+        "safety": "Приятели, където учениците виждат кой колко учи, остава затворено, докато не го разрешите отделно. "
+                  "Снимките не се пазят.",
+        "allow": "Разреши Climby",
+        "dead": "Тази връзка вече не работи. {name} може да изпрати нова от Climby.",
+        "done_title": "Готово. Climby е отворено за {name}.",
+        "done": "Изпратихме ви имейл с връзка, от която можете да оттеглите разрешението по всяко време.",
+        "off_title": "Да оттегля ли разрешението за {name}?",
+        "off_what": "Climby се затваря за {name} веднага и остава затворено, докато не го разрешите отново. "
+                    "Акаунтът и всичко в него може да се изтрие от Настройки или с писмо до адреса "
+                    "в политиката за поверителност.",
+        "off_btn": "Оттегли разрешението",
+        "off_done": "Разрешението е оттеглено. Climby е затворено за {name}.",
+        "off_dead": "Тази връзка не е валидна или разрешението вече е оттеглено.",
+    },
+    "en": {
+        "title": "{name} asks to use Climby",
+        "what": "Climby is a study app. A student photographs their homework or asks a question, and ClimbAI, an AI "
+                "tutor, explains it step by step without giving the answer away. To answer, Climby sends the "
+                "question and the photographed page to Anthropic, the company that runs the model. Questions and "
+                "answers are kept in the child's history. Under 14, a parent has to allow this.",
+        "safety": "Friends, where students see how much each other study, stays closed until you allow it "
+                  "separately. Photos are not kept.",
+        "allow": "Allow Climby",
+        "dead": "This link no longer works. {name} can send a new one from Climby.",
+        "done_title": "Done. Climby is open for {name}.",
+        "done": "We have emailed you a link you can use to withdraw permission at any time.",
+        "off_title": "Withdraw permission for {name}?",
+        "off_what": "Climby closes for {name} at once and stays closed until you allow it again. The account and "
+                    "everything in it can be deleted from Settings, or by writing to the address in the "
+                    "privacy policy.",
+        "off_btn": "Withdraw permission",
+        "off_done": "Permission withdrawn. Climby is closed for {name}.",
+        "off_dead": "This link is not valid, or permission is already withdrawn.",
+    },
+}
+
+
+def _t(lang: str, key: str, purpose: str = "friends", **kw) -> str:
     """A sentence with the values escaped: the child's name is typed by a child."""
-    return TEXT.get(lang, TEXT["bg"])[key].format(**{k: html.escape(str(v)) for k, v in kw.items()})
+    words = TEXT.get(lang, TEXT["bg"])
+    if purpose == "account":
+        words = {**words, **ACCOUNT_TEXT.get(lang, ACCOUNT_TEXT["bg"])}
+    return words[key].format(**{k: html.escape(str(v)) for k, v in kw.items()})
 
 
 def _page(lang: str, title: str, body: str, status: int = 200) -> HTMLResponse:
@@ -264,16 +339,20 @@ def _child_name(db: Session, row: ParentCheck) -> str:
     return ((child.display_name if child else "") or "").strip()[:60] or "Your child"
 
 
+def _p(row: Optional[ParentCheck]) -> str:
+    return (row.purpose if row is not None else None) or "friends"
+
+
 def _form(row: ParentCheck, name: str, error: str = "") -> str:
     lang = row.lang
     invalid = ' aria-invalid="true" aria-describedby="err"' if error else ""
     err = f'<p class="error" id="err" role="alert">{error}</p>' if error else ""
-    return (f"<p>{_t(lang, 'what')}</p><p>{_t(lang, 'safety')}</p><p><strong>{_t(lang, 'how', name=name)}</strong></p>"
-            f'<form method="post"><label for="code">{_t(lang, "label", name=name)}</label>'
+    return (f"<p>{_t(lang, 'what', _p(row))}</p><p>{_t(lang, 'safety', _p(row))}</p><p><strong>{_t(lang, 'how', _p(row), name=name)}</strong></p>"
+            f'<form method="post"><label for="code">{_t(lang, "label", _p(row), name=name)}</label>'
             f'<input id="code" name="code" inputmode="numeric" pattern="[0-9]{{4}}" maxlength="4" '
             f'autocomplete="one-time-code" required autofocus{invalid}>{err}'
-            f'<button type="submit">{_t(lang, "allow")}</button></form>'
-            f'<p class="note">{_t(lang, "ignore")}</p>')
+            f'<button type="submit">{_t(lang, "allow", _p(row))}</button></form>'
+            f'<p class="note">{_t(lang, "ignore", _p(row))}</p>')
 
 
 def _usable(row: Optional[ParentCheck]) -> bool:
@@ -286,13 +365,13 @@ def parent_page(token: str, db: Session = Depends(get_db)):
     row = _by_link(db, token)
     if row is not None and row.confirmed_at is not None:
         name = _child_name(db, row)
-        return _page(row.lang, _t(row.lang, "done_title", name=name), f"<p>{_t(row.lang, 'done')}</p>")
+        return _page(row.lang, _t(row.lang, "done_title", _p(row), name=name), f"<p>{_t(row.lang, 'done', _p(row))}</p>")
     if not _usable(row):
         lang = row.lang if row else "bg"
         name = _child_name(db, row) if row else ""
-        return _page(lang, "Climby", f"<p>{_t(lang, 'dead', name=name or '—')}</p>", status=410)
+        return _page(lang, "Climby", f"<p>{_t(lang, 'dead', _p(row), name=name or '—')}</p>", status=410)
     name = _child_name(db, row)
-    return _page(row.lang, _t(row.lang, "title", name=name), _form(row, name))
+    return _page(row.lang, _t(row.lang, "title", _p(row), name=name), _form(row, name))
 
 
 async def _form_value(request: Request, key: str) -> str:
@@ -314,17 +393,17 @@ async def parent_answers(token: str, request: Request, background: BackgroundTas
         db.commit()
         left = MAX_TRIES - row.attempts
         if left <= 0:
-            return _page(row.lang, "Climby", f"<p>{_t(row.lang, 'dead', name=name)}</p>", status=410)
-        return _page(row.lang, _t(row.lang, "title", name=name),
-                     _form(row, name, _t(row.lang, "wrong", n=left)), status=400)
+            return _page(row.lang, "Climby", f"<p>{_t(row.lang, 'dead', _p(row), name=name)}</p>", status=410)
+        return _page(row.lang, _t(row.lang, "title", _p(row), name=name),
+                     _form(row, name, _t(row.lang, "wrong", _p(row), n=left)), status=400)
 
     withdraw = secrets.token_urlsafe(32)
     row.confirmed_at = _now()
     row.withdraw_hash = _hash(withdraw)
     db.commit()
     off = f"{str(request.base_url).rstrip('/')}/parent-check/off/{withdraw}"
-    background.add_task(email_service.send_parent_allowed_email, row.parent_email, row.lang, name, off)
-    return _page(row.lang, _t(row.lang, "done_title", name=name), f"<p>{_t(row.lang, 'done')}</p>")
+    background.add_task(email_service.send_parent_allowed_email, row.parent_email, row.lang, name, off, _p(row))
+    return _page(row.lang, _t(row.lang, "done_title", _p(row), name=name), f"<p>{_t(row.lang, 'done', _p(row))}</p>")
 
 
 def _by_withdraw(db: Session, token: str) -> Optional[ParentCheck]:
@@ -338,11 +417,11 @@ def withdraw_page(token: str, db: Session = Depends(get_db)):
     row = _by_withdraw(db, token)
     if row is None or row.withdrawn_at is not None:
         lang = row.lang if row else "bg"
-        return _page(lang, "Climby", f"<p>{_t(lang, 'off_dead')}</p>", status=410)
+        return _page(lang, "Climby", f"<p>{_t(lang, 'off_dead', _p(row))}</p>", status=410)
     name = _child_name(db, row)
-    return _page(row.lang, _t(row.lang, "off_title", name=name),
-                 f"<p>{_t(row.lang, 'off_what')}</p>"
-                 f'<form method="post"><button type="submit">{_t(row.lang, "off_btn")}</button></form>')
+    return _page(row.lang, _t(row.lang, "off_title", _p(row), name=name),
+                 f"<p>{_t(row.lang, 'off_what', _p(row), name=name)}</p>"
+                 f'<form method="post"><button type="submit">{_t(row.lang, "off_btn", _p(row))}</button></form>')
 
 
 @router.post("/off/{token}", response_class=HTMLResponse, include_in_schema=False)
@@ -355,8 +434,8 @@ def withdraw(token: str, request: Request, db: Session = Depends(get_db)):
     row.withdrawn_at = _now()
     # A focus session glowing for friends stops at once, as when a parent
     # switches Friends off from their own account.
-    profile = db.get(SocialProfile, row.student_id)
+    profile = db.get(SocialProfile, row.student_id) if _p(row) == "friends" else None
     if profile is not None:
         profile.live_since = profile.live_until = None
     db.commit()
-    return _page(row.lang, _t(row.lang, "off_done", name=_child_name(db, row)), "")
+    return _page(row.lang, _t(row.lang, "off_done", _p(row), name=_child_name(db, row)), "")

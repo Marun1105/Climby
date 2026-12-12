@@ -187,6 +187,8 @@ class UserOut(BaseModel):
     # True once "student, parent or teacher" has been answered; it is not asked again.
     role_locked: bool = False
     grade: Optional[int] = None
+    birth_year: Optional[int] = None
+    birth_month: Optional[int] = None
     city: Optional[str] = None
     country: Optional[str] = None
     school: Optional[str] = None

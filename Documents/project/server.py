@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from starlette.datastructures import Headers
 from starlette.responses import HTMLResponse, JSONResponse, Response
 
+import ages
 import auth
 import classes
 import crew
@@ -956,6 +957,7 @@ def read_pages(
         response.headers["X-Climby-Session"] = "expired"
     rate_limit.enforce(request, "read", max_calls=30 if user else 12, window_seconds=3600,
                        message=RATE_LIMIT_MESSAGE[lang], user=user)
+    ages.require_ok(db, user)       # under 14: a parent's yes first (PRI-03)
     usage.guard(db, lang, request, "read", user)
     brief = _read_pages(db, body, user, lang)
     if brief is None:
@@ -984,6 +986,7 @@ def ask(
     # пази от неограничени разходи за Anthropic API от един клиент/бот.
     # Разговорът значи повече реплики. С акаунт: 30 на час — един истински урок.
     # Гост остава на 12 по адрес: без акаунт няма по кого да броим.
+    ages.require_ok(db, user)       # under 14: a parent's yes first (PRI-03)
     rate_limit.enforce(request, "ask", max_calls=30 if user else 12, window_seconds=3600,
                        message=RATE_LIMIT_MESSAGE[lang], user=user)
     # The day's budget, after the in-memory brake and never before it; a call

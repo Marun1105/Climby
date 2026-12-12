@@ -628,6 +628,19 @@ def _add_sign_in_code_purpose() -> bool:
     return True
 
 
+def _copy_birth_from_friends() -> bool:
+    """Students who set up Friends already gave a month and year of birth."""
+    insp = inspect(engine)
+    if "social_profiles" not in insp.get_table_names():
+        return False
+    with engine.begin() as conn:
+        moved = conn.execute(text(
+            "UPDATE users SET birth_year = (SELECT s.birth_year FROM social_profiles s WHERE s.user_id = users.id), "
+            "birth_month = (SELECT s.birth_month FROM social_profiles s WHERE s.user_id = users.id) "
+            "WHERE birth_year IS NULL AND id IN (SELECT user_id FROM social_profiles)")).rowcount
+    return bool(moved and moved > 0)
+
+
 def run() -> list:
     """Връща имената на приложените промени — полезно в логовете на Render.
 
@@ -651,6 +664,14 @@ def run() -> list:
         if _tolerantly("ix_users_username",
                        lambda: _create_unique_index("users", "username", "ix_users_username")):
             applied.append("ix_users_username")
+        # PRI-03: the age lives on the account. Friends asked for it before,
+        # so those students are not asked twice.
+        for column in ("birth_year", "birth_month"):
+            if _tolerantly(f"users.{column}",
+                           lambda c=column: _add_nullable_column("users", c, "INTEGER")):
+                applied.append(f"users.{column}")
+        if _tolerantly("users.birth_from_friends", _copy_birth_from_friends):
+            applied.append("users.birth_from_friends")
         if _tolerantly("users.heard_from",
                        lambda: _add_nullable_column("users", "heard_from", "VARCHAR")):
             applied.append("users.heard_from")

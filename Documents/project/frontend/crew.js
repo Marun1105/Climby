@@ -937,6 +937,8 @@ const Crew = (() => {
       const years = [];
       for (let y = year - 6; y >= year - 20; y--) years.push(y);
       const months = Array.from({ length: 12 }, (_, i) => new Date(2000, i, 1).toLocaleString(window.I18n && I18n.get() === 'bg' ? 'bg-BG' : 'en-GB', { month: 'long' }));
+      // The account already holds the month and year (PRI-03); Friends uses it.
+      const known = !!(u.birth_year && u.birth_month);
       const suggestion = (r.data.username || u.username || (u.display_name || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '')).slice(0, 20);
       card.innerHTML = `
         <h2 id="crewGateTitle" class="crew-card-name">${esc(t('crew.setupTitle'))}</h2>
@@ -945,7 +947,7 @@ const Crew = (() => {
           <label class="crew-field"><span>${esc(t('crew.setupUsername'))}</span>
             <span class="crew-at"><b>@</b><input name="username" maxlength="20" autocomplete="off" autocapitalize="none" spellcheck="false" value="${esc(suggestion)}"${r.data.username ? ' readonly' : ''} required></span>
             <small>${esc(t(r.data.username ? 'crew.setupUsernameKept' : 'crew.setupUsernameHint'))}</small></label>
-          <div class="crew-field"><span>${esc(t('crew.setupBirth'))}</span>
+          <div class="crew-field"${known ? ' hidden' : ''}><span>${esc(t('crew.setupBirth'))}</span>
             <span class="crew-row">
               <select name="month" aria-label="${esc(t('crew.setupMonth'))}"><option value="">${esc(t('crew.setupMonth'))}</option>${months.map((m, i) => `<option value="${i + 1}">${esc(m)}</option>`).join('')}</select>
               <select name="year" aria-label="${esc(t('crew.setupYear'))}"><option value="">${esc(t('crew.setupYear'))}</option>${years.map(y => `<option value="${y}">${y}</option>`).join('')}</select>
@@ -961,10 +963,11 @@ const Crew = (() => {
         const month = Number(form.month.value), yearV = Number(form.year.value);
         // an account that has a username keeps it (it may be how they sign in)
         if (!r.data.username && (!/^[a-z0-9][a-z0-9._]{1,18}[a-z0-9]$/.test(username) || username.includes('..'))) { say(card, t('crew.setupBadName')); return; }
-        if (!month || !yearV) { say(card, t('crew.setupNeedBirth')); return; }
+        if (!known && (!month || !yearV)) { say(card, t('crew.setupNeedBirth')); return; }
         const go = form.querySelector('.crew-go');
         go.disabled = true;
-        const res = await api('/crew/profile', { method: 'POST', body: JSON.stringify({ username, birth_month: month, birth_year: yearV }) });
+        const body = known ? { username } : { username, birth_month: month, birth_year: yearV };
+        const res = await api('/crew/profile', { method: 'POST', body: JSON.stringify(body) });
         go.disabled = false;
         if (!res.ok) { say(card, detail(res)); return; }
         if (window.Auth && Auth.updateUser) Auth.updateUser({ ...(Auth.getUser() || {}), username });

@@ -5967,3 +5967,31 @@ html[data-reading="easy"] .chat-msg p { max-width: 58ch; }
 .whosees-block .blocked-empty { margin-top: 8px; font-style: italic; }
 .whosees-block .blocked-empty:focus { outline: none; }
 .whosees-block .blocked-empty.hidden { display: none; }
+
+
+/* ---------- PRI-03: month and year of birth, and a parent's yes (agegate.js) ---------- */
+.age-gate { z-index: 85; }                         /* above the first-run questions, below sign-in */
+.age-gate-icon svg { width: 44px; height: 44px; color: var(--accent); }
+.age-gate.is-done .age-gate-icon svg { color: #22c55e; animation: onboarding-pop 0.45s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.age-row { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; }
+.age-form .onboarding-fields { margin-bottom: 14px; }
+.age-form .age-msg { margin: -4px 0 12px; text-align: left; }
+.age-form .onboarding-actions .btn-primary { flex: 1; }
+.age-gate-card .onboarding-input[aria-invalid="true"] { border-color: #dc2626; }
+.age-code { display: flex; justify-content: center; gap: 10px; margin: 4px 0 14px; }
+.age-code span {
+  display: grid; place-items: center; width: 54px; height: 66px;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--bg-sunken);
+  color: var(--text); font: 800 32px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.age-wait { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 0 16px; color: var(--text-dim); font-size: 13.5px; font-weight: 600; }
+.age-wait-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); animation: age-blink 1.4s ease-in-out infinite; }
+@keyframes age-blink { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .age-wait-dot, .age-gate.is-done .age-gate-icon svg { animation: none; } }
+.age-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; margin-top: 14px; }
+@media (max-width: 420px) {
+  .age-code span { width: 48px; height: 58px; font-size: 28px; }
+}
+.age-links .btn-link { flex: 0 0 auto; }
+/* nothing to ask ClimbAI until the gate is answered: the server would refuse */
+.age-gate-open #aiFab, .age-gate-open #chatPanel { display: none !important; }

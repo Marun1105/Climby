@@ -2,6 +2,7 @@
 # Не викат Anthropic API: всичко, което би струвало пари, е подменено (monkeypatch).
 #
 # Пускане:  python -m pytest test_smoke.py -q
+from datetime import date  # noqa: E402
 import os
 import tempfile
 
@@ -55,6 +56,8 @@ def _register_and_login(email="smoke@example.com", password="testpass123", role=
     db = SessionLocal()
     user = db.query(User).filter(User.email == email).first()
     user.is_email_verified = True
+    # PRI-03: a student of 16, who needs no parent's yes for ClimbAI
+    user.birth_year, user.birth_month = date.today().year - 16, 1
     user.is_phone_verified = phone_verified
     if role:
         user.role = role

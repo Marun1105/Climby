@@ -336,8 +336,10 @@ def my_holds(user: User = Depends(get_current_user), db: Session = Depends(get_d
 # ---------------------------------------------------------------------------
 
 class ProfileIn(BaseModel):
-    birth_year: int = Field(ge=1990, le=2100)
-    birth_month: int = Field(ge=1, le=12)
+    # Optional since PRI-03: the account holds the age now, and when it does
+    # these are ignored. An older app still sends them.
+    birth_year: Optional[int] = Field(default=None, ge=1990, le=2100)
+    birth_month: Optional[int] = Field(default=None, ge=1, le=12)
     username: str = Field(min_length=3, max_length=20)
 
 
@@ -361,18 +363,29 @@ def set_up(body: ProfileIn, request: Request,
     if taken:
         raise HTTPException(409, "That username is taken.")
 
+    # One source of truth: the account's month and year (PRI-03). The copy on
+    # the Friends profile is written from it and never on its own.
+    if user.birth_year and user.birth_month:
+        year, month = user.birth_year, user.birth_month
+    elif body.birth_year and body.birth_month:
+        year, month = body.birth_year, body.birth_month
+    else:
+        raise HTTPException(400, "Choose your month and year of birth.")
+
     profile = db.get(SocialProfile, user.id)
     if profile is None:
-        candidate = SocialProfile(user_id=user.id, birth_year=body.birth_year, birth_month=body.birth_month)
+        candidate = SocialProfile(user_id=user.id, birth_year=year, birth_month=month)
         if not MIN_AGE <= age_of(candidate) <= MAX_AGE:
             raise HTTPException(400, "Check the year of birth.")
         db.add(candidate)
         profile = candidate
+        if not user.birth_year:
+            user.birth_year, user.birth_month = year, month
         # Grade 1 starts the year a child turns 7. Three years off either way
         # is worth a look from the console (Design 3, Signals), not a refusal.
         if user.grade and abs(age_of(candidate) - (user.grade + 6)) >= BIG_GAP:
             _signal(db, user.id, "age_grade_mismatch", age=age_of(candidate), grade=user.grade)
-    elif (profile.birth_year, profile.birth_month) != (body.birth_year, body.birth_month):
+    elif (profile.birth_year, profile.birth_month) != (year, month):
         # Set once. Otherwise the age rules are one click from meaning nothing.
         raise HTTPException(409, "The date of birth is already set. To correct it, write to us from Settings › Help & contact.")
 

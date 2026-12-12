@@ -8,6 +8,7 @@
 # fails leaves the conversation exactly where it was before the relay existed.
 #
 # Run:  python -m pytest test_relay.py -q
+from datetime import date  # noqa: E402
 import os
 import tempfile
 
@@ -85,6 +86,8 @@ def _login(email):
     db = SessionLocal()
     u = db.query(User).filter(User.email == email).first()
     u.is_email_verified = True
+    # PRI-03: a student of 16, who needs no parent's yes for ClimbAI
+    u.birth_year, u.birth_month = date.today().year - 16, 1
     u.is_phone_verified = True
     db.commit()
     db.close()

@@ -266,6 +266,31 @@ _PARENT = {
 }
 
 
+# The account check (PRI-03): only the words that differ from Friends.
+_PARENT_ACCOUNT = {
+    "bg": {
+        "ask_subject": "{name} иска разрешение да ползва Climby",
+        "ask_title": "{name} иска да ползва Climby",
+        "ask_intro": "Climby е приложение за учене с асистент с изкуствен интелект, който обяснява домашните "
+                     "стъпка по стъпка. Под 14 години е нужно разрешение от родител.",
+        "ok_subject": "Climby е разрешено за {name}",
+        "ok_title": "Climby е отворено за {name}",
+        "ok_intro": "Благодарим ви. Можете да оттеглите разрешението по всяко време от бутона по-долу.",
+        "ok_btn": "Оттегли разрешението",
+    },
+    "en": {
+        "ask_subject": "{name} asks for permission to use Climby",
+        "ask_title": "{name} asks to use Climby",
+        "ask_intro": "Climby is a study app with an AI tutor that explains homework step by step. "
+                     "Under 14, a parent has to allow it.",
+        "ok_subject": "Climby is allowed for {name}",
+        "ok_title": "Climby is open for {name}",
+        "ok_intro": "Thank you. You can withdraw permission at any time with the button below.",
+        "ok_btn": "Withdraw permission",
+    },
+}
+
+
 def _button(href: str, label: str) -> str:
     return f"""\
         <tr><td style="padding:22px 30px 6px;">
@@ -274,9 +299,11 @@ def _button(href: str, label: str) -> str:
         </td></tr>"""
 
 
-def _parent_mail(to: str, lang: str, child: str, link: str, kind: str) -> None:
+def _parent_mail(to: str, lang: str, child: str, link: str, kind: str, purpose: str = "friends") -> None:
     import html as _html
     words = _PARENT.get(lang, _PARENT["bg"])
+    if purpose == "account":
+        words = {**words, **_PARENT_ACCOUNT.get(lang, _PARENT_ACCOUNT["bg"])}
     name = _html.escape((child or "").strip()[:60] or "—")
     raw_name = (child or "").strip()[:60] or "—"
     w = {k: v.format(name=name) for k, v in words.items()}
@@ -289,9 +316,9 @@ def _parent_mail(to: str, lang: str, child: str, link: str, kind: str) -> None:
     send_email(to, words[f"{kind}_subject"].format(name=raw_name), page, text)
 
 
-def send_parent_check_email(to: str, lang: str, child: str, link: str) -> None:
-    _parent_mail(to, lang, child, link, "ask")
+def send_parent_check_email(to: str, lang: str, child: str, link: str, purpose: str = "friends") -> None:
+    _parent_mail(to, lang, child, link, "ask", purpose)
 
 
-def send_parent_allowed_email(to: str, lang: str, child: str, off_link: str) -> None:
-    _parent_mail(to, lang, child, off_link, "ok")
+def send_parent_allowed_email(to: str, lang: str, child: str, off_link: str, purpose: str = "friends") -> None:
+    _parent_mail(to, lang, child, off_link, "ok", purpose)

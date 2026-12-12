@@ -17,6 +17,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
+import ages
+import crew
 import rate_limit
 import security
 from auth import get_current_user
@@ -103,6 +105,63 @@ def update_profile(
     db.commit()
     db.refresh(user)
     return UserOut.model_validate(user)
+
+
+# ---------------------------------------------------------------------------
+# age (PRI-03)
+# ---------------------------------------------------------------------------
+
+class BirthIn(BaseModel):
+    birth_year: int = Field(ge=1900, le=2100)
+    birth_month: int = Field(ge=1, le=12)
+    # Sent the second time, after "Is that right?" for an age that does not fit
+    # the grade. Some students really are older or younger than their class.
+    confirm: bool = False
+
+
+def _age_state(db: Session, user: User) -> dict:
+    import parent_check
+    state = ages.status(db, user)
+    out = {"status": state, "age": ages.account_age(user)}
+    if state == "needs_parent":
+        out["check"] = parent_check.status_for(db, user.id, "account")
+    return out
+
+
+@router.get("/age")
+def age_state(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """What the app must ask before ClimbAI opens: nothing, the birth month and
+    year, or a parent's yes."""
+    return _age_state(db, user)
+
+
+@router.post("/birth")
+def set_birth(body: BirthIn, request: Request,
+              user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rate_limit.enforce(request, "account-birth", max_calls=20, window_seconds=3600,
+                       message="Too many attempts. Please wait a moment and try again.", user=user)
+    if (user.role or "student") != "student":
+        raise HTTPException(403, "Only student accounts are asked for this.")
+    if user.birth_year:
+        if (user.birth_year, user.birth_month) == (body.birth_year, body.birth_month):
+            return _age_state(db, user)
+        # Set once. Otherwise "under 14" is one edit away from meaning nothing.
+        raise HTTPException(409, "Your date of birth is already set. To correct it, "
+                                 "write to us from Settings › Help & contact.")
+    age = ages.age_from(body.birth_year, body.birth_month)
+    if not ages.YOUNGEST_YEARS <= age <= ages.OLDEST_YEARS:
+        raise HTTPException(400, "Check the year of birth.")
+    # Grade 1 starts the year a child turns 7. Three years off is asked again,
+    # not refused, and recorded for the console's Signals screen.
+    if user.grade and abs(age - (user.grade + 6)) >= crew.BIG_GAP:
+        if not body.confirm:
+            return JSONResponse({"detail": {"needs": "confirm", "age": age, "grade": user.grade}},
+                                status_code=409)
+        crew._signal(db, user.id, "age_grade_mismatch", age=age, grade=user.grade)
+    user.birth_year, user.birth_month = body.birth_year, body.birth_month
+    db.commit()
+    db.refresh(user)
+    return _age_state(db, user)
 
 
 # ---------------------------------------------------------------------------

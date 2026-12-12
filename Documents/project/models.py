@@ -53,6 +53,10 @@ class User(Base):
     # the tutor reads: it decides whether an explanation of fractions sounds
     # like a picture book or a textbook. Both optional; both editable later.
     grade = Column(Integer, nullable=True)
+    # Month and year only (PRI-03): enough for the age rules, and no more than
+    # they need. Students are asked once; ages.py says what follows from it.
+    birth_year = Column(Integer, nullable=True)
+    birth_month = Column(Integer, nullable=True)
     city = Column(String, nullable=True)
     # Asked together with the town and the grade in the first-sign-in questions.
     country = Column(String, nullable=True)

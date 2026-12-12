@@ -94,7 +94,11 @@ def test_the_birth_date_is_set_once_and_must_be_plausible():
     assert client.post("/crew/profile", json={"birth_year": _year(3), "birth_month": 1, "username": "baby_one"},
                        headers=h).status_code == 400
     assert _setup(h, "birth_once", age=14).status_code == 200
-    again = client.post("/crew/profile", json={"birth_year": _year(18), "birth_month": 1, "username": "birth_once"}, headers=h)
+    # PRI-03: the age lives on the account now. Friends ignores a different
+    # one sent later, and the account refuses to change it.
+    client.post("/crew/profile", json={"birth_year": _year(18), "birth_month": 1, "username": "birth_once"}, headers=h)
+    assert client.get("/account/age", headers=h).json()["age"] == 14
+    again = client.post("/account/birth", json={"birth_year": _year(18), "birth_month": 1}, headers=h)
     assert again.status_code == 409
 
 
@@ -449,6 +453,8 @@ def test_breaks_pay_twice_a_day_at_most():
 
 def test_a_solved_question_pays_three_holds(monkeypatch):
     uid, h = _login("crew-solved@example.com")
+    # PRI-03: ClimbAI needs a known age; 16 needs no parent's yes
+    client.post("/account/birth", json={"birth_year": _year(16), "birth_month": 1}, headers=h)
     rate_limit._hits.clear()
 
     class _Block:
@@ -629,6 +635,7 @@ def test_a_failing_hold_never_costs_the_focus_session(monkeypatch):
 def test_a_failing_hold_never_costs_the_question(monkeypatch):
     from models import ScanHistory
     uid, h = _login("crew-r-solved@example.com")
+    client.post("/account/birth", json={"birth_year": _year(16), "birth_month": 1}, headers=h)
     rate_limit._hits.clear()
 
     class _Block:

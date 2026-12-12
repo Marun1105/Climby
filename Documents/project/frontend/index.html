@@ -170,7 +170,7 @@
         <label class="remember-row terms-row">
           <input id="registerTerms" type="checkbox">
           <span class="remember-box"></span>
-          <span><span data-i18n="auth.termsAgree">I agree to the</span> <a href="https://marun1105.github.io/my-project/terms.html" target="_blank" rel="noopener" data-i18n="auth.termsLink">Terms</a> <span data-i18n="auth.termsAnd">and the</span> <a href="https://marun1105.github.io/my-project/privacy.html" target="_blank" rel="noopener" data-i18n="privacy.link">Privacy policy</a><span data-i18n="auth.termsUnder14">. If I'm under 14, a parent or guardian agrees too.</span></span>
+          <span><span data-i18n="auth.termsAgree">I agree to the</span> <a href="https://marun1105.github.io/my-project/terms.html" target="_blank" rel="noopener" data-i18n="auth.termsLink">Terms</a> <span data-i18n="auth.termsAnd">and the</span> <a href="https://marun1105.github.io/my-project/privacy.html" target="_blank" rel="noopener" data-i18n="privacy.link">Privacy policy</a><span data-i18n="auth.termsUnder14">. Under 14, Climby asks a parent to agree too, by email.</span></span>
         </label>
         <p class="consent-safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span data-i18n="auth.consentSafe">Your information is safe: sent over a protected connection, never sold, and yours to download or delete.</span></p>
       </div>
@@ -205,7 +205,7 @@
       <label class="remember-row terms-row">
         <input id="roleTerms" type="checkbox">
         <span class="remember-box"></span>
-        <span><span data-i18n="auth.termsAgree">I agree to the</span> <a href="https://marun1105.github.io/my-project/terms.html" target="_blank" rel="noopener" data-i18n="auth.termsLink">Terms</a> <span data-i18n="auth.termsAnd">and the</span> <a href="https://marun1105.github.io/my-project/privacy.html" target="_blank" rel="noopener" data-i18n="privacy.link">Privacy policy</a><span data-i18n="auth.termsUnder14">. If I'm under 14, a parent or guardian agrees too.</span></span>
+        <span><span data-i18n="auth.termsAgree">I agree to the</span> <a href="https://marun1105.github.io/my-project/terms.html" target="_blank" rel="noopener" data-i18n="auth.termsLink">Terms</a> <span data-i18n="auth.termsAnd">and the</span> <a href="https://marun1105.github.io/my-project/privacy.html" target="_blank" rel="noopener" data-i18n="privacy.link">Privacy policy</a><span data-i18n="auth.termsUnder14">. Under 14, Climby asks a parent to agree too, by email.</span></span>
       </label>
       <p id="roleTermsError" class="auth-error hidden" data-i18n="auth.termsNeeded">Please tick the box to agree first.</p>
       <button class="btn-primary role-choice" type="button" data-role="student"
@@ -928,6 +928,11 @@
         <button id="onboardingNext" class="btn-primary" type="button" data-i18n="onboarding.next">Напред</button>
       </div>
     </div>
+  </div>
+
+  <!-- PRI-03: month and year of birth, and a parent's yes below 14 (agegate.js) -->
+  <div id="ageGate" class="onboarding age-gate hidden" role="dialog" aria-modal="true" aria-labelledby="ageGateTitle">
+    <div id="ageGateCard" class="onboarding-card age-gate-card"></div>
   </div>
 
   <div class="main-area">
@@ -1659,6 +1664,7 @@
 <script src="copy.js"></script>
 <script src="tutor.js"></script>
 <script src="auth.js"></script>
+<script src="agegate.js"></script>
 <script src="password-eye.js"></script>
 <script src="checklist.js"></script>
 <script src="subjects.js"></script>

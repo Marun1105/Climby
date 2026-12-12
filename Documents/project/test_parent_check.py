@@ -27,8 +27,8 @@ client = TestClient(server.app)
 def mail(monkeypatch):
     """The two parent emails, captured instead of sent: (to, lang, child, link)."""
     sent = {"ask": [], "ok": []}
-    monkeypatch.setattr(email_service, "send_parent_check_email", lambda *a: sent["ask"].append(a))
-    monkeypatch.setattr(email_service, "send_parent_allowed_email", lambda *a: sent["ok"].append(a))
+    monkeypatch.setattr(email_service, "send_parent_check_email", lambda *a: sent["ask"].append(a[:4]))
+    monkeypatch.setattr(email_service, "send_parent_allowed_email", lambda *a: sent["ok"].append(a[:4]))
     rate_limit._hits.clear()
     return sent
 

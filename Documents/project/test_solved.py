@@ -8,6 +8,7 @@
 # themselves, judged by the tutor, unclaimable by the student.
 #
 # Run:  python -m pytest test_solved.py -q
+from datetime import date  # noqa: E402
 import os
 import tempfile
 
@@ -39,6 +40,8 @@ def _login(email):
     db = SessionLocal()
     user = db.query(User).filter(User.email == email).first()
     user.is_email_verified = True
+    # PRI-03: a student of 16, who needs no parent's yes for ClimbAI
+    user.birth_year, user.birth_month = date.today().year - 16, 1
     user.is_phone_verified = True
     db.commit()
     uid = user.id

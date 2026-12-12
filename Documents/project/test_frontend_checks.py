@@ -1789,3 +1789,17 @@ def test_google_sign_in_swaps_a_one_time_code_for_the_session():
     assert "google/start?v=2&app=" in auth and "/auth/google/exchange" in auth
     shell = open(os.path.join(os.path.dirname(__file__), "desktop", "main.js"), encoding="utf-8").read()
     assert "searchParams.get('c')" in shell
+
+
+def test_students_are_asked_their_age_and_young_ones_wait_for_a_parent():
+    """PRI-03: one gate, above the app, that cannot be skipped."""
+    read = lambda name: open(os.path.join(FRONTEND, name), encoding="utf-8").read()
+    gate = read("agegate.js")
+    assert "/account/age" in gate and "/account/birth" in gate and "purpose=account" in gate
+    assert "Escape" not in gate, "the gate is not skippable"
+    html = read("index.html")
+    assert 'id="ageGate"' in html and '<script src="agegate.js"></script>' in html
+    i18n = read("i18n.js")
+    for key in ("age.birthTitle", "age.parentTitle", "age.codeTitle", "age.doneTitle", "age.confirmBody"):
+        assert i18n.count(f"'{key}'") == 2, key
+    assert ".age-gate-open #aiFab" in read("style.css")
