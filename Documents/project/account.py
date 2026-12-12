@@ -221,6 +221,13 @@ def export_data(
             "role": user.role,
             "role_chosen_at": _iso(user.role_chosen_at),
             "grade": user.grade,
+            "birth": f"{user.birth_year}-{user.birth_month:02d}" if user.birth_year and user.birth_month else None,
+            # PRI-03: the parents asked to allow Climby itself, and what they said
+            "parent_permission": [{"email": c.parent_email, "sent_at": _iso(c.created_at),
+                                   "allowed_at": _iso(c.confirmed_at), "withdrawn_at": _iso(c.withdrawn_at)}
+                                  for c in db.query(ParentCheck).filter(ParentCheck.student_id == user.id,
+                                                                        ParentCheck.purpose == "account")
+                                  .order_by(ParentCheck.created_at)],
             "city": user.city,
             "country": user.country,
             "school": user.school,
@@ -300,7 +307,8 @@ def _crew_export(db: Session, user: User) -> dict:
         # The parents you asked to allow Friends by email, and what they said.
         "parent_checks": [{"email": c.parent_email, "sent_at": _iso(c.created_at),
                            "allowed_at": _iso(c.confirmed_at), "switched_off_at": _iso(c.withdrawn_at)}
-                          for c in db.query(ParentCheck).filter(ParentCheck.student_id == user.id)
+                          for c in db.query(ParentCheck).filter(ParentCheck.student_id == user.id,
+                                                                ParentCheck.purpose == "friends")
                           .order_by(ParentCheck.created_at)],
     }
 

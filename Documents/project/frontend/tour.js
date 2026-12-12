@@ -208,6 +208,9 @@ const Tour = (() => {
     const gate = $('entryGate'), onboarding = $('onboarding');
     if ((gate && !gate.classList.contains('hidden')) ||
         (onboarding && !onboarding.classList.contains('hidden'))) return;
+    // ...nor before the age question has been answered (PRI-03); it says
+    // 'climby:age-gate-clear' when there is nothing left to ask.
+    if (window.AgeGate && AgeGate.state() !== 'clear') return;
     // Offered, not started. A tour that begins by itself is skipped by most
     // people and makes the first task feel harder; one that is asked for gets
     // finished. The offer is made once — after that it lives in Settings.
@@ -230,6 +233,7 @@ const Tour = (() => {
     window.addEventListener('climby:lang-changed', () => { if (index >= 0) render(); });
     // The onboarding questions come first; the tour starts when they close.
     window.addEventListener('climby:onboarding-done', maybeStart);
+    window.addEventListener('climby:age-gate-clear', maybeStart);
     // ...and for someone who answered them in an earlier version, when the
     // sign-in gate closes.
     window.addEventListener('climby:entry-gate-closed', () => setTimeout(maybeStart, 400));

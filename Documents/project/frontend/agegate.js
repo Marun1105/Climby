@@ -23,6 +23,14 @@ const AgeGate = (() => {
 
   let poll = 0;
   let checking = false;
+  // 'unknown' until a check has answered, 'open' while the card shows, 'clear'
+  // when there is nothing to ask. The tour's offer waits for 'clear'.
+  let gateState = 'unknown';
+  function settle() {
+    if (gateState === 'clear') return;
+    gateState = 'clear';
+    window.dispatchEvent(new CustomEvent('climby:age-gate-clear'));
+  }
 
   async function api(path, options = {}) {
     try {
@@ -43,11 +51,23 @@ const AgeGate = (() => {
   // ---------------------------------------------------------------- open, close
   function isOpen() { return !$('ageGate').classList.contains('hidden'); }
 
+  // Everything behind the card is out of reach for the keyboard and screen
+  // readers too, not only hidden by the blur.
+  let inerted = [];
   function show() {
     const gate = $('ageGate');
     if (!isOpen()) {
       gate.classList.remove('hidden');
       document.documentElement.classList.add('age-gate-open');
+      // Every branch beside the card's own path to <body>; the card's
+      // ancestors stay live, or the card would go dead with them.
+      inerted = [];
+      for (let node = gate; node && node !== document.body; node = node.parentElement) {
+        for (const sib of node.parentElement.children) {
+          if (sib !== node && !sib.inert && sib.tagName !== 'SCRIPT') inerted.push(sib);
+        }
+      }
+      inerted.forEach(el => { el.inert = true; });
     }
   }
 
@@ -56,6 +76,8 @@ const AgeGate = (() => {
     poll = 0;
     $('ageGate').classList.add('hidden');
     document.documentElement.classList.remove('age-gate-open');
+    inerted.forEach(el => { el.inert = false; });
+    inerted = [];
   }
 
   // The sign-in screen and the first-run questions come first; this waits.
@@ -66,17 +88,21 @@ const AgeGate = (() => {
   }
 
   async function check() {
-    if (!window.Auth || !Auth.isLoggedIn() || Auth.getRole() !== 'student') { close(); return; }
-    if (waiting() || checking) return;
+    if (!window.Auth || !Auth.isLoggedIn() || Auth.getRole() !== 'student') { close(); settle(); return; }
+    if (waiting()) { if (!isOpen()) gateState = 'unknown'; return; }
+    if (checking) return;
+    if (!isOpen()) gateState = 'unknown';
     checking = true;
     const r = await api('/account/age');
     checking = false;
-    if (!r.ok) return;              // asleep or offline: the server still refuses the tutor
+    // asleep or offline: the server still refuses the tutor; don't hold up the rest
+    if (!r.ok) { if (!isOpen()) settle(); return; }
     paint(r.data);
   }
 
   function paint(state) {
-    if (!state || state.status === 'ok') { close(); return; }
+    if (!state || state.status === 'ok') { close(); settle(); return; }
+    gateState = 'open';
     show();
     if (state.status === 'needs_birth') birthStep();
     else parentStep(state.check || { status: 'none' });
@@ -239,7 +265,7 @@ const AgeGate = (() => {
       <div class="onboarding-actions"><button class="btn-primary" type="button" data-act="start">${esc(t('age.start'))}</button></div>`);
     $('ageGate').classList.add('is-done');
     const start = c.querySelector('[data-act="start"]');
-    start.addEventListener('click', () => { $('ageGate').classList.remove('is-done'); close(); });
+    start.addEventListener('click', () => { $('ageGate').classList.remove('is-done'); close(); settle(); });
     setTimeout(() => start.focus(), 60);
   }
 
@@ -248,9 +274,11 @@ const AgeGate = (() => {
     if (!$('ageGate')) return;
     const later = () => setTimeout(check, 0);   // after onboarding has had its say
     window.addEventListener('climby:auth-changed', e => {
-      if (e.detail && e.detail.loggedIn) later();
-      else close();
+      if (e.detail && e.detail.loggedIn) { gateState = 'unknown'; later(); }
+      else { close(); settle(); }
     });
+    // back to the app after a while: the parent may have answered, or withdrawn
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
     window.addEventListener('climby:entry-gate-closed', later);
     window.addEventListener('climby:onboarding-done', later);
     // a profile edit elsewhere must not repaint a card mid-answer
@@ -261,7 +289,7 @@ const AgeGate = (() => {
   }
 
   document.addEventListener('DOMContentLoaded', init);
-  return { check };
+  return { check, state: () => gateState };
 })();
 
 window.AgeGate = AgeGate;

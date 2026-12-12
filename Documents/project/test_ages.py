@@ -203,3 +203,15 @@ def test_a_friends_birth_date_fills_in_an_account_that_had_none():
     assert client.post("/crew/profile", json={"username": "age.legacy", "birth_year": _year(15),
                                               "birth_month": 1}, headers=h).status_code == 200
     assert client.get("/account/age", headers=h).json() == {"status": "ok", "age": 15}
+
+
+def test_the_data_download_holds_the_age_and_the_parents_answer(mail):
+    h = _account("age-export@example.com")
+    _birth(h, 11)
+    asked = client.post("/parent-check?purpose=account", json={"email": "gran@example.com", "lang": "en"},
+                        headers=h).json()
+    client.post(mail["ask"][-1][3].split("testserver", 1)[1], data={"code": asked["code"]})
+    account = client.get("/account/export", headers=h).json()["account"]
+    assert account["birth"] == f"{_year(11)}-01"
+    [record] = account["parent_permission"]
+    assert record["email"] == "gran@example.com" and record["allowed_at"] and record["withdrawn_at"] is None

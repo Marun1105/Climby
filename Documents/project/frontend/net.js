@@ -88,7 +88,21 @@ const Net = (() => {
   // влизането трябва да се върне за секунди, отговорът на AI учителя честно отнема
   // минути. Затова срокът се задава от викащия, а не е една стойност за всички.
   // Ключът се маха, преди да стигне до fetch — той не го разбира.
+  // A 403 from a route that reaches ClimbAI, for a signed-in student, is the
+  // age check (PRI-03): a parent may have withdrawn permission while the app
+  // was open. The gate explains it; the English error alone would not.
+  const AI_ROUTES = /\/(ask|read|plan(\/split)?)(\?|$)/;
+  function noteRefusal(url, res) {
+    if (res && res.status === 403 && AI_ROUTES.test(String(url)) && window.AgeGate) AgeGate.check();
+  }
+
   async function request(url, options = {}) {
+    const res = await requestOnce(url, options);
+    noteRefusal(url, res);
+    return res;
+  }
+
+  async function requestOnce(url, options = {}) {
     const {
       timeout = ATTEMPT_TIMEOUT_MS,
       loadingKey = 'loading.generic',
