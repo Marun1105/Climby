@@ -25,7 +25,44 @@ const Nav = (() => {
     document.querySelectorAll('.nav-group').forEach(group => {
       group.classList.toggle('expanded', !!group.querySelector(`.nav-link[data-view="${view}"]`));
     });
+    announce(view, record === 'push');
     window.dispatchEvent(new CustomEvent('climby:view-shown', { detail: { view } }));
+  }
+
+  // A screen change used to be silent for a screen reader: the page stayed the
+  // same document with the same title (A11Y-08). Now the sidebar says which
+  // screen is current, the tab title names it, and when the person chose the
+  // screen, focus lands on its heading, so the reader starts there.
+  function title(view) {
+    const name = window.t ? t('nav.' + view) : '';
+    return name && name !== 'nav.' + view ? `${name} · Climby` : 'Climby';
+  }
+
+  function heading(view) {
+    const main = document.getElementById('view-' + view);
+    if (!main) return null;
+    const h1 = main.querySelector('h1');
+    const target = h1 || main;
+    if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+    return target;
+  }
+
+  function announce(view, moveFocus) {
+    document.querySelectorAll('.nav-link').forEach(el => {
+      if (el.dataset.view === view) el.setAttribute('aria-current', 'page');
+      else el.removeAttribute('aria-current');
+    });
+    document.title = title(view);
+    // after the sidebar has closed and handed its focus back, not before
+    if (moveFocus) requestAnimationFrame(() => {
+      const target = heading(view);
+      if (target) target.focus({ preventScroll: true });
+    });
+  }
+
+  function skipToContent() {
+    const target = heading(currentView());
+    if (target) { target.focus(); target.scrollIntoView({ block: 'start' }); }
   }
 
   function openSidebar() {
@@ -91,7 +128,11 @@ const Nav = (() => {
   function init() {
     applyRole();
     initHistory();
+    announce(currentView(), false);
     window.addEventListener('climby:auth-changed', applyRole);
+    window.addEventListener('climby:lang-changed', () => { document.title = title(currentView()); });
+    const skip = document.getElementById('skipToContent');
+    if (skip) skip.addEventListener('click', skipToContent);
 
     document.querySelectorAll('.nav-link').forEach(btn => {
       btn.addEventListener('click', () => {

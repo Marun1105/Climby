@@ -57,6 +57,7 @@
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
 </head>
 <body>
+<button id="skipToContent" class="skip-link" type="button" data-i18n="a11y.skip">Skip to content</button>
 
 <div id="netWakeStatus" class="net-wake-status hidden" role="status" aria-live="polite" aria-atomic="true">
   <span class="net-wake-loop" data-ai-loop="reading" aria-hidden="true"></span>
@@ -103,7 +104,7 @@
     <form novalidate id="loginForm" class="auth-form">
       <div class="field">
         <span class="field-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span>
-        <input id="loginEmail" type="text" placeholder=" " autocomplete="username" autocapitalize="none" spellcheck="false" autofocus>
+        <input id="loginEmail" type="text" placeholder=" " autocomplete="username" autocapitalize="none" spellcheck="false">
         <label for="loginEmail" data-i18n="auth.loginIdentifier">Имейл или потребителско име</label>
       </div>
       <div class="field">

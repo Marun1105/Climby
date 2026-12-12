@@ -70,7 +70,10 @@
     // real control is where the panel actually starts.
     const items = stops(panel);
     const target = items.find(el => !/close/i.test(el.className) && !/close/i.test(el.id)) || items[0];
-    if (target) setTimeout(() => target.focus(), 30);
+    // Not if it has closed again meanwhile: the entry gate opens for a moment
+    // for someone already signed in, and focusing its field then left the
+    // keyboard's starting point inside a hidden panel, past the skip link.
+    if (target) setTimeout(() => { if (panel.dataset.trapped === '1') target.focus(); }, 30);
   }
 
   function closed(panel) {
