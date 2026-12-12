@@ -44,6 +44,7 @@ import parent_check
 import account
 import activity
 import rate_limit
+import web_security
 import scans
 import security
 import support
@@ -189,19 +190,22 @@ class BodySizeLimitMiddleware:
 # само "мрежова грешка" вместо ясното съобщение.
 app.add_middleware(BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES)
 
-# Браузърът/приложението и сървърът са на различни адреси, затова се иска
-# разрешение да вика сървъра. Когато качиш страницата на твоя домейн,
-# за по-сигурно замени "*" с адреса на сайта ти,
-# напр. "https://martin.hristov.website".
+# Only the desktop app (and a local frontend while developing) may call the
+# API from a browser page (SEC-09); the list is in web_security.py.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=web_security.allowed_origins(),
+    allow_origin_regex=web_security.allowed_origin_regex(),
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
+    allow_credentials=False,
     # The export names its file in this header; without exposing it the app
     # cannot read it across origins and falls back to a generic name.
     expose_headers=["Content-Disposition", "X-Climby-Session"],
 )
+
+# Outermost, so the 413 and CORS refusals carry the headers too (SEC-20).
+app.add_middleware(web_security.SecurityHeadersMiddleware)
 
 
 # Колко голяма е ЕДНА истинска снимка. frontend/scanner.js свива всяка страница до
