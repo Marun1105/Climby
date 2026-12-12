@@ -70,20 +70,25 @@ const Scanner = (() => {
   let starting = null;        // висящото искане, докато трае
   let wantCamera = false;     // дали визьорът още иска потока, когато той най-сетне пристигне
 
-  // Копчето за камерата казва само, че тук камера няма — вместо да отваря цял
-  // екран със същите три възможности, които вече се виждат отзад.
+  // Without a camera (none, or access refused) the camera card does not go
+  // grey and dead: it becomes the way in that does work here, a photo from
+  // this computer (UI-08, A11Y-07). Paste and drop still work too.
   function markCameraUnavailable() {
     const btn = document.getElementById('entryCameraBtn');
     if (!btn) return;
-    btn.disabled = true;
-    btn.classList.add('entry-choice-off');
-    const hint = btn.querySelector('.entry-choice-hint');
-    if (hint) {
+    btn.dataset.mode = 'file';
+    const swap = (sel, key) => {
+      const el = btn.querySelector(sel);
+      if (!el) return;
       // Ключът се СМЕНЯ, а не се маха: махнеш ли го, надписът застива на езика,
       // на който е бил в този миг, и смяната на езика после го подминава.
-      hint.setAttribute('data-i18n', 'entry.cameraNone');
-      hint.textContent = window.t ? t('entry.cameraNone') : 'Тук няма камера.';
-    }
+      el.setAttribute('data-i18n', key);
+      el.textContent = window.t ? t(key) : el.textContent;
+    };
+    swap('.entry-choice-title', 'entry.fileTitle');
+    swap('.entry-choice-hint', 'entry.fileHint');
+    const icon = btn.querySelector('.entry-choice-icon');
+    if (icon) icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m4 17.5 4.4-4.4a2 2 0 0 1 2.8 0l2.8 2.8"/><path d="m13.4 14.8 1.8-1.8a2 2 0 0 1 2.8 0L20.5 15.5"/></svg>';
   }
 
   function showStage(id) {
@@ -912,10 +917,12 @@ const Scanner = (() => {
     // пак, но само ако сме на визьора — иначе бихме изхвърлили започнато изрязване.
     // Трите пътя до снимка. Камерата се отваря чак тук, при натиснато копче —
     // не при отваряне на раздела, както беше досега.
-    $('entryCameraBtn').addEventListener('click', () => {
+    $('entryCameraBtn').addEventListener('click', e => {
+      if (e.currentTarget.dataset.mode === 'file') { $('uploadInput').click(); return; }
       showStage('cameraStage');
       start();
     });
+    $('entryChooseFile').addEventListener('click', () => $('uploadInput').click());
     $('entryPhoneBtn').addEventListener('click', () => {
       // Картата Е копчето за свързване — затова вика направо самото действие,
       // вместо да натиска второ копче някъде по-долу на екрана.

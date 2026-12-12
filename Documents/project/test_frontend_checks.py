@@ -1064,11 +1064,21 @@ def test_the_motion_setting_is_gone_everywhere():
 
 def test_the_file_card_is_gone_but_the_file_input_stays():
     """Paste, drag-and-drop and the no-camera fallback all reach a picture
-    through that input; removing it would stop three working things."""
+    through that input; removing it would stop three working things.
+
+    The fourth "file" card stays gone (three ways in). What replaced it for
+    keyboards and screen readers (A11Y-07) is one small "Choose a file"
+    button in the paste line, and the camera card turning into a file picker
+    where there is no camera."""
     html = _read("index.html")
     assert 'id="entryFileBtn"' not in html
+    assert len(re.findall(r'<button id="entry\w+Btn" class="entry-choice[ "]', html)) == 3
     assert 'id="uploadInput"' in html
-    assert "entryFileBtn" not in _read("scanner.js"), "a listener on a button that is gone"
+    assert 'id="entryChooseFile"' in html
+    scanner = _read("scanner.js")
+    assert "entryFileBtn" not in scanner, "a listener on a button that is gone"
+    assert "$('entryChooseFile').addEventListener('click'" in scanner
+    assert "dataset.mode === 'file'" in scanner
 
 
 # ---------------------------------------------------------------------------

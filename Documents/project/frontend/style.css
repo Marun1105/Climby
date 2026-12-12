@@ -3711,6 +3711,17 @@ html[data-motion="calm"] *, html[data-motion="calm"] *::before, html[data-motion
 /* the whole ClimbAI view lights up while a file is being dragged over the app */
 body.is-dragging-file #view-tutor:not(.hidden) .entry-choices { outline: 2px dashed var(--accent); outline-offset: 10px; border-radius: var(--radius-lg); }
 body.is-dragging-file #view-tutor:not(.hidden) .entry-paste-hint { color: var(--accent-fg); }
+.entry-file-btn {
+  position: relative;
+  padding: 2px 2px; margin: 0 0 0 2px;
+  background: none; border: 0; border-radius: 4px;
+  font: inherit; font-weight: 600; color: var(--accent-fg);
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.entry-file-btn:hover { color: var(--accent-strong); }
+@media (pointer: coarse) {
+  .entry-file-btn::after { content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, var(--tap)); height: var(--tap); transform: translate(-50%, -50%); }
+}
 
 /* ---------- show/hide password (password-eye.js) ---------- */
 .has-eye { position: relative; }
