@@ -109,32 +109,6 @@ const Focus = (() => {
 
   // ---------- история и серия от дни (само за влезли, статистиката е по избор) ----------
 
-  function dateKey(iso) {
-    const d = new Date(iso);
-    return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-  }
-
-  function computeStreak(sessions) {
-    const days = new Set(sessions.map(s => dateKey(s.created_at)));
-    // A planned day off (Settings → rest days) never breaks the run.
-    const rest = d => window.Prefs && Prefs.get('rest') === 'weekend' && (d.getDay() === 0 || d.getDay() === 6);
-    const cursor = new Date();
-    // Today may still be empty; a rest day may be empty. Step back to the last
-    // day that had to have something — if that one is empty, there is no run.
-    if (!days.has(dateKey(cursor.toISOString()))) cursor.setDate(cursor.getDate() - 1);
-    for (let guard = 0; guard < 7 && !days.has(dateKey(cursor.toISOString())) && rest(cursor); guard++) {
-      cursor.setDate(cursor.getDate() - 1);
-    }
-    if (!days.has(dateKey(cursor.toISOString()))) return 0;
-    let streak = 0;
-    for (let guard = 0; guard < 400; guard++) {
-      if (days.has(dateKey(cursor.toISOString()))) streak++;
-      else if (!rest(cursor)) break;
-      cursor.setDate(cursor.getDate() - 1);
-    }
-    return streak;
-  }
-
   async function renderStreak() {
     const el = $('focusStreak');
     if (!el) return;
@@ -149,12 +123,16 @@ const Focus = (() => {
       });
       if (!res.ok) throw new Error('bad status');
       const data = await res.json();
-      const sessions = (data.events || []).filter(e => e.kind === 'session').map(e => ({ created_at: e.at }));
+      const events = data.events || [];
+      const sessions = events.filter(e => e.kind === 'session');
       if (!sessions.length) { el.classList.add('hidden'); return; }
-      // Switched off in Settings: the sessions are still counted, the chain is not shown.
-      const streak = (window.Prefs && Prefs.get('streak') === 'off') ? 0 : computeStreak(sessions);
-      const label = streak > 0
-        ? t('focus.streak', { n: streak, days: streak === 1 ? t('history.dayOne') : t('history.dayMany') })
+      // One streak for the whole app (GAP-07): the same count Home shows, from
+      // Mirror. Switched off in Settings: the sessions are still counted, the
+      // chain is not shown.
+      const off = window.Prefs && Prefs.get('streak') === 'off';
+      const { streak, restToday } = (!off && window.Mirror) ? Mirror.streakFromEvents(events) : { streak: 0, restToday: false };
+      const label = restToday ? t('mirror.restDay', { n: streak })
+        : streak > 0 ? t('focus.streak', { n: streak, days: streak === 1 ? t('history.dayOne') : t('history.dayMany') })
         : t('focus.sessionsLogged', { n: sessions.length });
       // Пламъкът е начертан, а не емоджи: оцветеното емоджи е единственият цвят,
       // който би се появил на този екран, а цветът тук значи "AI" и нищо друго.
