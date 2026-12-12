@@ -21,6 +21,7 @@ import email_service  # noqa: E402
 import planner  # noqa: E402
 import rate_limit  # noqa: E402
 import server  # noqa: E402
+from conftest import admin_stats  # noqa: E402
 
 client = TestClient(server.app)
 
@@ -552,7 +553,7 @@ def test_a_failing_mailer_is_visible_from_outside(monkeypatch):
     """/healthz has to show it, or a silent mail outage looks like a healthy app."""
     monkeypatch.setattr(email_service, "_delivery",
                         {"sent": 0, "failed": 3, "last_error": "boom"})
-    assert client.get("/healthz").json()["email"] == "failing"
+    assert admin_stats(client)["email"] == "failing"
     # ...but email alone must not mark the service unhealthy: waking someone at
     # night for it teaches them to ignore the alarm that matters.
     assert client.get("/healthz").status_code == 200
@@ -670,7 +671,7 @@ def test_a_session_cannot_be_longer_than_the_time_that_passed():
 
 def test_healthz_counts_where_new_accounts_stop():
     """Four counts for the last week, and no way to tell an account from them."""
-    data = client.get("/healthz").json()
+    data = admin_stats(client)
     funnel = data["funnel_7d"]
     assert set(funnel) == {"signed_up", "verified", "onboarded", "asked"}
     assert all(isinstance(v, int) for v in funnel.values())
@@ -700,3 +701,20 @@ def test_a_real_server_without_jwt_secret_refuses_to_start():
     env.pop("DATABASE_URL")
     assert subprocess.run([sys.executable, "-c", "import security"], cwd=os.path.dirname(__file__) or ".",
                           env=env, capture_output=True, text=True).returncode == 0
+
+
+def test_the_public_health_check_shows_health_not_business_numbers():
+    """SEC-21: spend, sign-ups and mail delivery are not for anyone with the address."""
+    body = client.get("/healthz").json()
+    assert set(body) == {"status", "db", "commit", "config"}
+
+
+def test_admin_stats_needs_the_key(monkeypatch):
+    assert client.get("/admin/stats").status_code == 404
+    assert client.get("/admin/stats", headers={"X-Admin-Key": "wrong"}).status_code == 404
+    assert set(admin_stats(client)) == {"ai_today", "funnel_7d", "email"}
+    # a short key on the server switches the route off rather than inviting guesses
+    monkeypatch.setenv("ADMIN_STATS_KEY", "short")
+    assert client.get("/admin/stats", headers={"X-Admin-Key": "short"}).status_code == 404
+    monkeypatch.delenv("ADMIN_STATS_KEY")
+    assert client.get("/admin/stats", headers={"X-Admin-Key": ""}).status_code == 404

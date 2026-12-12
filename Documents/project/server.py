@@ -10,6 +10,7 @@ load_dotenv()  # трябва да е преди другите импорти, 
 import base64
 import binascii
 import json
+import hmac
 import os
 import re
 from datetime import date, datetime, timedelta, timezone
@@ -426,17 +427,36 @@ def healthz():
     except Exception as err:  # noqa: BLE001 — каквото и да е, отвън е едно и също
         print(f"[healthz] базата не отговаря: {err!r}")
         return JSONResponse({"status": "degraded", "db": "down"}, status_code=503)
-    # Email is reported but does NOT change the status code. A mail outage is
-    # real and worth seeing, yet the app still works without it — waking someone
-    # at night for it would teach them to ignore the alarm that matters.
+    # Public, so only what a status page shows (SEC-21): alive, database,
+    # which build, and whether a required setting is missing (its name, never
+    # a value). Spend, sign-up counts and mail delivery are in /admin/stats.
+    missing = [name for name, ok in (("JWT_SECRET", security.JWT_SECRET_FROM_ENV),) if not ok]
+    return {"status": "ok", "db": "ok", "commit": BUILD_COMMIT,
+            "config": "ok" if not missing else "missing: " + ", ".join(missing)}
+
+
+# The numbers that used to be on /healthz, for the owner and the health
+# Action only. Without ADMIN_STATS_KEY (24+ characters) on the server the
+# route does not exist; a wrong key looks the same as no route.
+ADMIN_KEY_MIN_LENGTH = 24
+
+
+@app.get("/admin/stats", include_in_schema=False)
+def admin_stats(request: Request):
+    rate_limit.enforce(request, "admin-stats", max_calls=30, window_seconds=3600,
+                       message="Too many requests.")
+    expected = os.environ.get("ADMIN_STATS_KEY", "")
+    given = request.headers.get("x-admin-key", "")
+    if len(expected) < ADMIN_KEY_MIN_LENGTH or not hmac.compare_digest(
+            given.encode(), expected.encode()):
+        raise HTTPException(404, "Not Found")
+    # Email is reported but does NOT change any status code. A mail outage is
+    # real and worth seeing, yet the app still works without it.
     with SessionLocal() as db_session:
         ai_today = usage.today(db_session)
         funnel = _funnel_7d(db_session)
-    # Names of missing settings only, never a value: the address is public.
-    missing = [name for name, ok in (("JWT_SECRET", security.JWT_SECRET_FROM_ENV),) if not ok]
-    return {"status": "ok", "db": "ok", "commit": BUILD_COMMIT, "ai_today": ai_today,
-            "funnel_7d": funnel, "email": email_service.delivery_status()["state"],
-            "config": "ok" if not missing else "missing: " + ", ".join(missing)}
+    return {"ai_today": ai_today, "funnel_7d": funnel,
+            "email": email_service.delivery_status()["state"]}
 
 
 def _funnel_7d(db: Session) -> dict:

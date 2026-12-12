@@ -13,7 +13,7 @@ os.environ["TRUSTED_PROXY_HOPS"] = "0"
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from conftest import phone_for_test_account  # noqa: E402
+from conftest import admin_stats, phone_for_test_account  # noqa: E402
 import rate_limit  # noqa: E402
 import server  # noqa: E402
 import usage  # noqa: E402
@@ -107,7 +107,7 @@ def test_a_cap_of_zero_means_no_cap(monkeypatch):
 
 def test_healthz_shows_the_days_spend():
     _ask()
-    body = client.get("/healthz").json()
+    body = admin_stats(client)
     assert body["ai_today"]["calls"] == 1 and body["ai_today"]["tokens"] == 1000
     assert body["ai_today"]["cap"] == 3_000_000
 
@@ -166,9 +166,9 @@ def test_recording_failures_are_visible_in_healthz(monkeypatch):
     def boom(db, resp):
         raise RuntimeError("database hiccup")
     monkeypatch.setattr(usage, "_record", boom)
-    before = client.get("/healthz").json()["ai_today"]["record_failures"]
+    before = admin_stats(client)["ai_today"]["record_failures"]
     _ask()
-    assert client.get("/healthz").json()["ai_today"]["record_failures"] == before + 1
+    assert admin_stats(client)["ai_today"]["record_failures"] == before + 1
 
 
 def _signed_in():

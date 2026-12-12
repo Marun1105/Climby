@@ -174,7 +174,9 @@ Optional: `DATABASE_URL` (otherwise SQLite), `RESEND_API_KEY` and `RESEND_FROM`
 AI budget in tokens; default 3,000,000, 0 for none), `AZURE_SPEECH_KEY` and
 `AZURE_SPEECH_REGION` (online voices; use an EU region such as `westeurope`),
 `TTS_DAILY_CHARS` and `TTS_USER_DAILY_CHARS` (the whole app's and one person's
-daily budget for online voices; defaults 16,000 and 4,000).
+daily budget for online voices; defaults 16,000 and 4,000), `SUPPORT_INBOX` (where
+problem reports go), `ADMIN_STATS_KEY` (24+ characters; turns on `/admin/stats`),
+`CORS_EXTRA_ORIGINS` (a web address allowed to call the API besides the desktop app).
 
 `python seed_demo_accounts.py` makes a student, a parent and a teacher account on
 the local database, so every screen can be opened without registering.
@@ -206,7 +208,9 @@ worker caching every local script, and the backend address pointing at productio
 **Pushing to `main` deploys the backend** through the GitHub Action in
 `.github/workflows/deploy-backend.yml`. A build can take several minutes; the old
 version keeps serving until the new one is ready. Unfinished work belongs on a
-branch. `/healthz` reports the database and the day's AI usage.
+branch. `/healthz` publicly reports only that the server and database are up, the build
+and whether a setting is missing; the day's AI usage, sign-ups and mail delivery
+are at `/admin/stats` with the `X-Admin-Key` header.
 
 The desktop app is a separate step — see [`desktop/RELEASE.md`](desktop/RELEASE.md):
 bump the version in `desktop/package.json`, build, confirm `latest.yml` describes

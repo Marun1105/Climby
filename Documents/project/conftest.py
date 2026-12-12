@@ -14,6 +14,7 @@ import os
 import hashlib
 
 os.environ["ANTHROPIC_API_KEY"] = "sk-test-never-real"
+os.environ.setdefault("ADMIN_STATS_KEY", "test-admin-key-test-admin-key")
 
 import pytest  # noqa: E402
 
@@ -76,3 +77,10 @@ def ask_as_a_student(client, request):
     client.headers.update(student_headers(f"{name}@tutor.test"))
     yield
     client.headers.pop("Authorization", None)
+
+
+def admin_stats(client) -> dict:
+    """What the owner sees at /admin/stats (SEC-21)."""
+    res = client.get("/admin/stats", headers={"X-Admin-Key": os.environ["ADMIN_STATS_KEY"]})
+    assert res.status_code == 200, res.text
+    return res.json()
