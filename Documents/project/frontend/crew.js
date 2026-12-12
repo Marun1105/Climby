@@ -178,9 +178,11 @@ const Crew = (() => {
       </div>
       <div class="crew-hud">
         <h1 class="visually-hidden" data-i18n="nav.crew">${esc(t('nav.crew'))}</h1>
-        <p id="crewHeadline" class="crew-headline"></p>
-        <div id="crewWeek" class="crew-week">
-          <span class="crew-pill is-dark" id="crewWeekPill"></span>
+        <div class="crew-top">
+          <p id="crewHeadline" class="crew-headline"></p>
+          <div id="crewWeek" class="crew-week">
+            <span class="crew-pill is-dark" id="crewWeekPill"></span>
+          </div>
         </div>
         <button id="crewWallet" class="crew-wallet" type="button">
           ${holdSvg(3)}<span id="crewWalletCount">0</span><small data-i18n="crew.holds">${esc(t('crew.holds'))}</small>
@@ -361,12 +363,33 @@ const Crew = (() => {
     return out;
   }
 
+  // Two lines, never more (UI-02): a long name shrinks the type until each
+  // line fits beside the points counter. Only past the smallest size does a
+  // line wrap, and then it wraps evenly. The slant pushes the top line right
+  // by about a sixth of the headline's height, so that is kept free too.
+  const HEADLINE_SMALLEST = 0.55;
+  function fitHeadline() {
+    const h = $('crewHeadline');
+    if (!h) return;
+    h.style.removeProperty('--hl-fit');
+    h.classList.remove('is-wrapping');
+    const lines = [...h.querySelectorAll('.crew-headline-line')];
+    if (!lines.length || !h.clientWidth) return;
+    const widest = Math.max(...lines.map(l => l.scrollWidth));
+    const room = h.clientWidth - 0.16 * h.offsetHeight;
+    if (widest <= room) return;
+    const fit = room / widest;
+    h.style.setProperty('--hl-fit', Math.max(HEADLINE_SMALLEST, fit).toFixed(3));
+    if (fit < HEADLINE_SMALLEST) h.classList.add('is-wrapping');
+  }
+
   function showHeadline(i, animate) {
     const h = $('crewHeadline');
     const list = headlines();
     const [a, b] = list[i % list.length];
     const put = () => {
       h.innerHTML = `<span class="crew-headline-line">${esc(a)}</span><span class="crew-headline-line crew-hl-accent">${esc(b)}</span>`;
+      fitHeadline();
       h.classList.remove('is-swapping');
       h.classList.remove('is-in'); void h.offsetWidth; h.classList.add('is-in');
     };
@@ -1132,7 +1155,7 @@ const Crew = (() => {
     let resizeTimer = 0;
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => { if (visible() && data) render(data); }, 250);
+      resizeTimer = setTimeout(() => { if (visible() && data) { render(data); fitHeadline(); } }, 250);
     });
     if (!$('view-crew').classList.contains('hidden')) shown();
   }
