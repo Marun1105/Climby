@@ -4,6 +4,7 @@
 # browser leg happens in the real browser, not an embedded webview: Google rejects
 # those outright, precisely so that an app cannot read its users' passwords.
 import hashlib
+import logging
 import os
 
 import re
@@ -25,6 +26,8 @@ from auth import _email_matches, normalize_email
 from db import get_db
 from models import OAuthIdentity, SignInHandoff, User
 from schemas import UserOut
+
+log = logging.getLogger("climby.oauth")
 
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
@@ -64,7 +67,7 @@ def verify_google_id_token(raw: str) -> dict:
             issuer=_GOOGLE_ISSUERS,
         )
     except Exception as err:  # noqa: BLE001 — every failure here means the same thing
-        print(f"[oauth] Google ID token rejected: {err!r}", flush=True)
+        log.warning(f"Google ID token rejected: {err!r}")
         raise IdentityRejected("We could not confirm your Google account. Please try again.")
 
 
@@ -274,10 +277,10 @@ def _exchange_code_for_id_token(code: str) -> str:
     except httpx.HTTPError as err:
         # A refused connection or a timeout is not an internal error, and the
         # person should not be shown one. Render sleeps; this happens.
-        print(f"[oauth] could not reach Google: {err!r}", flush=True)
+        log.warning(f"could not reach Google: {err!r}")
         raise IdentityRejected("We could not reach Google. Please try again.")
     if reply.status_code != 200:
-        print(f"[oauth] token exchange failed: {reply.status_code} {reply.text[:200]}", flush=True)
+        log.warning(f"token exchange failed: {reply.status_code} {reply.text[:200]}")
         raise IdentityRejected("We could not reach Google. Please try again.")
     return reply.json().get("id_token", "")
 

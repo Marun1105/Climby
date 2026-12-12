@@ -52,7 +52,7 @@ def _int_env(name: str, default: int) -> int:
     try:
         return int(raw.strip())
     except ValueError:
-        print(f"{name}={raw!r} не е число — ползвам {default}.")
+        log.warning(f"{name}={raw!r} не е число — ползвам {default}.")
         return default
 
 

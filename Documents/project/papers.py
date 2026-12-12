@@ -7,6 +7,7 @@
 # there. Only catalogue ids can be requested, so this is a mirror of a fixed
 # list, never a proxy for arbitrary addresses.
 import json
+import logging
 import os
 import re
 import uuid
@@ -17,6 +18,8 @@ from fastapi import APIRouter, HTTPException, Request
 from starlette.responses import FileResponse
 
 import rate_limit
+
+log = logging.getLogger("climby.papers")
 
 router = APIRouter(prefix="/papers", tags=["papers"])
 
@@ -74,7 +77,7 @@ def _fetch_to_cache(paper: dict, target: Path) -> None:
                     f.write(chunk)
         os.replace(tmp, target)
     except httpx.HTTPError as err:
-        print(f"[papers] could not fetch {paper['id']}: {err!r}", flush=True)
+        log.warning(f"could not fetch {paper['id']}: {err!r}")
         raise HTTPException(502, "Could not reach the Ministry's site. Please try again.")
     finally:
         if tmp.exists():

@@ -8,9 +8,12 @@
 #
 # The layout is table-based for the same reason. Flexbox and grid simply do not
 # exist in half of the mail clients in use.
+import logging
 import os
 
 import resend
+
+log = logging.getLogger("climby.email")
 
 RESEND_API_KEY = os.environ.get("RESEND_API_KEY")
 
@@ -127,7 +130,7 @@ def send_email(to: str, subject: str, html: str, text: str = "") -> None:
         # On a real server (DATABASE_URL is set) the body is a sign-in code and
         # the address is a child's: neither belongs in the hosting logs.
         if os.environ.get("DATABASE_URL"):
-            print(f"[email] RESEND_API_KEY is not set — nothing was sent ({subject!r} to {_mask(to)})", flush=True)
+            log.warning(f"RESEND_API_KEY is not set — nothing was sent ({subject!r} to {_mask(to)})")
         else:
             print(f"[email:dev] to {to}: {subject}\n{text or html}")
         return
@@ -148,9 +151,8 @@ def send_email(to: str, subject: str, html: str, text: str = "") -> None:
         _delivery["failed"] += 1
         _delivery["last_error"] = repr(err)[:300]
         if _looks_like_the_sandbox_wall(err):
-            print("[email] " + _SANDBOX_HINT.format(sender=FROM_EMAIL), flush=True)
-        print(f"[email] delivery to {_mask(to)} FAILED "
-              f"({_delivery['failed']} so far): {err!r}", flush=True)
+            log.error(_SANDBOX_HINT.format(sender=FROM_EMAIL))
+        log.error(f"delivery to {_mask(to)} FAILED ({_delivery['failed']} so far): {err!r}")
 
 
 def send_verification_email(to: str, code: str) -> None:

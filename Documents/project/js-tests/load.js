@@ -14,10 +14,11 @@ const { JSDOM } = require('jsdom');
 const FRONTEND = path.join(__dirname, '..', 'frontend');
 
 // files: paths under frontend/, run in order. globals: extra names on window.
+// url: the page's address, for a script that reads location.
 // Returns the window; window.get('Net') reads a top-level name a script
 // declared with const (those live in the script scope, not on window).
-function load(files, globals = {}) {
-  const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>', { runScripts: 'outside-only' });
+function load(files, globals = {}, url = 'http://localhost/') {
+  const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>', { runScripts: 'outside-only', url });
   const win = dom.window;
   Object.assign(win, globals);
   const ctx = dom.getInternalVMContext();

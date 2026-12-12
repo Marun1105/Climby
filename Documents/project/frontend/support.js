@@ -112,7 +112,7 @@ const Support = (() => {
     $('helpMenuBtn').addEventListener('click', () => AccountUI.open('setHelp'));
   }
 
-  return { init, version };
+  return { init, version, platform };
 })();
 
 window.Support = Support;

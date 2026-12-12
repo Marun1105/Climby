@@ -7,10 +7,14 @@
 from dotenv import load_dotenv
 load_dotenv()  # трябва да е преди другите импорти, за да заредят env променливите навреме
 
+import logs  # JSON log lines with a request id (GAP-03); first, so every module's logger uses it
+logs.setup()
+
 import base64
 import binascii
 import json
 import hmac
+import logging
 import os
 import re
 from datetime import date, datetime, timedelta, timezone
@@ -53,6 +57,7 @@ import support
 import tasks
 import relay
 import usage
+import client_errors
 from db import Base, SessionLocal, engine, get_db
 from models import FocusSession, ProblemBrief, ScanHistory, Task, User
 from schemas import image_media_type
@@ -60,6 +65,8 @@ from prompts import (  # the text ClimbAI is given; see prompts.py
     FULL_SOLUTIONS, SYSTEM, NOTATION, APP_MAP, TASK_OFFER,
     SMART_ACTIONS, SOLVED_MARK, SURFACE, STUDENT_CONTEXT, GRADE_REGISTER,
 )
+
+log = logging.getLogger("climby.server")
 
 app = FastAPI()
 # The SDK's own defaults are a ten-minute timeout and two retries: a stuck call
@@ -81,8 +88,9 @@ with migrations.schema_lock():
     migrations.create_schema(Base.metadata)
     _applied = migrations.run()
 if _applied:
-    print("migrations applied:", ", ".join(_applied))
+    log.info("migrations applied: %s", ", ".join(_applied))
 
+app.include_router(client_errors.router)
 app.include_router(auth.router)
 app.include_router(tasks.router)
 app.include_router(planner.router)
@@ -211,6 +219,10 @@ app.add_middleware(retention.SweepDailyMiddleware)
 
 # Outermost, so the 413 and CORS refusals carry the headers too (SEC-20).
 app.add_middleware(web_security.SecurityHeadersMiddleware)
+
+# Outside even that: every response, refusals included, gets an X-Request-ID,
+# and one access line without the query string (GAP-03, logs.py).
+app.add_middleware(logs.RequestIdMiddleware)
 
 
 # Колко голяма е ЕДНА истинска снимка. frontend/scanner.js свива всяка страница до
@@ -429,7 +441,7 @@ def healthz():
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
     except Exception as err:  # noqa: BLE001 — каквото и да е, отвън е едно и също
-        print(f"[healthz] базата не отговаря: {err!r}")
+        log.error(f"базата не отговаря: {err!r}")
         return JSONResponse({"status": "degraded", "db": "down"}, status_code=503)
     # Public, so only what a status page shows (SEC-21): alive, database,
     # which build, and whether a required setting is missing (its name, never
@@ -484,7 +496,7 @@ def _funnel_7d(db: Session) -> dict:
                 ScanHistory.user_id.in_(new.subquery().select())).distinct().count(),
         }
     except Exception as err:  # noqa: BLE001
-        print(f"[healthz] funnel counts failed: {err!r}", flush=True)
+        log.warning(f"funnel counts failed: {err!r}")
         return {}
 
 
@@ -872,7 +884,7 @@ def _sweep_guest_briefs(db: Session) -> None:
             db.rollback()
         except Exception:  # noqa: BLE001
             pass
-        print(f"[ask] could not sweep the ownerless briefs: {err!r}", flush=True)
+        log.warning(f"could not sweep the ownerless briefs: {err!r}")
 
 
 def _read_pages(db: Session, body: "Ask", user: Optional[User], lang: str):
@@ -892,7 +904,7 @@ def _read_pages(db: Session, body: "Ask", user: Optional[User], lang: str):
         fields, resp = relay.read_pages(reader_client, image_blocks, body.question, lang,
                                         grade=getattr(user, "grade", None) if user else None)
     except Exception as err:  # noqa: BLE001 — every failure means the same thing here
-        print(f"[ask] reader failed, the tutor reads the photos instead: {err!r}", flush=True)
+        log.warning(f"reader failed, the tutor reads the photos instead: {err!r}")
         return None
     usage.record(db, resp)
     _sweep_guest_briefs(db)
@@ -903,7 +915,7 @@ def _read_pages(db: Session, body: "Ask", user: Optional[User], lang: str):
         db.refresh(brief)
     except Exception as err:  # noqa: BLE001
         db.rollback()
-        print(f"[ask] could not store the brief: {err!r}", flush=True)
+        log.warning(f"could not store the brief: {err!r}")
         return None
     return brief
 
@@ -1115,14 +1127,14 @@ def ask(
     except APIError:
         raise HTTPException(502, ASK_ERROR_MESSAGE[lang])
     except Exception as err:  # noqa: BLE001 — a timeout, a broken connection: same kind answer
-        print(f"[ask] tutor call failed: {err!r}", flush=True)
+        log.exception(f"tutor call failed: {err!r}")
         raise HTTPException(502, TUTOR_ERROR_MESSAGE[lang])
     usage.record(db, resp)
     # How the answer ended matters: a refusal or an answer with nothing in it
     # used to go out as HTTP 200 with empty text and was saved to history.
     stop = getattr(resp, "stop_reason", None)
     if stop == "refusal" or not relay.answer_text(resp).strip():
-        print(f"[ask] tutor gave no usable answer (stop_reason={stop})", flush=True)
+        log.warning(f"tutor gave no usable answer (stop_reason={stop})")
         raise HTTPException(502, TUTOR_ERROR_MESSAGE[lang])
     # Only what comes after the last tool round-trip: the model sometimes announces
     # the consultation first ("let me consult on the best method"), and that
@@ -1152,7 +1164,7 @@ def ask(
             db.commit()
         except Exception as err:  # noqa: BLE001
             db.rollback()
-            print(f"[ask] could not save to history: {err!r}", flush=True)
+            log.warning(f"could not save to history: {err!r}")
 
     return {
         "answer": answer, "suggestions": suggestions, "solved": solved,

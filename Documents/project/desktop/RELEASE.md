@@ -217,7 +217,12 @@ separate copy; check how long it is on your plan.
      with `?sslmode=require`;
    - `BACKUP_PASSPHRASE`: at least 24 characters. Keep it in your password
      manager. The repository is public, so its artifacts can be downloaded by
-     anyone signed in to GitHub: the passphrase is the only lock.
+     anyone signed in to GitHub: the passphrase is the only lock;
+   - optional, `BACKUP_HEALTHCHECK_URL`: the ping URL of a free check at
+     healthchecks.io, set to expect one ping a day with a few hours' grace.
+     It emails you when a backup fails, and also when none ran at all: GitHub
+     switches a public repository's schedules off after 60 days without a
+     commit, and a red run can't show what never started.
 3. Actions → *Database backup* → Run workflow, and check it goes green.
 
 Until both secrets exist the nightly run fails on purpose, so a missing

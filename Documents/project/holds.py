@@ -9,6 +9,7 @@
 # workers can never pay twice. Earning is best effort: a failure here must
 # never cost the student the thing they actually did (the answer, the task,
 # the session), so callers wrap it and carry on.
+import logging
 from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import func
@@ -16,6 +17,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from models import FocusSession, HoldEntry, User
+
+log = logging.getLogger("climby.holds")
 
 # Plenty of them, often: the counter is meant to keep climbing. (Owner,
 # 2026-10-19: more holds, not fewer — "more and more points".)
@@ -134,7 +137,7 @@ def safely(db: Session, label: str, fn, *args) -> int:
         with db.begin_nested():
             return fn(db, *args)
     except Exception as err:  # noqa: BLE001 — the student's work matters more than the holds
-        print(f"[holds] {label}: {err!r}", flush=True)
+        log.warning(f"{label}: {err!r}")
         return 0
 
 

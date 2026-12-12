@@ -94,3 +94,16 @@ def test_ci_also_runs_on_postgres_and_runs_the_js_tests():
     runs = " ".join(step.get("run") or "" for step in js["steps"])
     assert "npm ci --ignore-scripts" in runs and "npm test" in runs
     assert (Path(__file__).resolve().parent / "js-tests" / "package-lock.json").is_file()
+
+
+def test_the_backup_pings_its_dead_man_switch_only_when_one_is_set():
+    """GAP-03: a backup that silently stops running must alert someone. The
+    ping runs even after a failure, and skips while the secret is unset so the
+    job doesn't fail before the user has set it."""
+    flow = yaml.safe_load((WORKFLOWS[0].parent / "db-backup.yml").read_text(encoding="utf-8"))
+    steps = flow["jobs"]["dump"]["steps"]
+    ping = steps[-1]
+    assert ping["name"] == "Tell the dead-man switch" and ping["if"] == "always()"
+    assert ping["env"]["PING"] == "${{ secrets.BACKUP_HEALTHCHECK_URL }}"
+    assert 'if [ -z "$PING" ]' in ping["run"] and "exit 0" in ping["run"] and '$PING/fail' in ping["run"]
+    assert all("BACKUP_HEALTHCHECK_URL" not in str(s.get("env", {})) for s in steps[:-1])

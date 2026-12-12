@@ -13,6 +13,10 @@
 # Secrets (Settings > Secrets and variables > Actions):
 #   BACKUP_DATABASE_URL  a read-only role on the direct (not -pooler) Neon host
 #   BACKUP_PASSPHRASE    at least 24 characters, kept in your password manager
+#   BACKUP_HEALTHCHECK_URL  optional: a healthchecks.io ping URL. It is pinged
+#                        when a backup succeeds and told when one fails, and it
+#                        emails you when no ping arrives at all (GAP-03): a
+#                        schedule GitHub switched off says nothing otherwise.
 name: Database backup
 
 on:
@@ -94,3 +98,14 @@ jobs:
           retention-days: 14
           compression-level: 0
           if-no-files-found: error
+
+      # Last, and even after a failure. Skipped while the secret is not set.
+      - name: Tell the dead-man switch
+        if: always()
+        env:
+          PING: ${{ secrets.BACKUP_HEALTHCHECK_URL }}
+          OUTCOME: ${{ job.status }}
+        run: |
+          if [ -z "$PING" ]; then echo "BACKUP_HEALTHCHECK_URL is not set; no ping."; exit 0; fi
+          if [ "$OUTCOME" = "success" ]; then url="$PING"; else url="$PING/fail"; fi
+          curl -fsS -m 10 --retry 3 -o /dev/null "$url" || echo "::warning::The healthcheck ping did not go through."

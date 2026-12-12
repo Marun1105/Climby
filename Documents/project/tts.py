@@ -12,6 +12,7 @@
 # cap for everyone (Azure's free tier is 500,000 characters a month), and a
 # small cache so the same sentence is never paid for twice.
 import hashlib
+import logging
 import os
 import threading
 from collections import OrderedDict
@@ -27,6 +28,8 @@ from pydantic import BaseModel, Field
 import rate_limit
 from auth import get_current_user
 from models import User
+
+log = logging.getLogger("climby.tts")
 
 router = APIRouter(prefix="/tts", tags=["tts"])
 
@@ -188,7 +191,7 @@ def speak(body: SpeakIn, request: Request, user: User = Depends(get_current_user
             audio = _synthesize(body.voice, text, rate)
         except Exception as err:  # noqa: BLE001 — any failure means: use the computer's voice
             _refund(user.id, len(text))
-            print(f"[tts] {err!r}", flush=True)
+            log.warning(f"{err!r}")
             raise HTTPException(502, "The online voice is not answering.")
         _remember(key, audio)
     return Response(content=audio, media_type="audio/mpeg",
