@@ -99,7 +99,7 @@
     <div id="authIntro" class="explainer">
       <strong data-i18n="auth.why">Защо трябва да влезеш:</strong> <span data-i18n="auth.entryWhyBody">за да пазим чеклиста и историята ти в акаунт, видими от всяко устройство.</span>
     </div>
-    <p id="authSecurityNote" class="auth-security-note" data-i18n="auth.securityNote">Връзката е защитена с HTTPS, а паролите се пазят като еднопосочни хешове. Данните в акаунта не са криптирани от край до край — Climby трябва да ги обработва, за да работи.</p>
+    <p id="authSecurityNote" class="auth-security-note" data-i18n="auth.securityNote">Паролите се пазят като еднопосочни хешове, а връзката е криптирана.</p>
 
     <form novalidate id="loginForm" class="auth-form">
       <div class="field">
@@ -174,7 +174,7 @@
         <label class="remember-row terms-row">
           <input id="registerTerms" type="checkbox">
           <span class="remember-box"></span>
-          <span><span data-i18n="auth.termsAgree">I agree to the</span> <a href="https://marun1105.github.io/Climby/terms.html" target="_blank" rel="noopener" data-i18n="auth.termsLink">Terms</a> <span data-i18n="auth.termsAnd">and the</span> <a href="https://marun1105.github.io/Climby/privacy.html" target="_blank" rel="noopener" data-i18n="privacy.link">Privacy policy</a><span data-i18n="auth.termsUnder14">. Under 14, Climby asks a parent to agree too, by email.</span></span>
+          <span><span data-i18n="auth.termsAgree">I agree to the</span> <a href="https://marun1105.github.io/Climby/terms.html" target="_blank" rel="noopener" data-i18n="auth.termsLink">Terms</a> <span data-i18n="auth.termsAnd">and the</span> <a href="https://marun1105.github.io/Climby/privacy.html" target="_blank" rel="noopener" data-i18n="privacy.link">Privacy policy</a><span data-i18n="auth.termsUnder14">. Under 14, ClimbAI also waits for a parent to agree, by email.</span></span>
         </label>
         <p class="consent-safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span data-i18n="auth.consentSafe">Your information is safe: sent over a protected connection, never sold, and yours to download or delete.</span></p>
       </div>
@@ -209,7 +209,7 @@
       <label class="remember-row terms-row">
         <input id="roleTerms" type="checkbox">
         <span class="remember-box"></span>
-        <span><span data-i18n="auth.termsAgree">I agree to the</span> <a href="https://marun1105.github.io/Climby/terms.html" target="_blank" rel="noopener" data-i18n="auth.termsLink">Terms</a> <span data-i18n="auth.termsAnd">and the</span> <a href="https://marun1105.github.io/Climby/privacy.html" target="_blank" rel="noopener" data-i18n="privacy.link">Privacy policy</a><span data-i18n="auth.termsUnder14">. Under 14, Climby asks a parent to agree too, by email.</span></span>
+        <span><span data-i18n="auth.termsAgree">I agree to the</span> <a href="https://marun1105.github.io/Climby/terms.html" target="_blank" rel="noopener" data-i18n="auth.termsLink">Terms</a> <span data-i18n="auth.termsAnd">and the</span> <a href="https://marun1105.github.io/Climby/privacy.html" target="_blank" rel="noopener" data-i18n="privacy.link">Privacy policy</a><span data-i18n="auth.termsUnder14">. Under 14, ClimbAI also waits for a parent to agree, by email.</span></span>
       </label>
       <p id="roleTermsError" class="auth-error hidden" data-i18n="auth.termsNeeded">Please tick the box to agree first.</p>
       <button class="btn-primary role-choice" type="button" data-role="student"
@@ -1030,7 +1030,7 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 6.5h11M9.5 12h11M9.5 17.5h11"/><path d="m3 6.5 1.4 1.4L7 5.4"/><path d="m3 12 1.4 1.4L7 10.9"/><path d="m3 17.5 1.4 1.4L7 16.4"/></svg>
       <span><strong data-i18n="home.startRoute">Write down your homework</strong><span data-i18n="home.startRouteHint">Homework puts the most urgent first.</span></span>
     </button>
-    <button type="button" class="home-start-item" id="homeStartChat">
+    <button type="button" class="home-start-item" id="homeStartChat" data-ai-only>
       <span class="spark climbai-mark" aria-hidden="true"></span>
       <span><strong class="ai-name" data-i18n="home.startChat">Ask ClimbAI anything</strong><span data-i18n="home.startChatHint">A word, a rule, a problem — typed, no photo.</span></span>
     </button>
@@ -1265,7 +1265,8 @@
         </div>
         <div>
           <label for="taskDeadline" data-i18n="checklist.deadlineLabel">Срок</label>
-          <input id="taskDeadline" type="date">
+          <input id="taskDeadline" type="date" aria-describedby="taskDeadlineText">
+          <small id="taskDeadlineText" class="task-deadline-text" aria-live="polite"></small>
         </div>
       </div>
 
@@ -1593,7 +1594,7 @@
 
 <!-- ClimbAI from anywhere: a circle in the corner of every screen except its
      own, and never over the focus camera. -->
-<button id="aiFab" class="ai-fab hidden" type="button" data-i18n-aria="chat.open" aria-label="Chat with ClimbAI" aria-expanded="false" aria-controls="chatPanel">
+<button id="aiFab" class="ai-fab hidden" data-ai-only type="button" data-i18n-aria="chat.open" aria-label="Chat with ClimbAI" aria-expanded="false" aria-controls="chatPanel">
   <span class="climbai-mark climbai-mark--color" aria-hidden="true"></span>
 </button>
 <!-- The chat the corner circle opens: ClimbAI from any screen, no photo needed. -->

@@ -547,7 +547,9 @@ body {
     radial-gradient(55vw 45vh at 100% 100%, var(--ambient-b), transparent 70%),
     var(--bg);
   display: flex;
-  align-items: center;
+  /* "safe": a card taller than the window starts at the top and scrolls,
+     instead of being centred with its top cut off above the window */
+  align-items: safe center;
   justify-content: center;
   padding: 24px;
   overflow-y: auto;
@@ -1121,6 +1123,9 @@ a.btn-secondary { display: inline-flex; align-items: center; text-decoration: no
    лентата с миниатюри, появила се грешка) местеше цялата страница и бутонът
    бягаше изпод пръста по средата на натискането. Затова остава само там. */
 .view:has(> .auth-gate-simple:not(.hidden)) { margin-block: auto; }
+/* A phone keeps its page header at the top, like every other screen: centred,
+   it left a third of the screen empty above the title. */
+@media (max-width: 700px) { .view:has(> .auth-gate-simple:not(.hidden)) { margin-block: 0; } }
 
 /* ---------- заглавие на екрана ---------- */
 /* На телефон единственото, което казваше на ученика къде се намира, беше
@@ -4357,7 +4362,9 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
   gap: 12px;
   margin-top: 10px;
 }
-@media (max-width: 900px) { .home-start-row { grid-template-columns: 1fr; } }
+/* a guest sees two: ClimbAI is for accounts (decision 8) */
+.is-guest .home-start-row { grid-template-columns: repeat(2, 1fr); }
+@media (max-width: 900px) { .home-start-row, .is-guest .home-start-row { grid-template-columns: 1fr; } }
 .home-start-item {
   flex: none;
   display: flex;
@@ -6161,3 +6168,7 @@ html[data-reading="easy"] .chat-msg p { max-width: 58ch; }
   #entryCameraBtn::after { display: none; }
   .entry-paste-hint { text-align: center; }
 }
+
+/* the chosen deadline in words, under the browser's date box */
+.task-deadline-text { display: block; min-height: 1.3em; margin-top: 4px; font-size: 12.5px; color: var(--text-dim); }
+.task-deadline-text::first-letter { text-transform: uppercase; }
