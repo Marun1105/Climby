@@ -186,6 +186,8 @@ class UserOut(BaseModel):
     has_password: bool = False
     # True once "student, parent or teacher" has been answered; it is not asked again.
     role_locked: bool = False
+    # True once the first-sign-in questions were finished or skipped.
+    onboarded: bool = False
     grade: Optional[int] = None
     birth_year: Optional[int] = None
     birth_month: Optional[int] = None

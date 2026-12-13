@@ -310,3 +310,13 @@ def test_country_and_school_are_saved_and_exported():
     assert client.patch("/account/profile", json={"grade": 8}, headers=h).json()["school"] == "ОУ „Васил Левски“"
     exported = client.get("/account/export", headers=h).json()
     assert "Bulgaria" in str(exported) and "Васил Левски" in str(exported)
+
+
+def test_the_first_run_questions_are_remembered_on_the_account():
+    """They came back on every new device for anyone who skipped them all."""
+    _, h = _login("onboarded@example.com")
+    assert client.get("/auth/me", headers=h).json()["onboarded"] is False
+    res = client.post("/account/onboarded", headers=h)
+    assert res.status_code == 200 and res.json()["onboarded"] is True
+    assert client.post("/account/onboarded", headers=h).status_code == 200      # again is fine
+    assert client.get("/auth/me", headers=h).json()["onboarded"] is True

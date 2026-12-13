@@ -1816,11 +1816,15 @@ def test_google_sign_in_swaps_a_one_time_code_for_the_session():
 
 
 def test_students_are_asked_their_age_and_young_ones_wait_for_a_parent():
-    """PRI-03: one gate, above the app, that cannot be skipped."""
+    """PRI-03, then "block only ClimbAI": the card opens on the way into
+    ClimbAI and can be put away; the ClimbAI page says it waits."""
     read = lambda name: open(os.path.join(FRONTEND, name), encoding="utf-8").read()
     gate = read("agegate.js")
     assert "/account/age" in gate and "/account/birth" in gate and "purpose=account" in gate
-    assert "Escape" not in gate, "the gate is not skippable"
+    assert "blocksAI" in gate and "AgeGate.blocksAI()" in read("chat.js")
+    assert "data-ai-wait-open" in read("index.html")
+    assert ".ai-waiting:not(.is-guest) #view-tutor [data-ai-only]" in read("style.css")
+    assert "'/account/birth'" in read("onboarding.js"), "the first-run questions ask the age"
     html = read("index.html")
     assert 'id="ageGate"' in html and '<script src="agegate.js"></script>' in html
     i18n = read("i18n.js")

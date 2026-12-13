@@ -93,6 +93,9 @@ class User(Base):
     # password sign-up starts as a student and answers in the first-sign-in
     # questions, a Google one on the sign-in screen.
     role_chosen_at = Column(DateTime(timezone=True), nullable=True)
+    # When the first-sign-in questions were finished or skipped. Kept on the
+    # account, not the browser: they used to come back on every new device.
+    onboarded_at = Column(DateTime(timezone=True), nullable=True)
     is_email_verified = Column(Boolean, default=False, nullable=False)
     is_phone_verified = Column(Boolean, default=False, nullable=False)
     # Версия на сесиите. Вдига се при смяна на паролата и с това всички издадени
@@ -105,6 +108,11 @@ class User(Base):
     def has_password(self) -> bool:
         """Read by UserOut. An account made with Google has none until it sets one."""
         return bool(self.password_hash)
+
+    @property
+    def onboarded(self) -> bool:
+        """Read by UserOut: the first-sign-in questions are not asked again."""
+        return self.onboarded_at is not None
 
     @property
     def role_locked(self) -> bool:

@@ -1,13 +1,14 @@
 // agegate.js — the month and year of birth, and a parent's yes below 14 (PRI-03).
 //
-// Every student account is asked once for a month and year of birth. Below 14
-// a parent has to allow Climby before ClimbAI answers: the student types a
-// parent's email, the parent opens the link beside them and types the code
-// shown here. The server refuses the tutor until then (ages.py), so this card
-// is the explanation, not the lock.
+// Every student account is asked once for a month and year of birth (the
+// first-run questions ask it; this card asks anyone who skipped). Below 14 a
+// parent has to allow ClimbAI: the student types a parent's email, the parent
+// opens the link beside them and types the code shown here. The server refuses
+// the AI until then (ages.py), so this card is the explanation, not the lock.
 //
-// It cannot be skipped. It waits for the sign-in screen and the first-run
-// questions to close, so it never covers them; parents and teachers never see it.
+// Only ClimbAI waits. The rest of the app (homework, focus, friends) works as
+// usual; the card opens when the student goes to ClimbAI, and "Not now" closes
+// it again. Parents and teachers never see it.
 const AgeGate = (() => {
   const $ = id => document.getElementById(id);
   const BACKEND = window.CLIMBY_BACKEND;
@@ -23,8 +24,10 @@ const AgeGate = (() => {
 
   let poll = 0;
   let checking = false;
-  // 'unknown' until a check has answered, 'open' while the card shows, 'clear'
-  // when there is nothing to ask. The tour's offer waits for 'clear'.
+  let pending = null;    // the server's answer while ClimbAI waits, else null
+  let wanted = false;    // the student went to ClimbAI before the answer came
+  // 'unknown' until a check has answered, then 'clear' (the tour's offer waits
+  // for it) — also while ClimbAI waits, because nothing else does.
   let gateState = 'unknown';
   function settle() {
     if (gateState === 'clear') return;
@@ -87,25 +90,41 @@ const AgeGate = (() => {
       || (entry && !entry.classList.contains('hidden'));
   }
 
+  function setPending(state) {
+    pending = state && state.status !== 'ok' ? state : null;
+    document.documentElement.classList.toggle('ai-waiting', !!pending);
+  }
+
   async function check() {
-    if (!window.Auth || !Auth.isLoggedIn() || Auth.getRole() !== 'student') { close(); settle(); return; }
+    if (!window.Auth || !Auth.isLoggedIn() || Auth.getRole() !== 'student') { setPending(null); close(); settle(); return; }
     if (waiting()) { if (!isOpen()) gateState = 'unknown'; return; }
     if (checking) return;
-    if (!isOpen()) gateState = 'unknown';
     checking = true;
     const r = await api('/account/age');
     checking = false;
     // asleep or offline: the server still refuses the tutor; don't hold up the rest
-    if (!r.ok) { if (!isOpen()) settle(); return; }
-    paint(r.data);
+    if (!r.ok) { settle(); return; }
+    setPending(r.data);
+    settle();
+    if (!pending) { if (isOpen() && !$('ageGate').classList.contains('is-done')) close(); return; }
+    if (isOpen() || wanted) { wanted = false; paint(pending); }
   }
 
   function paint(state) {
-    if (!state || state.status === 'ok') { close(); settle(); return; }
-    gateState = 'open';
+    if (!state || state.status === 'ok') { close(); return; }
     show();
     if (state.status === 'needs_birth') birthStep();
     else parentStep(state.check || { status: 'none' });
+  }
+
+  // Called on the way into ClimbAI (the chat, the ClimbAI page). True when
+  // ClimbAI waits: the card is shown instead and the caller stops there.
+  function blocksAI() {
+    if (!window.Auth || !Auth.isLoggedIn() || Auth.getRole() !== 'student') return false;
+    if (gateState === 'unknown') { wanted = true; check(); return false; }
+    if (!pending) return false;
+    if (!isOpen()) paint(pending);
+    return true;
   }
 
   function card(iconName, titleKey, bodyHtml, inner, vars) {
@@ -125,13 +144,14 @@ const AgeGate = (() => {
     msg.classList.toggle('hidden', !text);
   }
 
+  // Nothing else waits, so the card can always be put away.
   function signOutLink() {
-    return `<button class="btn-link" type="button" data-act="signout">${esc(t('age.signOut'))}</button>`;
+    return `<button class="btn-link" type="button" data-act="later">${esc(t('age.notNow'))}</button>`;
   }
 
   function wire(c) {
-    const out = c.querySelector('[data-act="signout"]');
-    if (out) out.addEventListener('click', () => { close(); Auth.logout(true); });
+    const later = c.querySelector('[data-act="later"]');
+    if (later) later.addEventListener('click', () => close());
   }
 
   // ---------------------------------------------------------------- month and year
@@ -178,7 +198,8 @@ const AgeGate = (() => {
     if (!r.ok) { say(c, detail(r)); return; }
     const u = Auth.getUser();
     if (u && Auth.updateUser) Auth.updateUser({ ...u, birth_year: year, birth_month: month });
-    paint(r.data);
+    setPending(r.data);
+    if (pending) paint(pending); else doneStep();
   }
 
   // An age that does not fit the grade: asked again, never refused.
@@ -220,7 +241,7 @@ const AgeGate = (() => {
         if (document.visibilityState !== 'visible') return;
         const r = await api('/account/age');
         if (!r.ok || !isOpen()) return;
-        if (r.data.status === 'ok') { clearInterval(poll); doneStep(); }
+        if (r.data.status === 'ok') { clearInterval(poll); setPending(null); doneStep(); }
         else if (r.data.check && r.data.check.status === 'none') parentStep(r.data.check);
       }, 5000);
       setTimeout(() => other.focus(), 60);
@@ -252,7 +273,7 @@ const AgeGate = (() => {
         const lang = (window.I18n && I18n.get()) || 'bg';
         const r = await api('/parent-check?purpose=account', { method: 'POST', body: JSON.stringify({ email, lang }) });
         if (!r.ok) { say(c, detail(r)); form.email.focus(); return; }
-        if (r.data.status === 'allowed') { doneStep(); return; }
+        if (r.data.status === 'allowed') { setPending(null); doneStep(); return; }
         parentStep(r.data);
       });
     });
@@ -265,7 +286,10 @@ const AgeGate = (() => {
       <div class="onboarding-actions"><button class="btn-primary" type="button" data-act="start">${esc(t('age.start'))}</button></div>`);
     $('ageGate').classList.add('is-done');
     const start = c.querySelector('[data-act="start"]');
-    start.addEventListener('click', () => { $('ageGate').classList.remove('is-done'); close(); settle(); });
+    start.addEventListener('click', () => {
+      $('ageGate').classList.remove('is-done'); close();
+      if (window.Chat) Chat.open();
+    });
     setTimeout(() => start.focus(), 60);
   }
 
@@ -275,7 +299,14 @@ const AgeGate = (() => {
     const later = () => setTimeout(check, 0);   // after onboarding has had its say
     window.addEventListener('climby:auth-changed', e => {
       if (e.detail && e.detail.loggedIn) { gateState = 'unknown'; later(); }
-      else { close(); settle(); }
+      else { setPending(null); close(); settle(); }
+    });
+    // Escape puts the card away: only ClimbAI waits behind it
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) close(); });
+    // the ClimbAI page shows a short "waiting" note in place of the camera
+    // (style.css, .ai-waiting); its button opens this card
+    document.addEventListener('click', e => {
+      if (e.target.closest('[data-ai-wait-open]')) blocksAI();
     });
     // back to the app after a while: the parent may have answered, or withdrawn
     document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
@@ -289,7 +320,7 @@ const AgeGate = (() => {
   }
 
   document.addEventListener('DOMContentLoaded', init);
-  return { check, state: () => gateState };
+  return { check, blocksAI, state: () => gateState };
 })();
 
 window.AgeGate = AgeGate;

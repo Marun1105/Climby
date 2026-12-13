@@ -736,18 +736,32 @@ def verify_phone(
     return {"status": "ok"}
 
 
+def _reset_target(db: Session, channel: str, contact: str) -> Optional[User]:
+    """Whose password a reset is for. "email" also takes a username: a student
+    who forgot which address they used still knows their name, and typing it
+    used to answer "code sent" while nothing was sent. The code always goes to
+    the account's own email, never to what was typed."""
+    if channel == "email":
+        value = (contact or "").strip()
+        if "@" in value.lstrip("@"):          # "@mila" is a username, "mila@abv.bg" an address
+            return db.query(User).filter(_email_matches(value)).first()
+        name = value.lstrip("@").lower()
+        if not name:
+            return None
+        return db.query(User).filter(func.lower(User.username) == name).first()
+    if channel == "sms":
+        # An unconfirmed number proves nothing and must not change a password.
+        return db.query(User).filter(User.phone == normalize_phone(contact),
+                                     User.is_phone_verified.is_(True)).first()
+    raise HTTPException(400, "Unsupported contact method.")
+
+
 @router.post("/forgot-password")
 def forgot_password(body: ForgotPasswordRequest, request: Request, background: BackgroundTasks,
                     db: Session = Depends(get_db)):
     rate_limit.enforce(request, "forgot-password", max_calls=5, window_seconds=3600,
                         message="Too many attempts. Please wait a moment and try again.")
-    if body.channel == "email":
-        user = db.query(User).filter(_email_matches(body.contact)).first()
-    elif body.channel == "sms":
-        user = db.query(User).filter(User.phone == normalize_phone(body.contact),
-                                     User.is_phone_verified.is_(True)).first()
-    else:
-        raise HTTPException(400, "Unsupported contact method.")
+    user = _reset_target(db, body.channel, body.contact)
 
     # Не издаваме дали акаунтът съществува — винаги отговаряме успешно.
     if user:
@@ -773,15 +787,7 @@ def reset_password(body: ResetPasswordRequest, request: Request, db: Session = D
     # скрипт, а познатият код сменя паролата — тоест взима акаунта.
     rate_limit.enforce(request, "reset-password", max_calls=10, window_seconds=3600,
                         message="Too many attempts. Please wait a moment and try again.")
-    if body.channel == "email":
-        user = db.query(User).filter(_email_matches(body.contact)).first()
-    elif body.channel == "sms":
-        # Същият филтър като при forgot-password: непотвърден номер не е ничие
-        # доказателство за самоличност и не бива да сменя парола.
-        user = db.query(User).filter(User.phone == normalize_phone(body.contact),
-                                     User.is_phone_verified.is_(True)).first()
-    else:
-        raise HTTPException(400, "Unsupported contact method.")
+    user = _reset_target(db, body.channel, body.contact)
 
     BAD_CODE = ("That code is incorrect or has expired. A code stops working after "
                 "several wrong tries; request a new one and it will work.")

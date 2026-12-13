@@ -1054,8 +1054,8 @@ const Crew = (() => {
         <p class="crew-card-sub">${esc(t('crew.parentEmailSub'))}</p>
         <form class="crew-setup" novalidate>
           <label class="crew-field"><span>${esc(t('crew.parentEmailLabel'))}</span>
-            <input class="crew-input" name="email" type="email" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" required>
-            <small>${esc(t('crew.parentEmailHint'))}</small></label>
+            <input class="crew-input" name="email" type="email" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" required value="${esc((info.check && info.check.known_email) || '')}">
+            <small>${esc(t(info.check && info.check.known_email ? 'crew.parentEmailKnown' : 'crew.parentEmailHint'))}</small></label>
           <button class="crew-cheer crew-go" type="submit">${esc(t('crew.parentSend'))}</button>
           <p class="crew-card-msg" role="alert"></p>
         </form>

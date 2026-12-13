@@ -96,7 +96,17 @@ def status_for(db: Session, student_id: str, purpose: str = "friends") -> dict:
         return {"status": "allowed"}
     row = _pending(db, student_id, purpose)
     if row is None:
-        return {"status": "none"}
+        out = {"status": "none"}
+        if purpose == "friends":
+            # The parent who already allowed ClimbAI, so the child is not asked
+            # for the same address twice. The child typed it; it is theirs to see.
+            known = (db.query(ParentCheck.parent_email)
+                     .filter(ParentCheck.student_id == student_id, ParentCheck.purpose == "account",
+                             ParentCheck.confirmed_at.isnot(None), ParentCheck.withdrawn_at.is_(None))
+                     .order_by(ParentCheck.confirmed_at.desc()).first())
+            if known:
+                out["known_email"] = known[0]
+        return out
     return {"status": "pending", "code": row.code, "email": email_service._mask(row.parent_email),
             "expires_at": _aware(row.expires_at).isoformat()}
 

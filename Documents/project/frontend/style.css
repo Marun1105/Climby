@@ -6057,6 +6057,16 @@ html[data-reading="easy"] .chat-msg p { max-width: 58ch; }
 .is-guest .ai-signin { display: flex; justify-content: center; }
 .is-guest [data-ai-only] { display: none !important; }
 .tutor-signin { margin: 28px 0 16px; }
+/* Under 14, until a parent says yes: the ClimbAI page says so calmly instead of
+   offering a camera that would only be refused (agegate.js). */
+.ai-wait { display: none; }
+.ai-waiting:not(.is-guest) .ai-wait {
+  display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center;
+  margin: 28px auto 16px; max-width: 460px; padding: 22px 24px;
+  border: 1px solid var(--border); border-radius: 16px; background: var(--bg-elevated);
+}
+.ai-wait-text { margin: 0; color: var(--text-dim); line-height: 1.5; }
+.ai-waiting:not(.is-guest) #view-tutor [data-ai-only] { display: none !important; }
 .ai-signin-btn { min-width: 240px; padding: 14px 26px; font-size: 15.5px; font-weight: 700; border-radius: 14px; }
 .chat-signin { flex: 1; align-items: center; padding: 24px 18px; }
 .chat-signin .ai-signin-btn { flex: 0 0 auto; width: auto; }

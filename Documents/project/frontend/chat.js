@@ -390,6 +390,8 @@ const Chat = (() => {
   }
 
   function setOpen(next) {
+    // under 14 without a parent's yes, the age card instead (agegate.js)
+    if (next && window.AgeGate && AgeGate.blocksAI()) return;
     open = next;
     $('chatPanel').classList.toggle('hidden', !open);
     $('aiFab').setAttribute('aria-expanded', open ? 'true' : 'false');

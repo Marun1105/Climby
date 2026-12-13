@@ -26,6 +26,7 @@ const Onboarding = (() => {
     book: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 0 4 20.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 1 1.5 1.5z"/>',
     pin: '<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.6"/>',
     check: '<circle cx="12" cy="12" r="9"/><path d="m8.2 12.3 2.6 2.6 5-5.2"/>',
+    cake: '<path d="M4 20h16M5 20v-7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7"/><path d="M5 15.5c1.2 1 2.3 1 3.5 0s2.3-1 3.5 0 2.3 1 3.5 0 2.3-1 3.5 0"/><path d="M12 11V8"/><path d="M12 4.5c.9.9.9 2 0 2.6-.9-.6-.9-1.7 0-2.6z"/>',
   };
 
   function iconSvg(name) {
@@ -76,6 +77,9 @@ const Onboarding = (() => {
     if (u && u.role_locked) asked = true;
     const list = asked ? [] : ['role'];
     if (role === 'student') list.push('school');
+    // The month and year of birth used to come after "You're all set!", as a
+    // card of its own. Asked here, with the rest; ClimbAI asks again only if skipped.
+    if (role === 'student' && !(u && u.birth_year)) list.push('birth');
     list.push('place', 'heard', 'done');
     return list;
   }
@@ -116,11 +120,16 @@ const Onboarding = (() => {
   const norm = s => String(s || '').toLocaleLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const SHOWN = 40;
 
+  let comboSeq = 0;
   function combo(label, { free, onChange }) {
     const wrap = el('div', 'onboarding-field onboarding-combo');
     const title = el('label', 'onboarding-label', label);
     const input = el('input', 'onboarding-input');
     const list = el('ul', 'onboarding-options hidden');
+    // the label names the field for screen readers (it used to be the placeholder)
+    const id = 'onbCombo' + (++comboSeq);
+    input.id = id; title.htmlFor = id; list.id = id + 'List';
+    input.setAttribute('aria-controls', list.id);
     input.type = 'text'; input.autocomplete = 'off'; input.spellcheck = false;
     input.setAttribute('role', 'combobox');
     input.setAttribute('aria-autocomplete', 'list');
@@ -175,7 +184,9 @@ const Onboarding = (() => {
       input.setAttribute('aria-expanded', 'true');
     };
 
-    input.addEventListener('focus', draw);
+    // Opens when asked (a click, typing, the arrow keys), not on focus: opened
+    // on its own it covered the buttons below before anything was typed.
+    input.addEventListener('click', () => { if (list.classList.contains('hidden')) draw(); });
     input.addEventListener('input', () => {
       const had = picked;
       picked = null;
@@ -241,6 +252,58 @@ const Onboarding = (() => {
     box.appendChild(school);
   }
 
+  function drawBirth(box) {
+    const lang = bg() ? 'bg-BG' : 'en-GB';
+    const row = el('div', 'age-row');
+    const month = el('select', 'onboarding-select');
+    month.id = 'onbBirthMonth';
+    month.appendChild(new Option('—', ''));
+    for (let i = 0; i < 12; i++) month.appendChild(new Option(new Date(2000, i, 1).toLocaleString(lang, { month: 'long' }), String(i + 1)));
+    const year = el('select', 'onboarding-select');
+    year.id = 'onbBirthYear';
+    year.appendChild(new Option('—', ''));
+    const now = new Date().getFullYear();
+    for (let y = now - 5; y >= now - 30; y--) year.appendChild(new Option(String(y), String(y)));
+    if (answers.birth) { month.value = String(answers.birth.month); year.value = String(answers.birth.year); }
+    const field = (labelKey, control) => {
+      const w = el('label', 'onboarding-field');
+      w.append(el('span', 'onboarding-label', t(labelKey)), control);
+      return w;
+    };
+    row.append(field('age.month', month), field('age.year', year));
+    box.appendChild(row);
+    // a change after "Is that right?" is a new answer, asked about again
+    const reset = () => { birthConfirm = false; $('onboardingNext').textContent = t('onboarding.next'); $('onboardingError').classList.add('hidden'); };
+    month.addEventListener('change', reset);
+    year.addEventListener('change', reset);
+  }
+
+  // The age is saved on its own, at once: whether ClimbAI waits for a parent
+  // depends on it. An age that does not fit the grade is asked about, never refused.
+  let birthConfirm = false;
+  async function sendBirth() {
+    const month = Number($('onbBirthMonth').value), year = Number($('onbBirthYear').value);
+    if (!month && !year) return true;                     // not answered: ClimbAI asks later
+    const say = text => { const b = $('onboardingError'); b.textContent = text; b.classList.remove('hidden'); };
+    if (!month || !year) { say(t('age.needBoth')); return false; }
+    answers.birth = { month, year };
+    const res = await authed('/account/birth', 'POST', { birth_month: month, birth_year: year, confirm: birthConfirm })
+      .catch(() => null);
+    const data = res ? await res.json().catch(() => ({})) : {};
+    if (res && res.status === 409 && data.detail && data.detail.needs === 'confirm') {
+      const info = data.detail;
+      birthConfirm = true;
+      say(t('age.confirmBody', { age: info.age, grade: info.grade, usual: (info.grade || 0) + 6 }));
+      $('onboardingNext').textContent = t('age.itsRight');
+      return false;
+    }
+    if (!res || !res.ok) { say(typeof data.detail === 'string' ? data.detail : t('account.errGeneric')); return false; }
+    const u = user();
+    if (u) Auth.updateUser({ ...u, birth_year: year, birth_month: month });
+    if (data.status === 'needs_parent') answers.waitsForParent = true;
+    return true;
+  }
+
   let countryBox = null;
   let cityBox = null;
 
@@ -295,6 +358,7 @@ const Onboarding = (() => {
     role:   { icon: 'compass', title: 'quiz.roleTitle', body: 'quiz.roleBody' },
     school: { icon: 'book',    title: 'onb.schoolTitle', body: 'onb.schoolBody' },
     place:  { icon: 'pin',     title: 'onb.placeTitle', body: 'onb.placeBody' },
+    birth:  { icon: 'cake',    title: 'age.birthTitle', body: 'age.birthBody' },
     heard:  { icon: 'hello',   title: 'quiz.heardTitle', body: 'quiz.heardBody' },
     done:   { icon: 'check',   title: 'onb.doneTitle', body: 'onb.doneBody' },
   };
@@ -347,6 +411,9 @@ const Onboarding = (() => {
     } else if (step === 'place') {
       fields.classList.remove('hidden');
       drawPlace(fields);
+    } else if (step === 'birth') {
+      fields.classList.remove('hidden');
+      drawBirth(fields);
     }
     const first = $('onboarding').querySelector('.onboarding-choice, .quiz-grade, select, .btn-primary:not(.hidden)');
     if (first) first.focus({ preventScroll: true });
@@ -433,12 +500,26 @@ const Onboarding = (() => {
     }
   }
 
-  function next() { collect(); advance(); }
+  async function next() {
+    collect();
+    if (steps[index] === 'birth') {
+      const btn = $('onboardingNext');
+      if (btn.disabled) return;
+      btn.disabled = true;
+      let ok = false;
+      try { ok = await sendBirth(); } finally { btn.disabled = false; }
+      if (!ok) return;
+    }
+    advance();
+  }
   function skip() { advance(); }
 
   function markDone() {
     const u = user();
-    try { if (u && u.id) localStorage.setItem(DONE_KEY + u.id, '1'); } catch { /* asked again next time, at worst */ }
+    try { if (u && u.id) localStorage.setItem(DONE_KEY + u.id, '1'); } catch { /* the server remembers too */ }
+    if (u) Auth.updateUser({ ...u, onboarded: true });
+    authed('/account/onboarded', 'POST', {})
+      .then(r => r.ok ? r.json() : null).then(d => { if (d) Auth.updateUser(d); }).catch(() => {});
   }
 
   function finish() {
@@ -453,6 +534,7 @@ const Onboarding = (() => {
   // someone who went through the earlier questions is not asked again.
   function needed(u) {
     if (!u || !u.id) return false;
+    if (u.onboarded) return false;
     try { if (localStorage.getItem(DONE_KEY + u.id) === '1') return false; } catch { /* ask */ }
     return u.grade == null && !u.city && !u.country && !u.school && !u.heard_from;
   }
@@ -467,7 +549,7 @@ const Onboarding = (() => {
   function start(u) {
     role = (u && u.role) || 'student';
     answers = {};
-    saved = false; retried = false;
+    saved = false; retried = false; birthConfirm = false;
     steps = stepsFor();
     index = 0;
     open = true;

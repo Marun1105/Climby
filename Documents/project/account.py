@@ -107,6 +107,16 @@ def update_profile(
     return UserOut.model_validate(user)
 
 
+@router.post("/onboarded", response_model=UserOut)
+def mark_onboarded(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The first-sign-in questions are done (answered or skipped). Idempotent."""
+    if user.onboarded_at is None:
+        user.onboarded_at = datetime.now(timezone.utc)
+        db.commit()
+        db.refresh(user)
+    return UserOut.model_validate(user)
+
+
 # ---------------------------------------------------------------------------
 # age (PRI-03)
 # ---------------------------------------------------------------------------
