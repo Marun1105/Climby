@@ -613,7 +613,8 @@
 @container setmain (min-width: 720px) {
   .appearance-group {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(280px, 42%, 380px);
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 40%, 380px);
+    column-gap: 20px;
     align-items: start;
     overflow: visible;
   }
@@ -624,7 +625,7 @@
     grid-row: 2 / span 40;
     position: sticky;
     top: 14px;
-    padding: 14px 22px 14px 4px;
+    padding: 14px 22px 14px 0;
   }
   .appearance-group .theme-preview { aspect-ratio: 4 / 3.1; max-height: none; }
   .appearance-group .theme-gallery { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 10px; }

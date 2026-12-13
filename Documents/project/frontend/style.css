@@ -3847,6 +3847,12 @@ body.is-dragging-file #view-tutor:not(.hidden) .entry-paste-hint { color: var(--
   font: inherit; font-weight: 600; cursor: pointer; padding: 4px 6px; border-radius: 8px;
 }
 .toast-action:hover { background: var(--accent-soft); }
+.toast-close {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin: -4px -4px -4px -6px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--text-faint); cursor: pointer;
+}
+.toast-close:hover { background: var(--accent-soft); color: var(--text); }
+.toast-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .toast-good .toast-text { color: var(--accent-fg); }
 @media (prefers-reduced-motion: reduce) {
   .toast { transition: none; opacity: 1; transform: none; }
@@ -5261,7 +5267,6 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
     overflow-y: auto;
     align-self: stretch;
   }
-  .settings-nav-link.active { color: var(--text); background: var(--accent-soft); }
   #settingsOverlay .settings-main {
     max-width: none;
     margin: 0;

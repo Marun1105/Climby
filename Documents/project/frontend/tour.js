@@ -216,7 +216,7 @@ const Tour = (() => {
     // finished. The offer is made once — after that it lives in Settings.
     try { localStorage.setItem(SEEN_KEY, '1'); } catch { /* it will simply be offered again */ }
     if (window.Toast) {
-      Toast.show(t('tour.offer'), { action: { label: t('tour.offerYes'), onClick: start }, timeout: 15000 });
+      Toast.show(t('tour.offer'), { action: { label: t('tour.offerYes'), onClick: start }, timeout: 15000, offer: true });
     }
   }
 
