@@ -183,7 +183,7 @@
     </form>
 
     <form novalidate id="verifyForm" class="auth-form hidden">
-      <div class="explainer" data-i18n="auth.verifyInfo">Изпратихме ти код за потвърждение по имейл. След това ще потвърдиш и телефона си с SMS.</div>
+      <div class="explainer" data-i18n="auth.verifyInfo">Изпратихме ти код за потвърждение по имейл.</div>
       <div class="field">
         <span class="field-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="m9.5 12 2 2 3-3.5"/></svg></span>
         <input id="verifyCode" type="text" inputmode="numeric" placeholder=" " autocomplete="one-time-code">
@@ -256,46 +256,6 @@
   </div>
 </div>
 
-<!-- Three questions after the first sign-in: grade, town, how they heard of
-     Climby. The grade is the one that matters — it is what the tutor reads to
-     decide whether to sound like a picture book or a textbook. Skippable, and
-     it comes back a week later; editable any time from Settings. -->
-<div id="profileQuiz" class="settings-overlay hidden" role="dialog" aria-labelledby="profileQuizTitle">
-  <div class="settings-card quiz-card">
-    <h2 id="profileQuizTitle" data-i18n="quiz.title">A few quick questions</h2>
-    <p class="settings-note" data-i18n="quiz.why">So ClimbAI knows who it is talking to — a first-grader and a tenth-grader need different answers.</p>
-
-    <div class="quiz-q" id="quizGradeQ">
-      <span class="quiz-label" data-i18n="quiz.grade">Which grade are you in?</span>
-      <div class="quiz-grades" id="quizGrades" role="group"></div>
-    </div>
-
-    <div class="quiz-q">
-      <label class="quiz-label" for="quizCity" data-i18n="quiz.city">Where are you from?</label>
-      <input id="quizCity" type="text" maxlength="80" autocomplete="address-level2" data-i18n-placeholder="quiz.cityPlaceholder" placeholder="Town or village">
-    </div>
-
-    <div class="quiz-q">
-      <span class="quiz-label" data-i18n="quiz.heard">How did you hear about Climby?</span>
-      <div class="quiz-chips" id="quizHeard" role="group">
-        <button type="button" class="chat-starter" data-value="friend" data-i18n="quiz.hFriend">A friend</button>
-        <button type="button" class="chat-starter" data-value="teacher" data-i18n="quiz.hTeacher">A teacher</button>
-        <button type="button" class="chat-starter" data-value="parent" data-i18n="quiz.hParent">A parent</button>
-        <button type="button" class="chat-starter" data-value="school" data-i18n="quiz.hSchool">School</button>
-        <button type="button" class="chat-starter" data-value="social" data-i18n="quiz.hSocial">Social media</button>
-        <button type="button" class="chat-starter" data-value="search" data-i18n="quiz.hSearch">Searching online</button>
-        <button type="button" class="chat-starter" data-value="other" data-i18n="quiz.hOther">Somewhere else</button>
-      </div>
-    </div>
-
-    <p id="quizError" class="settings-note is-error hidden" role="alert"></p>
-    <div class="quiz-actions">
-      <button id="quizLater" class="btn-ghost" type="button" data-i18n="quiz.later">Later</button>
-      <button id="quizSave" class="btn-primary" type="button" data-i18n="quiz.save">Save</button>
-    </div>
-  </div>
-</div>
-
 <div id="settingsOverlay" class="settings-overlay hidden" role="dialog" aria-labelledby="settingsTitle">
   <div class="settings-card">
     <button id="settingsClose" class="entry-gate-close settings-close" type="button" data-i18n-aria="settings.closeAria" aria-label="Затвори настройките">✕</button>
@@ -330,10 +290,31 @@
       <button id="settingsProfileBtn" class="btn-secondary" type="button" data-i18n="settings.profileBtn">Edit</button>
       <input id="profilePhotoInput" type="file" accept="image/*" hidden>
     </div>
+    <!-- Edited in place: the name, school and place, and the phone. The email
+         is the sign-in and is not changed here. -->
+    <form id="profileEdit" class="profile-edit hidden" novalidate>
+      <div class="profile-edit-grid">
+        <label class="onboarding-field profile-edit-wide"><span class="onboarding-label" data-i18n="profile.name">Name</span>
+          <input id="profileEditName" class="onboarding-input" type="text" maxlength="80" autocomplete="name" required></label>
+        <label class="onboarding-field" data-profile-student><span class="onboarding-label" data-i18n="profile.grade">Grade</span>
+          <select id="profileEditGrade" class="onboarding-select"></select></label>
+        <label class="onboarding-field" data-profile-student><span class="onboarding-label" data-i18n="onb.school">School</span>
+          <input id="profileEditSchool" class="onboarding-input" type="text" maxlength="120" autocomplete="organization"></label>
+        <div id="profileEditPlace" class="profile-edit-wide"></div>
+        <label class="onboarding-field profile-edit-wide"><span class="onboarding-label" data-i18n="profile.phone">Phone</span>
+          <input id="profileEditPhone" class="onboarding-input" type="tel" maxlength="32" autocomplete="tel" inputmode="tel">
+          <small class="settings-note" data-i18n="profile.phoneHint">Optional. Only so we can reach you; nobody else sees it.</small></label>
+      </div>
+      <p id="profileEditMsg" class="settings-note is-error hidden" role="alert"></p>
+      <div class="profile-edit-actions">
+        <button id="profileEditCancel" class="btn-ghost" type="button" data-i18n="profile.cancel">Cancel</button>
+        <button id="profileEditSave" class="btn-primary" type="submit" data-i18n="profile.save">Save</button>
+      </div>
+    </form>
     <div class="settings-row settings-row-stack" data-icon="key">
       <span data-i18n="account.passwordTitle">Password</span>
       <p class="settings-note" data-i18n="account.pwHint">We email you a code. With it you choose the new password — so nobody else can change it, even on an unlocked computer.</p>
-      <button id="accountPwBtn" class="btn-danger account-pw-btn" type="button" data-i18n="account.changePw">Change password</button>
+      <button id="accountPwBtn" class="btn-secondary account-pw-btn" type="button" data-i18n="account.changePw">Change password</button>
       <form id="accountPwForm" class="account-form hidden" novalidate>
         <p id="accountPwSent" class="settings-note" role="status"></p>
         <input id="accountPwCode" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" data-i18n-placeholder="account.pwCode" placeholder="The 6-digit code">

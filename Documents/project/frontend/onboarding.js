@@ -339,6 +339,53 @@ const Onboarding = (() => {
     if (!places) loadPlaces().then(() => { if (steps[index] === 'place' && countryBox && countryBox.isConnected) fill(); });
   }
 
+  // The same two menus for the profile editor in Settings (profile.js).
+  // Returns the element and a reader for what was picked or typed.
+  function placeFields(current) {
+    const box = el('div', 'onboarding-fields profile-place');
+    const pickCities = name => {
+      const entry = places && places.countries.find(c => c[1] === name);
+      const list = (entry && places.cities[entry[0]]) || [];
+      return list.map(c => Array.isArray(c)
+        ? { value: c[0], label: bg() ? c[1] : c[0], also: bg() ? c[0] : c[1] }
+        : { value: c, label: c });
+    };
+    const city = combo(t('onb.city'), { free: true });
+    const country = combo(t('onb.country'), {
+      free: true,
+      onChange: name => city.setOptions(pickCities(name), null),
+    });
+    box.append(country, city);
+    const fill = () => {
+      const list = places ? places.countries.map(c => ({ value: c[1], label: bg() ? c[2] : c[1], also: bg() ? c[1] : c[2] })) : [];
+      list.sort((a, b) => (b.value === 'Bulgaria') - (a.value === 'Bulgaria') || a.label.localeCompare(b.label, bg() ? 'bg' : 'en'));
+      country.setOptions(list, current.country || null);
+      city.setOptions(pickCities(current.country), current.city || null);
+    };
+    fill();
+    if (!places) loadPlaces().then(() => { if (box.isConnected) fill(); });
+    return {
+      el: box,
+      answer: () => ({ country: country.answer().slice(0, 60) || null, city: city.answer().slice(0, 80) || null }),
+    };
+  }
+
+  // A stored place in the app's language: towns and countries are kept in
+  // English ("Plovdiv"), and a Bulgarian screen showed them so.
+  function placeLabel(country, city) {
+    if (!places) { loadPlaces(); return city || ''; }
+    let out = city || '';
+    const entry = places.countries.find(c => c[1] === country);
+    if (city && bg()) {
+      const lists = entry ? [places.cities[entry[0]] || []] : Object.values(places.cities);
+      for (const list of lists) {
+        const hit = list.find(c => Array.isArray(c) && c[0] === city);
+        if (hit) { out = hit[1]; break; }
+      }
+    }
+    return out;
+  }
+
   // What is on screen right now, into `answers`. Called before leaving a step
   // by Next — not by Skip, which leaves the question unanswered.
   function collect() {
@@ -375,7 +422,10 @@ const Onboarding = (() => {
     const dots = $('onboardingSteps');
     dots.innerHTML = '';
     steps.forEach((_, i) => dots.appendChild(el('span', 'onboarding-dot' + (i === index ? ' active' : ''))));
-    dots.setAttribute('aria-label', t('onb.progress', { n: index + 1, of: steps.length }));
+    // The last step is "You're all set!", not a question: it is not counted.
+    const questions = steps.length - 1;
+    dots.setAttribute('aria-label', step === 'done' ? t('onb.doneTitle')
+      : t('onb.progress', { n: index + 1, of: questions }));
     // In words, with what is already behind them counted: the account exists,
     // so the first thing the count says is that something is done. The last
     // step is not a question.
@@ -575,7 +625,7 @@ const Onboarding = (() => {
     if ($('entryGate').classList.contains('hidden')) maybeShow();
   }
 
-  return { init };
+  return { init, placeFields, placeLabel, loadPlaces };
 })();
 
 document.addEventListener('DOMContentLoaded', Onboarding.init);

@@ -98,8 +98,20 @@ def update_profile(
     db: Session = Depends(get_db),
 ):
     """Grade, town, how they heard of Climby. Asked once after the first
-    sign-in; changeable from Settings. A field left out is left alone."""
+    sign-in; changeable from Settings, with the name and the phone. A field
+    left out is left alone."""
     changed = body.model_dump(exclude_unset=True)
+    if "display_name" in changed and changed["display_name"] is None:
+        del changed["display_name"]                     # a name is never removed
+    if "phone" in changed:
+        from auth import normalize_phone
+        phone = normalize_phone(changed.pop("phone")) if body.phone else None
+        if phone != user.phone:
+            # A changed number is a new, unconfirmed one: it no longer resets
+            # the password by SMS until it is confirmed (SMS is not set up).
+            user.phone = phone
+            user.pending_phone = None
+            user.is_phone_verified = False
     for field, value in changed.items():
         setattr(user, field, value)
     db.commit()

@@ -35,7 +35,7 @@
 
     <h2>What we collect, and why</h2>
 
-    <p><strong>Account.</strong> A display name, an email address, and a password (stored as a one-way hash, never in the clear). A username is optional, and so is a phone number: a new account confirms its email with a code, and a phone number is confirmed by SMS only if you add one (it can then be used to reset the password). If you sign in with Google, we receive your Google email and name and nothing else; we do not see your Google password.</p>
+    <p><strong>Account.</strong> A display name, an email address, and a password (stored as a one-way hash, never in the clear). A username is optional, and so is a phone number: a new account confirms its email with a code. A phone number, if you add one in Settings, is kept as a way to reach you; it is shown to nobody else, and you can change or remove it there. If you sign in with Google, we receive your Google email and name and nothing else; we do not see your Google password.</p>
 
     <p><strong>Questions and answers.</strong> When you ask the tutor something — by photo or in the chat — the text of your question and of the answer is saved to your history so you can look back at it, together with the text the AI read from the photographed page. That page text is deleted after 30 days; the question and the answer are deleted after 12 months, or sooner if you delete them or the account. The photo itself is not saved (see below).</p>
 
@@ -80,7 +80,7 @@
       <li><strong>Render</strong> — hosts the server that runs Climby.</li>
       <li><strong>Neon</strong> — hosts the database where your account, tasks, history and sessions are stored.</li>
       <li><strong>Resend</strong> — sends the verification and password-reset emails. It sees your email address and the message.</li>
-      <li><strong>Twilio</strong> — sends the SMS code when you add a phone number, and password-reset codes to a confirmed phone. It sees the number and the code.</li>
+      <li><strong>Twilio</strong> — only if SMS is switched on, which it currently is not: it would send a confirmation code to a phone number you add, and password-reset codes to a confirmed phone. It would see the number and the code.</li>
       <li><strong>Microsoft (Azure Speech)</strong> — only if you choose an online voice. It receives the text being read aloud.</li>
       <li><strong>Google</strong> — only if you choose to sign in with Google. This website also loads its fonts from Google Fonts, which sees your IP address.</li>
       <li><strong>GitHub</strong> — hosts the app downloads and this page.</li>

@@ -320,3 +320,17 @@ def test_the_first_run_questions_are_remembered_on_the_account():
     assert res.status_code == 200 and res.json()["onboarded"] is True
     assert client.post("/account/onboarded", headers=h).status_code == 200      # again is fine
     assert client.get("/auth/me", headers=h).json()["onboarded"] is True
+
+
+def test_the_profile_editor_changes_the_name_and_the_phone():
+    """Settings › Account used to have no way to change either."""
+    _, h = _login("editor@example.com")
+    res = client.patch("/account/profile", json={"display_name": "  Ани   Петрова ", "phone": "0888 123 456",
+                                                  "city": "Plovdiv", "country": "Bulgaria"}, headers=h)
+    assert res.status_code == 200, res.text
+    me = res.json()
+    assert me["display_name"] == "Ани Петрова" and me["phone"] == "+359888123456"
+    assert me["is_phone_verified"] is False                    # contact only, not confirmed
+    assert client.patch("/account/profile", json={"display_name": "   "}, headers=h).status_code == 422
+    gone = client.patch("/account/profile", json={"phone": None}, headers=h).json()
+    assert gone["phone"] is None and gone["display_name"] == "Ани Петрова" and gone["city"] == "Plovdiv"

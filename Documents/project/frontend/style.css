@@ -5447,8 +5447,24 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
 .profile-card-text .settings-note { margin: 0; overflow: hidden; text-overflow: ellipsis; }
 .profile-card-text .settings-note:empty { display: none; }
 
-/* the red button with white text; the code form only after it */
-.account-pw-btn { align-self: flex-start; margin-top: 10px; background: #dc2626; border-color: #dc2626; color: #fff; }
+/* Changing the password is an everyday thing, not a danger: a plain button.
+   Red is kept for deleting the account. The code form only after it. */
+.account-pw-btn { align-self: flex-start; margin-top: 10px; }
+
+/* -- the profile editor, in place under the card --------------------------- */
+.profile-edit { margin: -6px 24px 18px; padding: 18px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-sunken); }
+.profile-edit-grid { display: grid; grid-template-columns: 1fr 2fr; gap: 14px; }
+.profile-edit-wide { grid-column: 1 / -1; }
+.profile-edit .profile-place { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.profile-edit .settings-note { margin: 2px 0 0; }
+.profile-edit-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+.profile-edit-actions button { width: auto; flex: 0 0 auto; min-width: 120px; }
+#profileEditPlace .onboarding-fields { margin: 0; }
+#profileEditMsg { margin: 12px 0 0; }
+@media (max-width: 560px) {
+  .profile-edit { margin: -6px 12px 16px; padding: 14px; }
+  .profile-edit-grid, .profile-edit .profile-place { grid-template-columns: 1fr; }
+}
 .account-pw-btn-plain { align-self: flex-start; margin-top: 10px; }
 #accountPwForm { margin-top: 12px; }
 #accountPwForm .settings-note { flex-basis: 100%; margin: 0 0 4px; }
