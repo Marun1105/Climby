@@ -96,6 +96,7 @@ This builds and uploads everything by itself, tagged `vX.Y.Z`.
 
 1. Open https://github.com/Marun1105/Climby/releases → **Draft a new release**.
 2. **Tag:** `vX.Y.Z` (the letter `v` + the number from `package.json`).
+   **Description:** paste `desktop/release-notes/X.Y.Z.md`, if there is one.
 3. Drag in **all of** these: `Climby-Setup-X.Y.Z.exe`,
    `Climby-Setup-X.Y.Z.exe.blockmap`, `latest.yml`, and — if you built Linux —
    `Climby-X.Y.Z.AppImage` and `latest-linux.yml`.
