@@ -3,7 +3,7 @@
 # deploy workflow's header describes the outage that caused. To update: change
 # a number here, run the tests, push.
 fastapi==0.163.0
-uvicorn[standard]==0.54.0
+uvicorn[standard]==0.56.0
 anthropic==1.17.0  # tested on 0.117 locally and 1.9 in a clean prod-like venv; the relay uses beta params
 sqlalchemy==2.1.8
 psycopg2-binary==2.9.13
