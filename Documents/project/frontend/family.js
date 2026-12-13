@@ -24,7 +24,7 @@ const Family = (() => {
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      // {"needs": "phone" | "parent"}: not an error so much as the next step
+      // {"needs": "parent" | "email" | "parent_email"}: not an error so much as the next step
       const needs = data.detail && data.detail.needs;
       const err = new Error(needs ? t('family.needs.' + needs)
         : typeof data.detail === 'string' ? data.detail : t('family.errGeneric'));
@@ -149,17 +149,11 @@ const Family = (() => {
     parentsSeq++;
     $('familyStudents').innerHTML = '';
     $('familyParents').innerHTML = '';
-    // The previous account's invite code and phone step stayed on screen for
-    // whoever signed in next on the same computer.
+    // The previous account's invite code stayed on screen for whoever signed
+    // in next on the same computer.
     const code = $('familyInviteCode');
     code.textContent = '';
     code.classList.add('hidden');
-    $('familyPhoneBox').classList.add('hidden');
-    $('familyPhoneForm').classList.remove('hidden');
-    $('familyPhoneCodeForm').classList.add('hidden');
-    $('familyPhoneInput').value = '';
-    $('familyPhoneCode').value = '';
-    $('familyPhoneMsg').classList.add('hidden');
   }
 
   async function renderStudents() {
@@ -217,8 +211,16 @@ const Family = (() => {
       const title = document.createElement('strong');
       title.textContent = t('family.crewTitle');
       const hint = document.createElement('small');
-      hint.textContent = t('family.crewHint');
+      // can_approve is missing from older servers; treat that as allowed
+      const canApprove = a.can_approve !== false || !!a.approved;
+      hint.textContent = t(canApprove ? 'family.crewHint' : 'family.crewByEmail');
       text.append(title, hint);
+      if (!canApprove) {
+        row.classList.add('family-crew-info');
+        row.append(text);
+        card.appendChild(row);
+        continue;
+      }
       const sw = document.createElement('span');
       sw.className = 'switch';
       const input = document.createElement('input');
@@ -236,7 +238,7 @@ const Family = (() => {
           await api('/crew/approvals', { method: 'POST', body: JSON.stringify({ student_id: a.student_id, allow: input.checked }) });
         } catch (err) {
           input.checked = !input.checked;     // say no change happened, because none did
-          if (err.needs === 'phone') showPhoneBox();
+          if (window.Toast && err.message) Toast.show(err.message);
         } finally {
           input.disabled = false;
         }
@@ -335,54 +337,6 @@ const Family = (() => {
       render();
     } catch (err) {
       showLinkError(err.message);
-      if (err.needs === 'phone') showPhoneBox();
-    }
-  }
-
-  function showPhoneBox() {
-    $('familyPhoneBox').classList.remove('hidden');
-    $('familyPhoneInput').focus();
-  }
-
-  function phoneMsg(text) {
-    const el = $('familyPhoneMsg');
-    el.textContent = text;
-    el.classList.remove('hidden');
-  }
-
-  async function handlePhoneSend() {
-    const phone = $('familyPhoneInput').value.trim();
-    if (!phone) return;
-    try {
-      const data = await api('/auth/phone', { method: 'POST', body: JSON.stringify({ phone }) });
-      // The number is already the verified one: no SMS went out, so there is
-      // no code to type.
-      if (data && data.already_verified) {
-        $('familyPhoneForm').classList.add('hidden');
-        $('familyPhoneCodeForm').classList.add('hidden');
-        phoneMsg(t('family.phoneDone'));
-        return;
-      }
-      $('familyPhoneCodeForm').classList.remove('hidden');
-      $('familyPhoneCode').focus();
-      phoneMsg(t('family.phoneSent'));
-    } catch (err) {
-      phoneMsg(err.message);
-    }
-  }
-
-  async function handlePhoneVerify() {
-    const code = $('familyPhoneCode').value.trim();
-    if (!code) return;
-    try {
-      await api('/auth/verify-phone', { method: 'POST', body: JSON.stringify({ code }) });
-      $('familyPhoneForm').classList.add('hidden');
-      $('familyPhoneCodeForm').classList.add('hidden');
-      $('familyPhoneCode').value = '';
-      $('familyLinkError').classList.add('hidden');
-      phoneMsg(t('family.phoneDone'));
-    } catch (err) {
-      phoneMsg(err.message);
     }
   }
 
@@ -413,14 +367,6 @@ const Family = (() => {
     $('familyLinkForm').addEventListener('submit', e => {
       e.preventDefault();
       Net.guardSubmit(e.currentTarget, () => handleLink(e));
-    });
-    $('familyPhoneForm').addEventListener('submit', e => {
-      e.preventDefault();
-      Net.guardSubmit(e.currentTarget, handlePhoneSend);
-    });
-    $('familyPhoneCodeForm').addEventListener('submit', e => {
-      e.preventDefault();
-      Net.guardSubmit(e.currentTarget, handlePhoneVerify);
     });
     // A double click made two codes, and the first one shown was already dead.
     $('familyInviteBtn').addEventListener('click', () => Net.guardClick($('familyInviteBtn'), handleInvite));

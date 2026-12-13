@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 import holds
 import support
-from family import require_parent_role, require_real_parent
+from family import is_confirmed_parent, require_parent_role, require_real_parent
 import rate_limit
 from auth import get_current_user
 from db import get_db
@@ -885,6 +885,8 @@ def approvals(user: User = Depends(get_current_user), db: Session = Depends(get_
             "student_id": link.student_user_id,
             "needs_approval": young,
             "approved": young and _approved(db, profile),
+            # only the adult whose email the parent check confirmed may say yes here
+            "can_approve": young and is_confirmed_parent(db, user, link.student_user_id),
         })
     return out
 
@@ -903,6 +905,8 @@ def set_approval(body: ApprovalIn, user: User = Depends(get_current_user), db: S
     profile = db.get(SocialProfile, body.student_id) if linked else None
     if profile is None:
         raise HTTPException(404, "No linked child with Friends set up.")
+    if body.allow and not is_confirmed_parent(db, user, body.student_id):
+        raise HTTPException(403, {"needs": "parent_email"})
     if body.allow:
         profile.parent_approved_at = _now()
         profile.parent_approved_by = user.id

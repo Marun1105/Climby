@@ -471,20 +471,28 @@ def test_parent_sees_only_aggregates_not_content():
     assert client.get("/scans", headers=parent).json() == []
 
 
-def test_only_a_parent_with_a_verified_phone_can_link():
-    """A child's own second account, or a classmate's, must not become their
-    parent: the role has to be parent and the phone verified by SMS."""
+def test_only_a_parent_account_with_a_confirmed_email_can_link():
+    """A classmate's account must not become a child's parent: the role has to
+    be parent and the email confirmed. No SMS step: SMS is not set up, and it
+    left every parent unable to link. (Approving Friends asks more; see
+    test_crew.)"""
     student = _register_and_login("kid4@example.com")
     classmate = _register_and_login("classmate4@example.com")
-    no_phone = _register_and_login("parent4-nophone@example.com", role="parent", phone_verified=False)
-    parent = _register_and_login("parent4@example.com", role="parent")
+    unconfirmed = _register_and_login("parent4-unconfirmed@example.com", role="parent", phone_verified=False)
+    parent = _register_and_login("parent4@example.com", role="parent", phone_verified=False)
+
+    from db import SessionLocal
+    from models import User
+    db = SessionLocal()
+    db.query(User).filter(User.email == "parent4-unconfirmed@example.com").update({User.is_email_verified: False})
+    db.commit(); db.close()
 
     code = client.post("/family/invite", headers=student).json()["code"]
     res = client.post("/family/link", json={"code": code}, headers=classmate)
     assert res.status_code == 403 and res.json()["detail"] == {"needs": "parent"}
-    res = client.post("/family/link", json={"code": code}, headers=no_phone)
-    assert res.status_code == 403 and res.json()["detail"] == {"needs": "phone"}
-    # neither attempt used the code up
+    res = client.post("/family/link", json={"code": code}, headers=unconfirmed)
+    assert res.status_code == 403 and res.json()["detail"] == {"needs": "email"}
+    # neither attempt used the code up, and a parent without a phone links fine
     assert client.post("/family/link", json={"code": code}, headers=parent).status_code == 200
 
 
