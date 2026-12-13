@@ -21,7 +21,7 @@
     "shots": "node shots.js"
   },
   "devDependencies": {
-    "electron": "^43.9.1",
+    "electron": "^45.7.0",
     "electron-builder": "^26.15.3",
     "playwright-core": "^1.47.0"
   },
