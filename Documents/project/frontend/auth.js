@@ -79,7 +79,11 @@ const Auth = (() => {
       throw new Error(t('auth.errOffline'));
     }
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(_errorMessage(data.detail));
+    if (!res.ok) {
+      const err = new Error(_errorMessage(data.detail));
+      err.detail = data.detail;       // {needs: ...} tells the form what comes next
+      throw err;
+    }
     return data;
   }
 
@@ -106,8 +110,8 @@ const Auth = (() => {
     return (user && user.role) || 'student';
   }
 
-  async function verifyEmail(email, code) {
-    return _post('/auth/verify-email', { email, code });
+  async function verifyEmail(email, code, password) {
+    return _post('/auth/verify-email', { email, code, password });
   }
 
   async function verifyRegistrationPhone(email, code) {
@@ -124,8 +128,8 @@ const Auth = (() => {
     return _post('/auth/resend-code', { email });
   }
 
-  async function login(identifier, password, remember) {
-    const data = await _post('/auth/login', { identifier, password });
+  async function login(identifier, password, remember, code) {
+    const data = await _post('/auth/login', code ? { identifier, password, code } : { identifier, password });
     _setSession(data.token, data.user, remember);
     return data;
   }
@@ -141,6 +145,10 @@ const Auth = (() => {
   // ---------- UI ----------
 
   let pendingVerifyEmail = null;
+  // The password just typed at sign-up, kept in memory until the code is in:
+  // the server checks both, so only the person who chose this password can
+  // switch the account on (SEC-03). Never written anywhere.
+  let pendingVerifyPassword = null;
   let pendingPhoneEmail = null;
   let pendingResetEmail = null;
 
@@ -165,21 +173,46 @@ const Auth = (() => {
   }
 
   // kind 'error' (red, something went wrong) vs 'success' (green, informational — code sent, password changed)
-  function setError(msg, kind) {
+  // #authError is role="alert", so whatever lands here is read out (A11Y-02).
+  // With `fieldId` the message also belongs to that field: aria-invalid,
+  // aria-describedby pointing here, and the focus goes to it, so a screen
+  // reader user hears what is wrong where they have to fix it.
+  function setError(msg, kind, fieldId) {
+    clearFieldErrors();
     const el = $('authError');
     el.textContent = msg;
     el.classList.remove('hidden');
     el.classList.toggle('is-error', kind !== 'success');
     el.classList.toggle('is-success', kind === 'success');
+    const field = fieldId && $(fieldId);
+    if (field && kind !== 'success') {
+      field.setAttribute('aria-invalid', 'true');
+      const ids = (field.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+      if (!ids.includes('authError')) field.setAttribute('aria-describedby', ids.concat('authError').join(' '));
+      field.focus();
+    }
   }
 
   function setNotice(msg) {
     setError(msg, 'success');
   }
 
+  function clearFieldErrors() {
+    document.querySelectorAll('#entryGate [aria-invalid="true"]').forEach(f => {
+      f.removeAttribute('aria-invalid');
+      const ids = (f.getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && id !== 'authError');
+      if (ids.length) f.setAttribute('aria-describedby', ids.join(' '));
+      else f.removeAttribute('aria-describedby');
+    });
+  }
+
   function clearError() {
     $('authError').classList.add('hidden');
+    clearFieldErrors();
   }
+
+  // The first of these fields that is empty, for "fill in everything".
+  const firstEmpty = (...ids) => ids.find(id => $(id) && !$(id).value.trim());
 
   // Заявката към сървъра може да отнеме близо минута, ако Render е заспал (виж net.js).
   // Без видим знак бутонът изглежда счупен: натискаш и не се случва нищо, натискаш пак
@@ -350,28 +383,27 @@ const Auth = (() => {
     const password = $('registerPassword').value;
     const phone = $('registerPhone').value.trim();
     if (!username || !email || !password) {
-      setError(t('auth.errFillAll'));
+      setError(t('auth.errFillAll'), 'error', firstEmpty('registerUsername', 'registerEmail', 'registerPassword'));
       return;
     }
     if (!USERNAME_SHAPE.test(username)) {
-      setError(t('auth.usernameRule'));
+      setError(t('auth.usernameRule'), 'error', 'registerUsername');
       return;
     }
     if (usernameState === 'taken') {
-      setError(t('auth.usernameTaken'));
-      $('registerUsername').focus();
+      setError(t('auth.usernameTaken'), 'error', 'registerUsername');
       return;
     }
     if (password.length < PW_MIN) {
-      setError(t('auth.pwTooShort', { n: PW_MIN }));
+      setError(t('auth.pwTooShort', { n: PW_MIN }), 'error', 'registerPassword');
       return;
     }
     if (isCommonPassword(password)) {
-      setError(t('auth.pwCommon'));
+      setError(t('auth.pwCommon'), 'error', 'registerPassword');
       return;
     }
     if (!$('registerTerms').checked) {
-      setError(t('auth.termsNeeded'));
+      setError(t('auth.termsNeeded'), 'error', 'registerTerms');
       return;
     }
     try {
@@ -379,6 +411,7 @@ const Auth = (() => {
       // отваряне — пътува с регистрацията, вместо да се пита пак.
       await register(username, email, password, 'student', username, phone, null);
       pendingVerifyEmail = email;
+      pendingVerifyPassword = password;
       showForm('verify');
     } catch (err) {
       setError(err.message);
@@ -390,13 +423,29 @@ const Auth = (() => {
     const identifier = $('loginEmail').value.trim();
     const password = $('loginPassword').value;
     if (!identifier || !password) {
-      setError(t('auth.errFillLogin'));
+      setError(t('auth.errFillLogin'), 'error', firstEmpty('loginEmail', 'loginPassword'));
+      return;
+    }
+    // After many wrong passwords in a row the server also asks for a code it
+    // emailed (SEC-05). The box appears only then, under the password.
+    const codeBox = $('loginCodeField');
+    const code = codeBox.classList.contains('hidden') ? '' : $('loginCode').value.trim();
+    if (!codeBox.classList.contains('hidden') && !code) {
+      setError(t('auth.errEnterCode'), 'error', 'loginCode');
       return;
     }
     try {
-      await login(identifier, password, $('loginRemember').checked);
+      await login(identifier, password, $('loginRemember').checked, code);
+      codeBox.classList.add('hidden');
+      $('loginCode').value = '';
     } catch (err) {
-      setError(err.message);
+      if (err.detail && err.detail.needs === 'email_code') {
+        codeBox.classList.remove('hidden');
+        setNotice(t('auth.loginCodeSent'));
+        $('loginCode').focus();
+        return;
+      }
+      setError(err.message, 'error', codeBox.classList.contains('hidden') ? undefined : 'loginCode');
     }
   }
 
@@ -404,11 +453,11 @@ const Auth = (() => {
     clearError();
     const code = $('verifyCode').value.trim();
     if (!code || !pendingVerifyEmail) {
-      setError(t('auth.errEnterCode'));
+      setError(t('auth.errEnterCode'), 'error', 'verifyCode');
       return;
     }
     try {
-      const result = await verifyEmail(pendingVerifyEmail, code);
+      const result = await verifyEmail(pendingVerifyEmail, code, pendingVerifyPassword);
       if (result.status === 'phone_verification_required') {
         pendingPhoneEmail = pendingVerifyEmail;
         showForm('verifyPhone');
@@ -416,9 +465,10 @@ const Auth = (() => {
       } else {
         _setSession(result.token, result.user, true);
         pendingVerifyEmail = null;
+        pendingVerifyPassword = null;
       }
     } catch (err) {
-      setError(err.message);
+      setError(err.message, 'error', 'verifyCode');
     }
   }
 
@@ -426,12 +476,13 @@ const Auth = (() => {
     clearError();
     const code = $('verifyPhoneCode').value.trim();
     if (!code || !pendingPhoneEmail) {
-      setError(t('auth.errEnterCode'));
+      setError(t('auth.errEnterCode'), 'error', 'verifyPhoneCode');
       return;
     }
     try {
       await verifyRegistrationPhone(pendingPhoneEmail, code);
       pendingVerifyEmail = null;
+      pendingVerifyPassword = null;
       pendingPhoneEmail = null;
     } catch (err) {
       setError(err.message);
@@ -464,7 +515,7 @@ const Auth = (() => {
     clearError();
     const email = $('forgotEmail').value.trim();
     if (!email) {
-      setError(t('auth.errEnterEmail'));
+      setError(t('auth.errEnterEmail'), 'error', 'forgotEmail');
       return;
     }
     try {
@@ -482,7 +533,7 @@ const Auth = (() => {
     const code = $('resetCode').value.trim();
     const password = $('resetPassword').value;
     if (!pendingResetEmail || !code || !password) {
-      setError(t('auth.errFillReset'));
+      setError(t('auth.errFillReset'), 'error', firstEmpty('resetCode', 'resetPassword'));
       return;
     }
     try {
@@ -525,6 +576,7 @@ const Auth = (() => {
     usernameState = 'unknown';
     usernameStatus(null);
     pendingVerifyEmail = null;
+    pendingVerifyPassword = null;
     pendingPhoneEmail = null;
     pendingResetEmail = null;
     showForm('login');
@@ -541,8 +593,30 @@ const Auth = (() => {
     }
     updateEntryGateVisibility();
     window.addEventListener('climby:auth-changed', resetFormsOnLogout);
+    // Decision 8: a guest gets no ClimbAI. One class lets the page swap every
+    // AI control for the "Sign in or sign up" button (style.css, data-ai-only).
+    const markGuest = () => document.documentElement.classList.toggle('is-guest', !isLoggedIn());
+    markGuest();
+    window.addEventListener('climby:auth-changed', markGuest);
+    document.addEventListener('click', e => {
+      const btn = e.target.closest && e.target.closest('[data-ai-signin]');
+      if (!btn) return;
+      const chat = $('chatPanel');
+      if (chat && !chat.classList.contains('hidden') && window.Chat && Chat.close) Chat.close();
+      showEntryGate();
+    });
+    renewIfOld();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) renewIfOld(); });
+    setInterval(renewIfOld, 6 * 60 * 60 * 1000);   // a window left open for days
 
     $('entryGateClose').addEventListener('click', skipEntryGate);
+    // Typing into a field marked invalid takes the mark off it; the message
+    // stays until the next attempt.
+    $('entryGate').addEventListener('input', e => {
+      if (e.target.getAttribute && e.target.getAttribute('aria-invalid') === 'true') {
+        e.target.removeAttribute('aria-invalid');
+      }
+    });
     $('checklistLoginBtn').addEventListener('click', showEntryGate);
 
     $('showRegister').addEventListener('click', e => { e.preventDefault(); showForm('register'); loadCommonPasswords(); });
@@ -567,6 +641,11 @@ const Auth = (() => {
     showForm(isKnown() ? 'login' : 'welcome');
 
     _submitOnEnter('loginForm', 'loginBtn');
+    // A different account is a fresh start: the emailed code belonged to the last one.
+    $('loginEmail').addEventListener('input', () => {
+      $('loginCodeField').classList.add('hidden');
+      $('loginCode').value = '';
+    });
     _submitOnEnter('registerForm', 'registerBtn');
     _submitOnEnter('verifyForm', 'verifyBtn');
     _submitOnEnter('verifyPhoneForm', 'verifyPhoneBtn');
@@ -635,12 +714,13 @@ const Auth = (() => {
     crypto.getRandomValues(bytes);
     const nonce = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
     try { sessionStorage.setItem(NONCE_KEY, nonce); } catch { /* private mode: the check below fails closed */ }
-    window.open(BACKEND + '/auth/google/start?app=' + encodeURIComponent(nonce), '_blank');
+    // v=2: the link brings back a one-time code, not the session itself (SEC-17)
+    window.open(BACKEND + '/auth/google/start?v=2&app=' + encodeURIComponent(nonce), '_blank');
   }
 
   // The desktop shell catches climby://auth and hands the payload here.
   function receiveDesktopSignIn(payload) {
-    if (!payload || !payload.token) return;
+    if (!payload || !(payload.token || payload.code)) return;
     let expected = null;
     try { expected = sessionStorage.getItem(NONCE_KEY); } catch { /* nothing remembered */ }
     if (!expected || payload.nonce !== expected) {
@@ -649,6 +729,26 @@ const Auth = (() => {
     }
     try { sessionStorage.removeItem(NONCE_KEY); } catch { /* it was one-use anyway */ }
 
+    if (payload.code) {
+      // The link carried a 60-second, one-use code. Only this copy of the app
+      // knows the nonce that goes with it, so a program that caught the link
+      // has nothing it can use.
+      fetch(BACKEND + '/auth/google/exchange', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: payload.code, nonce: expected }),
+      })
+        .then(res => (res.ok ? res.json() : Promise.reject(res.status)))
+        .then(data => {
+          _setSession(data.token, data.user, true);
+          if (data.is_new) showRoleChoice();
+          else hideEntryGate();
+        })
+        .catch(() => setError(window.t ? t('auth.googleFailed') : 'Google sign-in did not work.'));
+      return;
+    }
+
+    // An older server still sends the token itself.
     fetch(BACKEND + '/auth/me', { headers: { Authorization: 'Bearer ' + payload.token } })
       .then(res => (res.ok ? res.json() : Promise.reject(res.status)))
       .then(user => {
@@ -685,7 +785,8 @@ const Auth = (() => {
     if ($('roleTermsError')) $('roleTermsError').classList.add('hidden');
     // The answer is remembered locally whatever the server says: the person is
     // already signed in, and a failed request here must not trap them on this
-    // screen. A wrong role is fixable in Settings; a dead end is not.
+    // screen. The role is final once answered; a wrong one is fixed by writing
+    // to us, which beats a dead end.
     fetch(BACKEND + '/auth/role', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + getToken() },
@@ -698,6 +799,7 @@ const Auth = (() => {
       if (!getToken()) return;
       const user = getUser() || {};
       user.role = role;
+      user.role_locked = true;
       const store = localStorage.getItem(TOKEN_KEY) ? localStorage : sessionStorage;
       store.setItem(USER_KEY, JSON.stringify(user));
       if ($('roleForm')) $('roleForm').classList.add('hidden');
@@ -716,6 +818,45 @@ const Auth = (() => {
     _setSession(token, user, typeof remember === 'boolean' ? remember : !!localStorage.getItem(TOKEN_KEY));
   }
 
+  // Same session, newer token: no sign-in to announce, nothing to repaint.
+  function swapToken(token) {
+    const store = localStorage.getItem(TOKEN_KEY) ? localStorage : sessionStorage;
+    if (store.getItem(TOKEN_KEY)) store.setItem(TOKEN_KEY, token);
+  }
+
+  // Sessions last 7 days and renew while the app is used (SEC-12). The token
+  // says when it was made; once it is a day old the app asks for a fresh one,
+  // so someone who opens Climby each week stays signed in, and a lost laptop
+  // goes cold a week after its last use. Tokens from before this change carry
+  // no date and are swapped at once.
+  const RENEW_AFTER_MS = 24 * 60 * 60 * 1000;
+  let renewing = false;
+  function tokenAgeMs(token) {
+    try {
+      const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      const iat = JSON.parse(atob(part)).iat;
+      return typeof iat === 'number' ? Date.now() - iat * 1000 : Infinity;
+    } catch { return 0; }   // unreadable: leave it to the server to judge
+  }
+  async function renewIfOld() {
+    const token = getToken();
+    if (!token || renewing || tokenAgeMs(token) < RENEW_AFTER_MS) return;
+    renewing = true;
+    try {
+      const res = await fetch(BACKEND + '/auth/refresh', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + token },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        // signed out, or signed in as someone else, while it was on its way
+        if (data && data.token && getToken() === token) swapToken(data.token);
+      }
+      // a 401 is not handled here: the next ordinary request meets it and
+      // signs out the usual way
+    } catch { /* offline: try again next time the app comes to the front */ }
+    finally { renewing = false; }
+  }
+
   // The profile changed (grade, town); the stored user should say so too,
   // without a new token and without re-announcing a sign-in.
   function updateUser(user) {
@@ -724,7 +865,7 @@ const Auth = (() => {
     window.dispatchEvent(new CustomEvent('climby:user-updated', { detail: { user } }));
   }
 
-  return { getToken, getUser, getRole, isLoggedIn, logout, init, openEntryGate: showEntryGate, replaceSession, updateUser };
+  return { getToken, getUser, getRole, isLoggedIn, logout, init, openEntryGate: showEntryGate, replaceSession, swapToken, updateUser };
 })();
 
 // Модулите се пишат като `const X = (() => {...})()`, а `const` на най-горно ниво

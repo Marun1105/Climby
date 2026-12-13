@@ -8,6 +8,7 @@
 #
 # Tokens, not calls: a photo of a dense page costs fifty times a one-line chat
 # question, and a cap on calls would let the expensive kind through.
+import logging
 import os
 from datetime import datetime, timezone
 
@@ -18,6 +19,8 @@ from sqlalchemy import Column, Date, Integer, text
 from sqlalchemy.orm import Session
 
 from db import Base
+
+log = logging.getLogger("climby.usage")
 
 # Haiku 4.5 is roughly $1 per million input tokens and $5 per million output.
 # Three million tokens a day is on the order of ten dollars a day at the very
@@ -32,7 +35,7 @@ def _cap_from_env(default: int = 3_000_000) -> int:
     try:
         return int(raw.strip().replace("_", "").replace(",", ""))
     except ValueError:
-        print(f"[usage] AI_DAILY_TOKEN_CAP={raw!r} is not a number — using {default}", flush=True)
+        log.warning(f"AI_DAILY_TOKEN_CAP={raw!r} is not a number — using {default}")
         return default
 
 
@@ -131,7 +134,7 @@ def record(db: Session, resp) -> None:
         global _record_failures
         _record_failures += 1
         db.rollback()
-        print(f"[usage] could not record tokens ({_record_failures} so far): {err!r}", flush=True)
+        log.warning(f"could not record tokens ({_record_failures} so far): {err!r}")
 
 
 def _record(db: Session, resp) -> None:
@@ -139,10 +142,10 @@ def _record(db: Session, resp) -> None:
     usage = getattr(resp, "usage", None)
     # One line per paid call: without it nobody can tell from production what a
     # day cost, whether the prompt cache is being hit, or how answers ended.
-    print(f"[usage] model={getattr(resp, 'model', '?')} stop={getattr(resp, 'stop_reason', '?')} "
-          f"in={_n(usage, 'input_tokens')} out={_n(usage, 'output_tokens')} "
-          f"cache_write={_n(usage, 'cache_creation_input_tokens')} "
-          f"cache_read={_n(usage, 'cache_read_input_tokens')} counted={used}", flush=True)
+    log.info(f"model={getattr(resp, 'model', '?')} stop={getattr(resp, 'stop_reason', '?')} "
+             f"in={_n(usage, 'input_tokens')} out={_n(usage, 'output_tokens')} "
+             f"cache_write={_n(usage, 'cache_creation_input_tokens')} "
+             f"cache_read={_n(usage, 'cache_read_input_tokens')} counted={used}")
     day = _today()
     # insert-if-missing, then a relative UPDATE, so two workers adding at the
     # same moment both land instead of one overwriting the other

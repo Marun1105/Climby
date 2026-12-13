@@ -227,6 +227,7 @@ const Checklist = (() => {
     const dl = deadlineLabel(t.deadline);
     const li = document.createElement('li');
     li.className = 'task';
+    li.dataset.id = t.id;
 
     const check = document.createElement('label');
     check.className = 'task-check';
@@ -255,6 +256,10 @@ const Checklist = (() => {
     const textEl = document.createElement('div');
     textEl.className = 'task-text';
     textEl.textContent = t.text;
+    // The tick box is named by the task itself: "Read chapter 4, checkbox"
+    // instead of a bare "checkbox, not checked" (A11Y-03).
+    textEl.id = `task-title-${t.id}`;
+    checkbox.setAttribute('aria-labelledby', textEl.id);
     textEl.title = window.t('checklist.editHint');
     textEl.addEventListener('click', () => { if (!t.done) openEditor(t, li, body); });
     const meta = document.createElement('div');
@@ -304,6 +309,10 @@ const Checklist = (() => {
       // the deletes that were meant. So the delete happens, and for a few
       // seconds there is a way back. The task returns with a new id, which
       // nothing in the list depends on.
+      if (li.contains(document.activeElement)) {
+        const next = li.nextElementSibling || li.previousElementSibling;
+        focusAfterDraw = next && next.dataset.id ? next.dataset.id : null;
+      }
       removeTask(t.id).then(() => {
         if (!window.Toast) return;
         Toast.show(window.t('checklist.deleted'), {
@@ -336,12 +345,15 @@ const Checklist = (() => {
   }
 
   // An action failed (a tick, an add, an undo) — the list itself is fine.
-  // Say so and draw the list again; showListError below empties the whole
-  // list and is only for when the list could not be loaded at all.
+  // Say so and draw the list again from what is already here, then ask the
+  // server. Offline the fetch fails too, and render() keeps the drawn list
+  // instead of emptying it (UI-01): showListError below is only for when the
+  // list could not be loaded at all.
   function showActionError(err) {
     const msg = (err && err.message) || t('checklist.errLoad');
     if (!window.Toast) { showListError(err); return; }
     Toast.show(msg);
+    if (lastTasks) drawList(lastTasks);
     render();
   }
 
@@ -362,6 +374,10 @@ const Checklist = (() => {
   // изхвърля — иначе изтрита задача се появява пак, защото по-бавната заявка е
   // тръгнала преди триенето и се връща след него.
   let renderSeq = 0;
+  // After a delete the row and its ✕ are gone, and focus fell back to the top
+  // of the page (A11Y-09). The next row (or the one before) takes it instead;
+  // with none left, the field for a new task does.
+  let focusAfterDraw = undefined;
 
   // The line above the list: how much of today is done, and one button for the
   // evening when everything on it is. Hidden while there is nothing to count.
@@ -429,11 +445,21 @@ const Checklist = (() => {
       allTasks = await api('/tasks');
     } catch (err) {
       if (seq !== renderSeq) return;
-      showListError(err);
+      // A list this account already loaded stays on screen: offline is not
+      // a reason to show a student an empty Homework page.
+      if (lastTasks) drawList(lastTasks);
+      else showListError(err);
       return;
     }
     if (seq !== renderSeq) return;
     lastTasks = allTasks;
+    drawList(allTasks);
+  }
+
+  // Draws a list that is already in hand; never fetches.
+  function drawList(allTasks) {
+    const list = $('taskList');
+    const empty = $('taskEmpty');
     updateBadge(allTasks);
 
     let pending = allTasks.filter(t => !t.done);
@@ -452,10 +478,21 @@ const Checklist = (() => {
           ? t('checklist.emptyDefault')
           : t('checklist.emptyAllDone'));
       empty.classList.remove('hidden');
+      restoreFocus(list);
       return;
     }
     empty.classList.add('hidden');
     for (const t of filtered) list.appendChild(buildTaskItem(t));
+    restoreFocus(list);
+  }
+
+  function restoreFocus(list) {
+    if (focusAfterDraw === undefined) return;
+    const id = focusAfterDraw;
+    focusAfterDraw = undefined;
+    const row = id && [...list.children].find(li => li.dataset.id === id);
+    const target = row ? row.querySelector('.task-check input') : $('taskText');
+    if (target) target.focus({ preventScroll: false });
   }
 
   async function handleAdd(e) {

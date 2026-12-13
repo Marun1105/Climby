@@ -87,6 +87,9 @@ class RoleRequest(BaseModel):
 
 class SetPasswordRequest(BaseModel):
     password: str = Field(min_length=8, max_length=128)
+    # The code emailed by the first call (SEC-11). Proves the mailbox, not
+    # just a session that may have been stolen.
+    code: Optional[str] = Field(default=None, max_length=12)
 
     _not_common = field_validator("password")(_check_new_password)
 
@@ -116,6 +119,9 @@ class RegisterRequest(BaseModel):
 class VerifyEmailRequest(BaseModel):
     email: EmailStr
     code: str = Field(max_length=12)
+    # The password typed at sign-up (SEC-03). Optional only so that an old
+    # client gets a sentence telling it to update instead of a 422.
+    password: Optional[str] = Field(default=None, max_length=200)
 
 
 class ResendCodeRequest(BaseModel):
@@ -131,6 +137,8 @@ class LoginRequest(BaseModel):
     # Не е политика за парола, а предпазител: passlib хвърля над 4096 байта и
     # входът връща 500 вместо "грешна парола".
     password: str = Field(max_length=1024)
+    # Only after SIGN_IN_CODE_AFTER wrong passwords in a row (SEC-05).
+    code: Optional[str] = Field(default=None, max_length=12)
 
 
 class RegistrationPhoneVerifyRequest(BaseModel):
@@ -169,13 +177,18 @@ class UserOut(BaseModel):
     email: str
     role: str
     phone: Optional[str] = None
+    pending_phone: Optional[str] = None
     is_email_verified: bool
     is_phone_verified: bool
     # Whether the account has a password at all. One made with Google does not,
     # and the account screen asks it to type a word instead of a password it
     # never chose.
     has_password: bool = False
+    # True once "student, parent or teacher" has been answered; it is not asked again.
+    role_locked: bool = False
     grade: Optional[int] = None
+    birth_year: Optional[int] = None
+    birth_month: Optional[int] = None
     city: Optional[str] = None
     country: Optional[str] = None
     school: Optional[str] = None
@@ -263,6 +276,7 @@ class StudentProgressOut(BaseModel):
     tasks_overdue: int
     focus_minutes_7d: int
     focus_streak_days: int
+    focus_days_7d: int = 0
     linked_at: datetime
 
 

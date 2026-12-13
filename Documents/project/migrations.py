@@ -213,6 +213,40 @@ def _add_nullable_column(table: str, column: str, ddl_type: str) -> bool:
     return True
 
 
+def _add_share_photo() -> bool:
+    """The photo switch (PRI-02), and what to do with photos already uploaded.
+
+    Friends used to upload the profile photo without asking. Those copies were
+    never chosen, so they are removed in the same step that adds the switch
+    (off); the photo is still on each student's device and goes back up the
+    moment they turn the switch on.
+    """
+    if not _add_false_column("social_profiles", "share_photo"):
+        return False
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE social_profiles SET avatar = NULL"))
+    return True
+
+
+def _add_role_chosen_at(ts: str) -> bool:
+    """The role lock (SEC-01), and who already counts as having chosen.
+
+    Every account that ticked the Terms or has a password has been through a
+    sign-up that asked, so it is locked from now on. A Google account that never
+    answered the role screen has neither, and is still asked once. The backfill
+    runs only in the same step that adds the column: on a later start it would
+    lock new accounts before they had answered.
+    """
+    if not _add_nullable_column("users", "role_chosen_at", ts):
+        return False
+    with engine.begin() as conn:
+        conn.execute(text(
+            "UPDATE users SET role_chosen_at = COALESCE(terms_accepted_at, created_at, CURRENT_TIMESTAMP) "
+            "WHERE terms_accepted_at IS NOT NULL OR password_hash IS NOT NULL"
+        ))
+    return True
+
+
 def _add_false_column(table: str, column: str) -> bool:
     """A yes/no column that starts as "no" for every existing row."""
     if _column_exists(table, column):
@@ -577,6 +611,36 @@ def _create_plain_index(table: str, cols: list, name: str) -> bool:
     return True
 
 
+def _add_sign_in_code_purpose() -> bool:
+    """SEC-05 adds CodePurpose.sign_in. On Postgres the column is a native enum
+    type, and a value the type does not know cannot be stored. SQLite stores
+    the text, so there is nothing to do there. ADD VALUE runs outside a
+    transaction, which older Postgres requires."""
+    if _dialect_name() != "postgresql":
+        return False
+    with engine.connect() as conn:
+        known = {row[0] for row in conn.execute(text(
+            "SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = 'codepurpose'"))}
+    if not known or "sign_in" in known:
+        return False
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        conn.execute(text("ALTER TYPE codepurpose ADD VALUE IF NOT EXISTS 'sign_in'"))
+    return True
+
+
+def _copy_birth_from_friends() -> bool:
+    """Students who set up Friends already gave a month and year of birth."""
+    insp = inspect(engine)
+    if "social_profiles" not in insp.get_table_names():
+        return False
+    with engine.begin() as conn:
+        moved = conn.execute(text(
+            "UPDATE users SET birth_year = (SELECT s.birth_year FROM social_profiles s WHERE s.user_id = users.id), "
+            "birth_month = (SELECT s.birth_month FROM social_profiles s WHERE s.user_id = users.id) "
+            "WHERE birth_year IS NULL AND id IN (SELECT user_id FROM social_profiles)")).rowcount
+    return bool(moved and moved > 0)
+
+
 def run() -> list:
     """Връща имената на приложените промени — полезно в логовете на Render.
 
@@ -600,6 +664,14 @@ def run() -> list:
         if _tolerantly("ix_users_username",
                        lambda: _create_unique_index("users", "username", "ix_users_username")):
             applied.append("ix_users_username")
+        # PRI-03: the age lives on the account. Friends asked for it before,
+        # so those students are not asked twice.
+        for column in ("birth_year", "birth_month"):
+            if _tolerantly(f"users.{column}",
+                           lambda c=column: _add_nullable_column("users", c, "INTEGER")):
+                applied.append(f"users.{column}")
+        if _tolerantly("users.birth_from_friends", _copy_birth_from_friends):
+            applied.append("users.birth_from_friends")
         if _tolerantly("users.heard_from",
                        lambda: _add_nullable_column("users", "heard_from", "VARCHAR")):
             applied.append("users.heard_from")
@@ -618,6 +690,8 @@ def run() -> list:
             if _tolerantly(f"social_profiles.{col}",
                            lambda c=col: _add_false_column("social_profiles", c)):
                 applied.append(f"social_profiles.{col}")
+        if _tolerantly("social_profiles.share_photo", _add_share_photo):
+            applied.append("social_profiles.share_photo")
         # Accounts from before the Terms existed stay NULL: they never ticked it.
         ts = "TIMESTAMP WITH TIME ZONE" if _dialect_name() == "postgresql" else "TIMESTAMP"
         if _tolerantly("users.terms_accepted_at",
@@ -638,6 +712,14 @@ def run() -> list:
             applied.append("scan_history.solved_unaided")
         if _tolerantly("users.phone:drop-unique", _drop_unique_phone_index):
             applied.append("users.phone:drop-unique")
+        if _tolerantly("users.pending_phone",
+                       lambda: _add_nullable_column("users", "pending_phone", "VARCHAR")):
+            applied.append("users.pending_phone")
+        if _tolerantly("users.role_chosen_at", lambda: _add_role_chosen_at(ts)):
+            applied.append("users.role_chosen_at")
+        if _tolerantly("verification_codes.failed_attempts",
+                       lambda: _add_column("verification_codes", "failed_attempts", "INTEGER", "0")):
+            applied.append("verification_codes.failed_attempts")
         # Подреждане на заварените имейли към смъкнатия вид, с който работи auth.py.
         normalized = _tolerantly("users.email:lower", _normalize_existing_emails)
         if normalized:
@@ -669,4 +751,6 @@ def run() -> list:
                             ("hold_entries", "ix_hold_entries_user_created")):
             if _tolerantly(name, lambda t=table, n=name: _create_plain_index(t, ["user_id", "created_at"], n)):
                 applied.append(name)
+        if _tolerantly("codepurpose.sign_in", _add_sign_in_code_purpose):
+            applied.append("codepurpose.sign_in")
     return applied

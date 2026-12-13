@@ -1,0 +1,124 @@
+# test_support.py — Help & contact: one-tap "Report a problem" (GAP-01).
+#
+# Run:  python -m pytest test_support.py -q
+import os
+import tempfile
+from datetime import datetime, timedelta, timezone
+
+_tmp_db = os.path.join(tempfile.mkdtemp(), "support.db")
+os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_db}"
+os.environ["JWT_SECRET"] = "test-secret"
+os.environ["TRUSTED_PROXY_HOPS"] = "0"
+
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+import email_service  # noqa: E402
+import rate_limit  # noqa: E402
+import server  # noqa: E402
+from db import SessionLocal  # noqa: E402
+from models import ProblemReport, User  # noqa: E402
+
+client = TestClient(server.app)
+PW = "testpass123"
+TAP = {"screen": "checklist", "app_version": "1.4.0", "platform": "Windows, desktop app", "lang": "bg"}
+
+
+@pytest.fixture(autouse=True)
+def _fresh_limits():
+    rate_limit._hits.clear()
+
+
+@pytest.fixture
+def mail(monkeypatch):
+    sent = []
+    monkeypatch.setenv("SUPPORT_INBOX", "inbox@example.com")
+    # only what reaches the support inbox (sign-up sends its own code email)
+    monkeypatch.setattr(email_service, "send_email",
+                        lambda to, subject, html, text="": to == "inbox@example.com" and sent.append((to, subject, text)))
+    return sent
+
+
+def _login(email):
+    client.post("/auth/register", json={"accept_terms": True, "display_name": "Kid", "email": email, "password": PW})
+    db = SessionLocal()
+    user = db.query(User).filter(User.email == email).first()
+    user.is_email_verified = True
+    db.commit()
+    uid = user.id
+    db.close()
+    res = client.post("/auth/login", json={"email": email, "password": PW})
+    return uid, {"Authorization": f"Bearer {res.json()['token']}"}
+
+
+def _report(report_id):
+    db = SessionLocal()
+    try:
+        return db.get(ProblemReport, report_id)
+    finally:
+        db.close()
+
+
+def test_one_tap_files_the_report_with_its_details_and_tells_the_inbox(mail):
+    uid, h = _login("tap@example.com")
+    res = client.post("/support/problem", json=TAP, headers=h)
+    assert res.status_code == 201
+    report = _report(res.json()["id"])
+    assert (report.user_id, report.screen, report.platform, report.note) == (uid, "checklist", "Windows, desktop app", None)
+    assert len(mail) == 1 and mail[0][0] == "inbox@example.com"
+    assert "checklist" in mail[0][1] and "1.4.0 on Windows, desktop app" in mail[0][2]
+    assert "tap@example.com" not in mail[0][2], "the inbox gets the account id, not the child's address"
+
+
+def test_a_guest_can_report_and_add_a_note_to_their_own_report(mail):
+    rid = client.post("/support/problem", json=TAP).json()["id"]
+    assert _report(rid).user_id is None
+    res = client.patch(f"/support/problem/{rid}", json={"note": "  The button does nothing  "})
+    assert res.status_code == 200
+    assert _report(rid).note == "The button does nothing"
+    assert "The button does nothing" in mail[-1][2]
+
+
+def test_nobody_else_can_write_on_a_report():
+    _, mine = _login("mine@example.com")
+    _, other = _login("other@example.com")
+    rid = client.post("/support/problem", json=TAP, headers=mine).json()["id"]
+    assert client.patch(f"/support/problem/{rid}", json={"note": "x"}, headers=other).status_code == 404
+    assert client.patch(f"/support/problem/{rid}", json={"note": "x"}).status_code == 404, "nor a guest"
+    assert client.patch("/support/problem/no-such-report", json={"note": "x"}, headers=mine).status_code == 404
+
+
+def test_the_note_window_closes_after_an_hour():
+    _, h = _login("late@example.com")
+    rid = client.post("/support/problem", json=TAP, headers=h).json()["id"]
+    db = SessionLocal()
+    db.get(ProblemReport, rid).created_at = datetime.now(timezone.utc) - timedelta(hours=2)
+    db.commit()
+    db.close()
+    assert client.patch(f"/support/problem/{rid}", json={"note": "x"}, headers=h).status_code == 409
+
+
+def test_without_an_inbox_nothing_is_emailed(monkeypatch):
+    monkeypatch.delenv("SUPPORT_INBOX", raising=False)
+    sent = []
+    monkeypatch.setattr(email_service, "send_email", lambda *a, **k: sent.append(a))
+    assert client.post("/support/problem", json=TAP).status_code == 201
+    assert sent == []
+
+
+@pytest.mark.parametrize("field,value", [
+    ("screen", ""), ("screen", "x" * 41), ("platform", "<script>"), ("app_version", "1.0\nBcc: x"),
+])
+def test_the_details_are_short_plain_labels(field, value):
+    assert client.post("/support/problem", json={**TAP, field: value}).status_code == 422
+
+
+def test_notes_are_capped():
+    rid = client.post("/support/problem", json=TAP).json()["id"]
+    assert client.patch(f"/support/problem/{rid}", json={"note": "x" * 2001}).status_code == 422
+    assert client.patch(f"/support/problem/{rid}", json={"note": ""}).status_code == 422
+
+
+def test_reports_are_rate_limited():
+    codes = [client.post("/support/problem", json=TAP).status_code for _ in range(11)]
+    assert codes[:10] == [201] * 10 and codes[10] == 429

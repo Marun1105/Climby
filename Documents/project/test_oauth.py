@@ -33,7 +33,12 @@ def _clean():
     yield
     db = SessionLocal()
     db.query(OAuthIdentity).delete()
-    db.query(User).delete()
+    # Through account.erase_user, which removes what each account owns first:
+    # Postgres enforces the foreign keys a bare DELETE FROM users skipped on
+    # SQLite (GAP-05).
+    import account
+    for (uid,) in db.query(User.id).all():
+        account.erase_user(db, uid)
     db.commit()
     db.close()
 
@@ -206,15 +211,36 @@ def test_a_new_google_account_can_say_who_it_is():
     assert res.status_code == 400 and "Terms" in res.json()["detail"]
     assert client.post("/auth/role", json={"role": "teacher", "accept_terms": True}, headers=headers).status_code == 200
     me = client.get("/auth/me", headers=headers).json()
-    assert me["role"] == "teacher" and me["terms_accepted_at"]
-    # and not again
-    assert client.post("/auth/role", json={"role": "parent"}, headers=headers).status_code == 200
+    assert me["role"] == "teacher" and me["terms_accepted_at"] and me["role_locked"]
+    # The Terms are not asked again, and neither is the role: the same answer is
+    # fine, a different one is refused (SEC-01).
+    assert client.post("/auth/role", json={"role": "teacher"}, headers=headers).status_code == 200
+    assert client.post("/auth/role", json={"role": "parent"}, headers=headers).status_code == 409
+    assert client.get("/auth/me", headers=headers).json()["role"] == "teacher"
 
 
-def test_setting_a_password_gives_a_second_way_in():
-    """A school Google account can be taken away. Then this is the only door left."""
+def test_setting_a_password_gives_a_second_way_in(monkeypatch):
+    """A school Google account can be taken away. Then this is the only door left.
+
+    SEC-11: the session alone is not enough. The first call emails a code to
+    the account's address; only the call that brings it sets the password."""
+    import email_service
+    sent = []
+    monkeypatch.setattr(email_service, "send_reset_email", lambda to, code: sent.append((to, code)))
     headers = _signed_in_via_google(email="pw@example.com", sub="sub-pw")
-    assert client.post("/auth/set-password", json={"password": "brandnew123"},
+    first = client.post("/auth/set-password", json={"password": "brandnew123"}, headers=headers)
+    assert first.status_code == 403 and first.json()["detail"] == {"needs": "email_code"}
+    assert sent and sent[-1][0] == "pw@example.com"
+    # a stolen session without the mailbox gets nowhere
+    wrong = client.post("/auth/set-password", json={"password": "brandnew123", "code": "000000"},
+                        headers=headers)
+    assert wrong.status_code == 400
+    assert client.post("/auth/login", json={"email": "pw@example.com",
+                                            "password": "brandnew123"}).status_code == 401
+    # and the old way round, through the account card, is shut too
+    assert client.post("/account/password", json={"new_password": "brandnew123"},
+                       headers=headers).status_code == 400
+    assert client.post("/auth/set-password", json={"password": "brandnew123", "code": sent[-1][1]},
                        headers=headers).status_code == 200
     signed_in = client.post("/auth/login",
                             json={"email": "pw@example.com", "password": "brandnew123"})
@@ -325,3 +351,49 @@ def test_joining_a_proven_account_leaves_its_password_alone():
     assert is_new is False
     assert joined.password_hash == "a-real-looking-hash", "a proven password must survive"
     db.close()
+
+
+def _code_flow(monkeypatch, email, nonce="app-nonce-code"):
+    monkeypatch.setattr(oauth, "verify_google_id_token", lambda raw: _claims(email=email, sub="sub-" + email))
+    monkeypatch.setattr(oauth, "_exchange_code_for_id_token", lambda code: "pretend-id-token")
+    client.cookies.clear()
+    started = client.get("/auth/google/start", params={"app": nonce, "v": "2"})
+    assert started.status_code == 307
+    remembered = started.cookies["climby_oauth_state"]
+    assert remembered.endswith(".c")
+    client.cookies.set("climby_oauth_state", remembered)
+    res = client.get("/auth/google/callback", params={"code": "x", "state": remembered.split(".")[0]})
+    client.cookies.clear()
+    assert res.status_code == 307
+    return res.headers["location"]
+
+
+def test_an_updated_app_gets_a_one_time_code_not_a_token(monkeypatch):
+    """SEC-17: the climby:// link is worth nothing alone."""
+    import urllib.parse as up
+    link = _code_flow(monkeypatch, "handoff@example.com")
+    assert link.startswith("climby://auth?c=") and "t=" not in link
+    q = dict(up.parse_qsl(up.urlparse(link).query))
+    assert q["n"] == "app-nonce-code"
+    # without the app's nonce the code is useless, and it is spent by trying
+    assert client.post("/auth/google/exchange", json={"code": q["c"], "nonce": "guess"}).status_code == 400
+    assert client.post("/auth/google/exchange", json={"code": q["c"], "nonce": q["n"]}).status_code == 400
+    # a fresh one, used properly, signs in once
+    q = dict(up.parse_qsl(up.urlparse(_code_flow(monkeypatch, "handoff@example.com")).query))
+    ok = client.post("/auth/google/exchange", json={"code": q["c"], "nonce": q["n"]})
+    assert ok.status_code == 200 and ok.json()["user"]["email"] == "handoff@example.com"
+    assert client.get("/auth/me", headers={"Authorization": "Bearer " + ok.json()["token"]}).status_code == 200
+    assert client.post("/auth/google/exchange", json={"code": q["c"], "nonce": q["n"]}).status_code == 400
+
+
+def test_a_one_time_code_dies_after_sixty_seconds(monkeypatch):
+    import urllib.parse as up
+    from datetime import datetime, timedelta, timezone
+    from models import SignInHandoff
+    q = dict(up.parse_qsl(up.urlparse(_code_flow(monkeypatch, "late@example.com")).query))
+    db = SessionLocal()
+    row = db.query(SignInHandoff).first()
+    row.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    db.commit()
+    db.close()
+    assert client.post("/auth/google/exchange", json={"code": q["c"], "nonce": q["n"]}).status_code == 400

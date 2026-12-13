@@ -29,7 +29,7 @@ import security  # noqa: E402
 import server  # noqa: E402
 import sms_service  # noqa: E402
 from db import SessionLocal, engine  # noqa: E402
-from models import CodePurpose, User, VerificationCode  # noqa: E402
+from models import CodePurpose, LoginThrottle, User, VerificationCode  # noqa: E402
 
 client = TestClient(server.app)
 
@@ -157,7 +157,7 @@ def test_a_confirmed_email_signs_in_without_waiting_for_an_sms(codes):
     """SMS is not configured on Render. When the token waited for an SMS code,
     every new account could be created and never used."""
     assert _register("sms-required@example.com", username="sms.user").status_code == 200
-    email_result = client.post("/auth/verify-email", json={
+    email_result = client.post("/auth/verify-email", json={"password": "testpass123", 
         "email": "sms-required@example.com", "code": codes[-1],
     })
     assert email_result.status_code == 200, email_result.text
@@ -196,7 +196,7 @@ def test_resending_the_phone_code_says_nothing_about_the_account(monkeypatch, co
     """Unauthenticated: the reply must not tell a real account from a made-up
     address, or a failed SMS from a sent one."""
     assert _register("sms-retry@example.com").status_code == 200
-    assert client.post("/auth/verify-email", json={
+    assert client.post("/auth/verify-email", json={"password": "testpass123", 
         "email": "sms-retry@example.com", "code": codes[-1],
     }).status_code == 200
 
@@ -216,7 +216,7 @@ def test_resending_the_phone_code_says_nothing_about_the_account(monkeypatch, co
 
 def test_invalid_and_expired_registration_sms_codes_do_not_verify_phone(codes):
     assert _register("sms-invalid@example.com").status_code == 200
-    assert client.post("/auth/verify-email", json={
+    assert client.post("/auth/verify-email", json={"password": "testpass123", 
         "email": "sms-invalid@example.com", "code": codes[-1],
     }).status_code == 200
     assert client.post("/auth/resend-registration-phone",
@@ -367,34 +367,51 @@ def test_a_new_code_invalidates_the_previous_one(codes):
     assert fresh.status_code == 200, fresh.text
 
 
-def test_wrong_codes_lock_the_account_after_a_handful_of_tries(codes):
+def test_wrong_codes_spoil_the_code_but_never_lock_the_owner_out(codes):
+    """SEC-04. The lock used to be per account: anyone who knew a child's
+    address could send five wrong codes, and the child's own correct code was
+    refused for fifteen minutes, over and over. Now the wrong guesses spoil
+    only that code, and a new one works at once."""
     _account("bruteforce@example.com")
     codes.clear()
     client.post("/auth/forgot-password", json={"channel": "email", "contact": "bruteforce@example.com"})
+    spoilt = codes[-1]
 
     statuses = []
-    for _ in range(auth.MAX_CODE_ATTEMPTS + 1):
+    for _ in range(auth.MAX_CODE_ATTEMPTS):
         rate_limit._hits.clear()
         statuses.append(client.post("/auth/reset-password", json={
             "channel": "email", "contact": "bruteforce@example.com",
             "code": "000000", "new_password": "guessedpass1",
         }))
+    assert [r.status_code for r in statuses] == [400] * auth.MAX_CODE_ATTEMPTS
+    assert "new one" in statuses[-1].json()["detail"]
 
-    assert [r.status_code for r in statuses[:auth.MAX_CODE_ATTEMPTS]] == [400] * auth.MAX_CODE_ATTEMPTS
-    # Заключването НЕ се обявява навън: отвън изглежда като пореден грешен код.
-    # Иначе шестият отговор ставаше справка дали адресът има профил — виж
-    # test_the_lock_does_not_reveal_which_addresses_exist.
-    blocked = statuses[-1]
-    assert blocked.status_code == 400
-    # съобщението пак насочва сгрешилото дете към изчакване, без да твърди нищо
-    assert "wait" in blocked.json()["detail"].lower()
-    # дори ВЕРНИЯТ код не минава, докато трае изчакването
+    # the guessed-at code is dead, even typed correctly...
     rate_limit._hits.clear()
-    right = client.post("/auth/reset-password", json={
+    assert client.post("/auth/reset-password", json={
+        "channel": "email", "contact": "bruteforce@example.com",
+        "code": spoilt, "new_password": "realownerpw1",
+    }).status_code == 400
+    # ...and the owner just asks for another, which works straight away
+    rate_limit._hits.clear()
+    client.post("/auth/forgot-password", json={"channel": "email", "contact": "bruteforce@example.com"})
+    rate_limit._hits.clear()
+    assert client.post("/auth/reset-password", json={
         "channel": "email", "contact": "bruteforce@example.com",
         "code": codes[-1], "new_password": "realownerpw1",
-    })
-    assert right.status_code == 400
+    }).status_code == 200
+
+
+def test_codes_are_capped_per_account_per_hour(codes):
+    """Without a cap, "spoil a code, ask for another" is unlimited guessing."""
+    _account("codecap@example.com")
+    codes.clear()
+    for _ in range(auth.MAX_CODES_PER_HOUR + 2):
+        rate_limit._hits.clear()
+        res = client.post("/auth/forgot-password", json={"channel": "email", "contact": "codecap@example.com"})
+        assert res.status_code == 200 and "If that account exists" in res.json()["message"]
+    assert len(codes) == auth.MAX_CODES_PER_HOUR, "the same answer, but nothing more is sent"
 
 
 def test_two_mistyped_codes_do_not_lock_anyone_out(codes):
@@ -416,34 +433,16 @@ def test_two_mistyped_codes_do_not_lock_anyone_out(codes):
     assert ok.status_code == 200, ok.text
 
 
-def test_the_lock_expires_on_its_own(codes):
-    _account("cooloff@example.com")
-    codes.clear()
-    client.post("/auth/forgot-password", json={"channel": "email", "contact": "cooloff@example.com"})
+def test_a_code_spoilt_by_guesses_is_reported_plainly_to_its_signed_in_owner(codes):
+    """Where we know who is asking (a signed-in phone check), say what happened."""
+    headers = _account("spoilt-phone@example.com")
+    rate_limit._hits.clear()
+    client.post("/auth/phone", json={"phone": "+359888777030"}, headers=headers)
+    res = None
     for _ in range(auth.MAX_CODE_ATTEMPTS):
         rate_limit._hits.clear()
-        client.post("/auth/reset-password", json={
-            "channel": "email", "contact": "cooloff@example.com",
-            "code": "000000", "new_password": "nopenope123",
-        })
-
-    user = _find("cooloff@example.com")
-    db = SessionLocal()
-    try:
-        row = db.query(auth.CodeAttempt).filter(auth.CodeAttempt.user_id == user.id).first()
-        assert row.locked_until is not None
-        # пренавиваме изчакването назад, вместо да чакаме петнадесет минути
-        row.locked_until = datetime.now(timezone.utc) - timedelta(minutes=1)
-        db.commit()
-    finally:
-        db.close()
-
-    rate_limit._hits.clear()
-    ok = client.post("/auth/reset-password", json={
-        "channel": "email", "contact": "cooloff@example.com",
-        "code": codes[-1], "new_password": "afterwaiting1",
-    })
-    assert ok.status_code == 200, ok.text
+        res = client.post("/auth/verify-phone", json={"code": "000000"}, headers=headers)
+    assert res.status_code == 400 and "Ask for a new one" in res.json()["detail"]
 
 
 # ------------------------------------------------ изброяване на акаунти (3)
@@ -461,16 +460,16 @@ def test_resend_code_answers_the_same_for_known_and_unknown_addresses():
 def test_verify_email_answers_the_same_for_known_and_unknown_addresses():
     _register("enum2-known@example.com")
     rate_limit._hits.clear()
-    known = client.post("/auth/verify-email", json={"email": "enum2-known@example.com", "code": "123456"})
+    known = client.post("/auth/verify-email", json={"password": "testpass123", "email": "enum2-known@example.com", "code": "123456"})
     rate_limit._hits.clear()
-    unknown = client.post("/auth/verify-email", json={"email": "enum2-nobody@example.com", "code": "123456"})
+    unknown = client.post("/auth/verify-email", json={"password": "testpass123", "email": "enum2-nobody@example.com", "code": "123456"})
     assert known.status_code == unknown.status_code == 400
     assert known.json() == unknown.json()
 
     # и вече потвърденият акаунт не се отличава по отговора си
     _mark_verified("enum2-known@example.com")
     rate_limit._hits.clear()
-    done = client.post("/auth/verify-email", json={"email": "enum2-known@example.com", "code": "123456"})
+    done = client.post("/auth/verify-email", json={"password": "testpass123", "email": "enum2-known@example.com", "code": "123456"})
     assert (done.status_code, done.json()) == (400, unknown.json())
 
 
@@ -517,9 +516,31 @@ def test_a_verified_phone_is_taken(codes):
     assert client.post("/auth/verify-phone", json={"code": codes[-1]}, headers=owner).status_code == 200
 
     other = _account("phone-other@example.com")
+    free = _account("phone-free@example.com")
     rate_limit._hits.clear()
+    # SEC-15: a taken number and a free one get the same answer...
     res = client.post("/auth/phone", json={"phone": "0888777002"}, headers=other)
-    assert res.status_code == 400
+    same = client.post("/auth/phone", json={"phone": "0888777099"}, headers=free)
+    assert res.status_code == same.status_code == 200 and res.json() == same.json()
+    # ...and "taken" is said only once the code proves the number is yours
+    rate_limit._hits.clear()
+    res = client.post("/auth/verify-phone", json={"code": codes[-2]}, headers=other)
+    assert res.status_code == 400 and "another account" in res.json()["detail"]
+    assert _find("phone-other@example.com").phone != "+359888777002"
+    # the owner keeps it
+    assert _find("phone-owner@example.com").is_phone_verified
+
+
+def test_sign_up_does_not_say_whether_a_phone_number_has_an_account(codes):
+    owner = _account("su-phone-owner@example.com")
+    codes.clear()
+    rate_limit._hits.clear()
+    client.post("/auth/phone", json={"phone": "+359888777011"}, headers=owner)
+    client.post("/auth/verify-phone", json={"code": codes[-1]}, headers=owner)
+    rate_limit._hits.clear()
+    taken = _register("su-phone-a@example.com", phone="+359888777011")
+    free = _register("su-phone-b@example.com", phone="+359888777012")
+    assert taken.status_code == free.status_code and taken.json() == free.json()
 
 
 def test_reset_by_sms_requires_a_verified_phone(codes):
@@ -553,6 +574,141 @@ def test_reset_by_sms_requires_a_verified_phone(codes):
     assert security.verify_password("testpass123", _find("sms-holder@example.com").password_hash), (
         "the rejected SMS reset must leave the original password intact"
     )
+
+
+# ------------------------------------- смяна на потвърден телефон (PRI-01)
+
+@pytest.fixture
+def texts(monkeypatch):
+    """Like `codes`, but keeps the number each SMS went to as well."""
+    sent = []
+    monkeypatch.setattr(sms_service, "send_verification_sms", lambda to, code: sent.append((to, code)))
+    monkeypatch.setattr(sms_service, "send_reset_sms", lambda to, code: sent.append((to, code)))
+    return sent
+
+
+def _phone_state(email):
+    user = _find(email)
+    return user.phone, user.pending_phone, user.is_phone_verified
+
+
+def test_a_new_number_waits_until_its_code_is_right(texts):
+    headers = _account("phone-change@example.com")
+    old_phone, _, verified = _phone_state("phone-change@example.com")
+    assert verified and old_phone
+
+    rate_limit._hits.clear()
+    res = client.post("/auth/phone", json={"phone": "0888777020"}, headers=headers)
+    assert res.status_code == 200, res.text
+    assert texts[-1][0] == "+359888777020", "the code goes to the NEW number"
+    assert _phone_state("phone-change@example.com") == (old_phone, "+359888777020", True)
+    assert client.get("/auth/me", headers=headers).json()["pending_phone"] == "+359888777020"
+
+    # While the new number waits, the verified one still resets the password.
+    texts.clear()
+    rate_limit._hits.clear()
+    client.post("/auth/forgot-password", json={"channel": "sms", "contact": old_phone})
+    assert [to for to, _ in texts] == [old_phone]
+    # ...and the pending one does not: it has proved nothing yet.
+    texts.clear()
+    rate_limit._hits.clear()
+    client.post("/auth/forgot-password", json={"channel": "sms", "contact": "+359888777020"})
+    assert texts == []
+
+    rate_limit._hits.clear()
+    client.post("/auth/phone", json={"phone": "0888777020"}, headers=headers)
+    right = texts[-1][1]
+    wrong = "000000" if right != "000000" else "111111"
+    rate_limit._hits.clear()
+    assert client.post("/auth/verify-phone", json={"code": wrong}, headers=headers).status_code == 400
+    assert _phone_state("phone-change@example.com") == (old_phone, "+359888777020", True)
+
+    rate_limit._hits.clear()
+    assert client.post("/auth/verify-phone", json={"code": right}, headers=headers).status_code == 200
+    assert _phone_state("phone-change@example.com") == ("+359888777020", None, True)
+
+
+def test_a_failed_sms_keeps_the_verified_phone(monkeypatch):
+    headers = _account("phone-sms-down@example.com")
+    before = _phone_state("phone-sms-down@example.com")
+
+    def down(to, code):
+        raise RuntimeError("provider down")
+
+    monkeypatch.setattr(sms_service, "send_verification_sms", down)
+    rate_limit._hits.clear()
+    res = client.post("/auth/phone", json={"phone": "0888777021"}, headers=headers)
+    assert res.status_code == 503
+    phone, _, verified = _phone_state("phone-sms-down@example.com")
+    assert (phone, verified) == (before[0], True), "an SMS outage must not cost the verified number"
+
+
+def test_re_entering_the_verified_number_sends_nothing(texts):
+    headers = _account("phone-retype@example.com")
+    phone, _, _ = _phone_state("phone-retype@example.com")
+    # A half-finished change to another number is dropped by retyping the old one.
+    rate_limit._hits.clear()
+    client.post("/auth/phone", json={"phone": "0888777022"}, headers=headers)
+    texts.clear()
+
+    rate_limit._hits.clear()
+    res = client.post("/auth/phone", json={"phone": phone}, headers=headers)
+    assert res.status_code == 200 and res.json().get("already_verified") is True
+    assert texts == [], "no SMS for a number that is already verified"
+    assert _phone_state("phone-retype@example.com") == (phone, None, True)
+
+
+def test_a_pending_number_verified_elsewhere_meanwhile_is_refused(texts):
+    first = _account("phone-race-a@example.com")
+    first_phone, _, _ = _phone_state("phone-race-a@example.com")
+    rate_limit._hits.clear()
+    client.post("/auth/phone", json={"phone": "0888777023"}, headers=first)
+    first_code = texts[-1][1]
+
+    second = _account("phone-race-b@example.com")
+    rate_limit._hits.clear()
+    client.post("/auth/phone", json={"phone": "0888777023"}, headers=second)
+    rate_limit._hits.clear()
+    assert client.post("/auth/verify-phone", json={"code": texts[-1][1]}, headers=second).status_code == 200
+
+    rate_limit._hits.clear()
+    assert client.post("/auth/verify-phone", json={"code": first_code}, headers=first).status_code == 400
+    phone, _, verified = _phone_state("phone-race-a@example.com")
+    assert (phone, verified) == (first_phone, True)
+
+
+
+# ------------------------------------------------- роля, избрана веднъж (SEC-01)
+
+def test_the_role_is_answered_once_and_then_stays():
+    headers = _account("role-once@example.com")
+    me = client.get("/auth/me", headers=headers).json()
+    assert me["role"] == "student" and me["role_locked"] is False, "a password sign-up still has to answer"
+
+    rate_limit._hits.clear()
+    assert client.post("/auth/role", json={"role": "parent"}, headers=headers).status_code == 200
+    assert client.get("/auth/me", headers=headers).json()["role_locked"] is True
+
+    # An adult cannot turn into a "student" for Friends, nor anyone into a teacher.
+    for other in ("student", "teacher"):
+        rate_limit._hits.clear()
+        res = client.post("/auth/role", json={"role": other}, headers=headers)
+        assert res.status_code == 409 and "Help & contact" in res.json()["detail"]
+    assert _find("role-once@example.com").role == "parent"
+
+    # Repeating the answer (a second tab, a retry) is not an error.
+    rate_limit._hits.clear()
+    assert client.post("/auth/role", json={"role": "parent"}, headers=headers).status_code == 200
+
+
+def test_answering_student_locks_the_role_too():
+    """The default is "student", so answering it changes nothing but still counts."""
+    headers = _account("role-student@example.com")
+    rate_limit._hits.clear()
+    assert client.post("/auth/role", json={"role": "student"}, headers=headers).status_code == 200
+    rate_limit._hits.clear()
+    assert client.post("/auth/role", json={"role": "teacher"}, headers=headers).status_code == 409
+    assert _find("role-student@example.com").role == "student"
 
 
 # ------------------------------------------------------ сесии (5)
@@ -658,7 +814,7 @@ def test_the_lock_does_not_reveal_which_addresses_exist(codes):
         out = []
         for _ in range(auth.MAX_CODE_ATTEMPTS + 2):
             rate_limit._hits.clear()
-            r = client.post("/auth/verify-email", json={"email": address, "code": "000000"})
+            r = client.post("/auth/verify-email", json={"password": "testpass123", "email": address, "code": "000000"})
             out.append((r.status_code, r.json().get("detail")))
         return out
 
@@ -714,11 +870,11 @@ def test_a_locked_account_takes_as_long_as_an_unknown_address():
     for _ in range(auth.MAX_CODE_ATTEMPTS + 1):
         rate_limit._hits.clear()
         client.post("/auth/verify-email",
-                    json={"email": "lockedtiming@example.com", "code": "111111"})
+                    json={"password": "testpass123", "email": "lockedtiming@example.com", "code": "111111"})
 
     def attempt(address):
         return lambda: client.post("/auth/verify-email",
-                                   json={"email": address, "code": "111111"})
+                                   json={"password": "testpass123", "email": address, "code": "111111"})
 
     locked = _median_ms(attempt("lockedtiming@example.com"))
     unknown = _median_ms(attempt("locked-nobody@example.com"))
@@ -830,9 +986,36 @@ def test_registering_over_an_unverified_account_replaces_its_password(codes):
     email = "takeover-kid@example.com"
     assert _register(email, "stranger-pass-1").status_code == 200
     assert _register(email, "child-pass-2").status_code == 200
-    assert client.post("/auth/verify-email", json={"email": email, "code": codes[-1]}).status_code == 200
+    assert client.post("/auth/verify-email", json={"password": "child-pass-2", "email": email, "code": codes[-1]}).status_code == 200
     assert _login(email, "stranger-pass-1").status_code == 401
     assert _login(email, "child-pass-2").status_code == 200
+
+
+
+def test_a_late_registrant_cannot_activate_the_account_with_their_password(codes):
+    """SEC-03, the other way round: the child signs up, a classmate registers
+    the same address a minute later with their own password (allowed: the row
+    is still unverified), and the child types the newest code from the inbox.
+    That used to switch the account on with the CLASSMATE's password."""
+    email = "takeover-late@example.com"
+    assert _register(email, "child-pass-3").status_code == 200
+    assert _register(email, "stranger-pass-4").status_code == 200
+    rate_limit._hits.clear()
+    res = client.post("/auth/verify-email", json={"email": email, "code": codes[-1], "password": "child-pass-3"})
+    assert res.status_code == 400 and "password" in res.json()["detail"]
+    assert not _find(email).is_email_verified
+    # The child signs up again: their password is back, and the code works.
+    assert _register(email, "child-pass-3").status_code == 200
+    rate_limit._hits.clear()
+    assert client.post("/auth/verify-email", json={"email": email, "code": codes[-1], "password": "child-pass-3"}).status_code == 200
+    assert _login(email, "stranger-pass-4").status_code == 401
+    assert _login(email, "child-pass-3").status_code == 200
+
+
+def test_an_old_client_is_told_to_update_rather_than_given_a_422():
+    rate_limit._hits.clear()
+    res = client.post("/auth/verify-email", json={"email": "old-client@example.com", "code": "123456"})
+    assert res.status_code == 400 and "update" in res.json()["detail"].lower()
 
 
 def test_a_taken_username_is_refused_whether_or_not_the_address_has_an_account():
@@ -882,3 +1065,101 @@ def test_the_username_check_says_taken_and_offers_free_ones():
     assert client.get("/auth/username-check", params={"username": "free.name77"}).json()["ok"] is True
     assert client.get("/auth/username-check", params={"username": "support"}).json()["reason"] == "taken"
     assert client.get("/auth/username-check", params={"username": "a b"}).json()["reason"] == "invalid"
+
+
+def test_a_google_only_account_costs_the_same_bcrypt_round_at_login(monkeypatch):
+    """SEC-14: no hash must not mean an instant answer, or timing tells which
+    addresses sign in with Google."""
+    db = SessionLocal()
+    db.add(User(display_name="Gee", email="sec14-google@example.com", password_hash=None,
+                is_email_verified=True, role="student"))
+    db.commit()
+    db.close()
+    calls = []
+    real = security.bcrypt.checkpw
+    monkeypatch.setattr(security.bcrypt, "checkpw", lambda *a: calls.append(1) or real(*a))
+    for who in ("sec14-google@example.com", "sec14-nobody@example.com"):
+        calls.clear()
+        res = client.post("/auth/login", json={"email": who, "password": "whatever123"})
+        assert res.status_code == 401 and res.json()["detail"] == "Incorrect username or email, or password."
+        assert calls == [1], who
+    assert security.verify_password("x", None) is False and security.verify_password("x", "") is False
+
+
+# ------------------------------------- wrong passwords in a row (SEC-05)
+
+def _unblock_all():
+    """Move every wait into the past, as if the seconds had gone by."""
+    db = SessionLocal()
+    db.query(LoginThrottle).update({LoginThrottle.blocked_until: datetime.now(timezone.utc) - timedelta(seconds=1)})
+    db.commit()
+    db.close()
+
+
+def _try(identifier, password):
+    rate_limit._hits.clear()       # the per-IP brake is not what is tested here
+    return client.post("/auth/login", json={"identifier": identifier, "password": password})
+
+
+def test_wrong_passwords_wait_longer_each_time_and_never_lock_out():
+    _account("sec05-a@example.com", username="sec05_a")
+    assert _try("sec05-a@example.com", "nope-nope-1").status_code == 401
+    assert _try("sec05-a@example.com", "nope-nope-2").status_code == 401     # two are free
+    assert _try("sec05-a@example.com", "nope-nope-3").status_code == 401     # this one starts a wait
+    res = _try("sec05-a@example.com", "testpass123")                         # even the right one waits
+    assert res.status_code == 429 and res.headers["retry-after"] == "1"
+    # the username is the same account: no fresh count by switching
+    assert _try("sec05_a", "testpass123").status_code == 429
+
+    _unblock_all()
+    assert _try("sec05_a", "nope-nope-4").status_code == 401
+    assert _try("sec05_a", "x").json()["detail"] == "Too many wrong passwords. Try again in 2 s."
+    _unblock_all()
+    assert _try("sec05-a@example.com", "testpass123").status_code == 200    # and the slate is clean
+    assert _try("sec05-a@example.com", "nope-nope-5").status_code == 401
+    assert _try("sec05-a@example.com", "testpass123").status_code == 200
+
+
+def test_the_wait_caps_at_thirty_seconds():
+    _account("sec05-cap@example.com")
+    for _ in range(12):
+        _try("sec05-cap@example.com", "wrong-wrong")
+        _unblock_all()
+    _try("sec05-cap@example.com", "wrong-wrong")
+    assert _try("sec05-cap@example.com", "x").headers["retry-after"] == "30"
+
+
+def test_a_name_with_no_account_waits_exactly_the_same():
+    """Otherwise the wait itself would say which addresses have an account."""
+    _account("sec05-real@example.com")
+    answers = {}
+    for who in ("sec05-real@example.com", "sec05-ghost@example.com"):
+        got = [_try(who, f"wrong-{i}").status_code for i in range(3)]
+        late = _try(who, "wrong-late")
+        answers[who] = (got, late.status_code, late.headers.get("retry-after"), late.json())
+    assert answers["sec05-real@example.com"] == answers["sec05-ghost@example.com"]
+
+
+def test_after_ten_wrong_passwords_the_right_one_also_needs_an_emailed_code(monkeypatch):
+    sent = []
+    monkeypatch.setattr(email_service, "send_sign_in_code_email", lambda to, code: sent.append((to, code)))
+    _account("sec05-code@example.com")
+    for i in range(10):
+        _try("sec05-code@example.com", f"guess-{i}")
+        _unblock_all()
+    res = _try("sec05-code@example.com", "testpass123")
+    assert res.status_code == 403 and res.json()["detail"] == {"needs": "email_code"}
+    assert sent and sent[-1][0] == "sec05-code@example.com"
+    # a wrong password still says only "wrong", never that a code is waiting
+    _unblock_all()
+    assert _try("sec05-code@example.com", "guess-x").status_code == 401
+    _unblock_all()
+    rate_limit._hits.clear()
+    bad = client.post("/auth/login", json={"identifier": "sec05-code@example.com", "password": "testpass123", "code": "000000"})
+    assert bad.status_code == 400
+    rate_limit._hits.clear()
+    ok = client.post("/auth/login", json={"identifier": "sec05-code@example.com", "password": "testpass123",
+                                          "code": sent[-1][1]})
+    assert ok.status_code == 200 and ok.json()["token"]
+    # and the next sign-in is ordinary again
+    assert _try("sec05-code@example.com", "testpass123").status_code == 200

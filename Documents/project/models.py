@@ -10,6 +10,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -53,6 +54,10 @@ class User(Base):
     # the tutor reads: it decides whether an explanation of fractions sounds
     # like a picture book or a textbook. Both optional; both editable later.
     grade = Column(Integer, nullable=True)
+    # Month and year only (PRI-03): enough for the age rules, and no more than
+    # they need. Students are asked once; ages.py says what follows from it.
+    birth_year = Column(Integer, nullable=True)
+    birth_month = Column(Integer, nullable=True)
     city = Column(String, nullable=True)
     # Asked together with the town and the grade in the first-sign-in questions.
     country = Column(String, nullable=True)
@@ -73,11 +78,21 @@ class User(Base):
     # заявка. Сега номерът "заема" мястото си едва когато е потвърден, а тази
     # уникалност се пази в auth.py, където се вижда и is_phone_verified.
     phone = Column(String, nullable=True, index=True)
+    # A new number waiting for its SMS code. A verified number stays in `phone`
+    # until the new one is confirmed: retyping a number (or a typo) must not take
+    # away a parent's verified status, which Friends approvals depend on.
+    pending_phone = Column(String, nullable=True)
     # NULL means "this account has no password" — it was created through Google
     # and signs in that way. The alternative was a sentinel hash, which reads as a
     # real password to every code path that touches it and matches nothing.
     password_hash = Column(String, nullable=True)
     role = Column(String, nullable=False, default=Role.student.value, server_default=Role.student.value)
+    # When this person answered "student, parent or teacher". The role is chosen
+    # once: after that /auth/role refuses a different answer, and only the
+    # developer changes it (SEC-01). NULL means it has not been answered yet: a
+    # password sign-up starts as a student and answers in the first-sign-in
+    # questions, a Google one on the sign-in screen.
+    role_chosen_at = Column(DateTime(timezone=True), nullable=True)
     is_email_verified = Column(Boolean, default=False, nullable=False)
     is_phone_verified = Column(Boolean, default=False, nullable=False)
     # Версия на сесиите. Вдига се при смяна на паролата и с това всички издадени
@@ -90,6 +105,11 @@ class User(Base):
     def has_password(self) -> bool:
         """Read by UserOut. An account made with Google has none until it sets one."""
         return bool(self.password_hash)
+
+    @property
+    def role_locked(self) -> bool:
+        """Read by UserOut: the app stops asking once the role has been answered."""
+        return self.role_chosen_at is not None
     created_at = Column(DateTime(timezone=True), default=_now)
 
     tasks = relationship("Task", back_populates="owner", cascade="all, delete-orphan")
@@ -109,6 +129,48 @@ class OAuthIdentity(Base):
     # would quietly create a second account and strand the first.
     subject = Column(String, nullable=False)
     created_at = Column(DateTime(timezone=True), default=_now)
+
+
+class SignInHandoff(Base):
+    """The last step of a Google sign-in, as a one-time code (SEC-17).
+
+    The finished sign-in used to travel back to the desktop app as a 30-day
+    token inside a climby:// link, where any program that registered the
+    scheme could catch it and the link stayed in history. Now the link carries
+    a code that is worth nothing alone: within 60 seconds, once, and only
+    together with the nonce the app made up, it is swapped for a token by POST.
+    Only a hash of the code is stored.
+    """
+
+    __tablename__ = "sign_in_handoffs"
+
+    code_hash = Column(String(64), primary_key=True)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    nonce = Column(String(64), nullable=False)
+    is_new = Column(Boolean, default=False, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    created_at = Column(DateTime(timezone=True), default=_now)
+
+
+class RateHit(Base):
+    """One counted call for rate_limit (SEC-05).
+
+    The limits used to live only in each server process's memory, so the real
+    quota was the limit times the number of workers, and a restart forgave
+    everyone. One row per call keeps the same sliding window across workers
+    and restarts. `who` is an HMAC of the account or address, never the raw
+    address; rows are deleted once their window has passed.
+    """
+
+    __tablename__ = "rate_hits"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    bucket = Column(String(40), nullable=False)
+    who = Column(String(32), nullable=False)
+    at = Column(Float, nullable=False)
+    window_seconds = Column(Integer, nullable=False)
+
+    __table_args__ = (Index("ix_rate_hits_bucket_who_at", "bucket", "who", "at"),)
 
 
 class Task(Base):
@@ -240,6 +302,8 @@ class CodePurpose(str, enum.Enum):
     verify_email = "verify_email"
     verify_phone = "verify_phone"
     reset_password = "reset_password"
+    # After many wrong passwords in a row, the right one also needs this (SEC-05).
+    sign_in = "sign_in"
 
 
 class CodeAttempt(Base):
@@ -273,6 +337,23 @@ class CodeAttempt(Base):
     updated_at = Column(DateTime(timezone=True), default=_now)
 
 
+class LoginThrottle(Base):
+    """Wrong passwords in a row for one account, or for one typed name that has
+    no account (SEC-05). Kept in the database, so every worker and every
+    restart sees the same count; the in-memory limit was per process.
+
+    The key is a hash: of the account id when the name or email belongs to
+    one (so switching between username and email does not start over), and of
+    what was typed when it does not. Both kinds wait the same, so the delay
+    says nothing about whether an account exists."""
+    __tablename__ = "login_throttles"
+
+    key = Column(String(64), primary_key=True)
+    failures = Column(Integer, nullable=False, default=0)
+    blocked_until = Column(DateTime(timezone=True), nullable=True)
+    updated_at = Column(DateTime(timezone=True), default=_now, index=True)
+
+
 class VerificationCode(Base):
     __tablename__ = "verification_codes"
 
@@ -282,6 +363,9 @@ class VerificationCode(Base):
     code_hash = Column(String, nullable=False)
     expires_at = Column(DateTime(timezone=True), nullable=False)
     used = Column(Boolean, default=False, nullable=False)
+    # Wrong guesses at THIS code. At auth.MAX_CODE_ATTEMPTS it is marked used:
+    # a stranger can spoil one code, never lock the account (SEC-04).
+    failed_attempts = Column(Integer, nullable=False, default=0, server_default="0")
     created_at = Column(DateTime(timezone=True), default=_now)
 
 
@@ -389,6 +473,10 @@ class SocialProfile(Base):
     # and streak. Off is the default for everyone under 18 — which is everyone.
     share_live = Column(Boolean, nullable=False, default=False, server_default=false())
     share_points = Column(Boolean, nullable=False, default=False, server_default=false())
+    # The photo the same way (PRI-02): a child's face goes to other children only
+    # after "Show my photo to friends" is switched on. Off, the server holds no
+    # copy at all; the photo stays on the device for the student's own screens.
+    share_photo = Column(Boolean, nullable=False, default=False, server_default=false())
     created_at = Column(DateTime(timezone=True), default=_now)
 
 
@@ -421,6 +509,95 @@ class Block(Base):
     blocker_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
     blocked_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
     created_at = Column(DateTime(timezone=True), default=_now)
+
+
+class UserReport(Base):
+    """A one-tap report about someone in Friends (GAP-01, solutions Design 2).
+
+    The tap files it with everything attached: what the reporter could see of
+    the other person at that moment, how they were connected, and the recent
+    requests and cheers between them. The reason is optional and comes after.
+    Taps about the same person within a day count on the same report."""
+    __tablename__ = "user_reports"
+    __table_args__ = (Index("ix_user_reports_pair_created", "reporter_id", "reported_id", "created_at"),)
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    reporter_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    reported_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    screen = Column(String(40), nullable=False)
+    relation = Column(String(20), nullable=False)      # friend, request_in, request_out, stranger
+    snapshot = Column(String, nullable=False)          # JSON: name, username, grade, photo if it was visible
+    interactions = Column(String, nullable=False)      # JSON: the last 10 requests and cheers between them
+    reason = Column(String(20), nullable=True)         # mean, personal, pretending, other
+    app_version = Column(String(40), nullable=True)
+    taps = Column(Integer, nullable=False, default=1)
+    status = Column(String(20), nullable=False, default="new")
+    created_at = Column(DateTime(timezone=True), default=_now, index=True)
+    updated_at = Column(DateTime(timezone=True), default=_now)
+
+
+class ParentCheck(Base):
+    """A parent allowing Friends by email (decision 1: an email link plus a code).
+
+    The child types a parent's address; the parent gets a link; the child's
+    screen shows a 4-digit code; the parent opens the link and types the code.
+    That shows an adult inbox, and that the two were together. No account is
+    needed on the parent's side. A confirmed row is the consent record, so it is
+    kept until the child's account goes; withdrawing stamps withdrawn_at.
+
+    Only hashes of the two link secrets are stored. The code is kept as typed
+    so the child's screen can show it again; it is useless without the link."""
+    __tablename__ = "parent_checks"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    student_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    purpose = Column(String(20), nullable=False, default="friends")
+    parent_email = Column(String, nullable=False)
+    lang = Column(String(5), nullable=False, default="bg")
+    link_hash = Column(String(64), nullable=False, unique=True)
+    withdraw_hash = Column(String(64), nullable=True, unique=True)
+    code = Column(String(4), nullable=False)
+    attempts = Column(Integer, nullable=False, default=0)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    confirmed_at = Column(DateTime(timezone=True), nullable=True)
+    withdrawn_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_now, index=True)
+
+
+class SafetySignal(Base):
+    """Something in Friends worth a second look, recorded for the dev console's
+    Signals screen (solutions Design 1 and 3). Nothing here blocks anyone: the
+    person receiving a request sees the same warnings as chips and decides.
+
+    user_id is whose behaviour it is about (the sender of a request); other_id
+    the person on the other end, if any. detail is a small JSON object."""
+    __tablename__ = "safety_signals"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    other_id = Column(String, ForeignKey("users.id"), nullable=True, index=True)
+    kind = Column(String(40), nullable=False)
+    detail = Column(String, nullable=False, default="{}")
+    created_at = Column(DateTime(timezone=True), default=_now, index=True)
+
+
+class ProblemReport(Base):
+    """"Report a problem" from Help & contact (GAP-01).
+
+    One tap files it with what a developer needs and nothing else: the screen
+    the person was on, the app version, the kind of device. A note is
+    optional and can be added afterwards. Guests can report too (no user_id);
+    no address or full user agent is kept."""
+    __tablename__ = "problem_reports"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = Column(String, ForeignKey("users.id"), nullable=True, index=True)
+    screen = Column(String(40), nullable=False)
+    app_version = Column(String(40), nullable=False)
+    platform = Column(String(60), nullable=False)
+    lang = Column(String(5), nullable=True)
+    note = Column(String, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_now, index=True)
 
 
 class HoldEntry(Base):

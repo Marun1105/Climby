@@ -90,6 +90,15 @@ def require_real_parent(user: User) -> None:
         raise HTTPException(403, {"needs": "phone"})
 
 
+def require_parent_role(user: User) -> None:
+    """For reading a child's numbers: still a parent account (SEC-18). The role
+    is locked once chosen, but every read checks it again, so a role changed
+    from the console takes the view away at once. The phone is not asked for
+    here: SMS is not set up, and parents already linked must keep their view."""
+    if (user.role or "student") != "parent":
+        raise HTTPException(403, {"needs": "parent"})
+
+
 @router.post("/link")
 def link_student(
     body: FamilyLinkRequest,
@@ -196,7 +205,7 @@ def _progress_by_student(db: Session, student_ids: Iterable[str]) -> Dict[str, d
     ids = list(set(student_ids))
     result = {
         sid: {"tasks_pending": 0, "tasks_done": 0, "tasks_overdue": 0,
-              "focus_minutes_7d": 0, "focus_streak_days": 0}
+              "focus_minutes_7d": 0, "focus_streak_days": 0, "focus_days_7d": 0}
         for sid in ids
     }
     if not ids:
@@ -259,8 +268,12 @@ def _progress_by_student(db: Session, student_ids: Iterable[str]) -> Dict[str, d
             .all()
         ):
             days[sid].add(_local_date(created_at))
+        week_start = today - timedelta(days=6)
         for sid, dates in days.items():
             result[sid]["focus_streak_days"] = _streak_from_days(dates)
+            # UI-16: "studied on 3 days this week" for the parent's and the
+            # teacher's home; the last seven days on the student's own calendar
+            result[sid]["focus_days_7d"] = sum(1 for d in dates if d >= week_start)
 
     return result
 
@@ -276,6 +289,7 @@ def _progress_out(student: User, linked_at: datetime, numbers: dict) -> StudentP
 
 @router.get("/students", response_model=List[StudentProgressOut])
 def list_students(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require_parent_role(user)
     links = db.query(FamilyLink).filter(FamilyLink.parent_user_id == user.id).all()
     if not links:
         return []

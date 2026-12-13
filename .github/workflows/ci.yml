@@ -1,0 +1,104 @@
+# Runs the whole test suite on every push, to any branch, and on every pull
+# request (GAP-04).
+#
+# Before this the tests ran only when backend files reached main, as the first
+# step of a deploy, so a branch could break the frontend checks, the public-text
+# guard or the workflow tests and nobody heard about it until the merge. There
+# is deliberately no path filter: the suite reads the frontend, the site and the
+# workflows themselves, so a change to any of them can fail it.
+#
+# The deploy (deploy-backend.yml) calls this same workflow before it asks
+# Render to deploy, so there is one definition of "the tests pass".
+#
+# To make it a gate: Settings > Branches > add a rule for main > "Require status
+# checks to pass before merging" > pick "CI / tests", "CI / tests-postgres"
+# and "CI / js".
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch makes the older run pointless. (Called from
+# the deploy, github.workflow is the deploy's name, so the two never cancel
+# each other.)
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: Documents/project
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version-file: Documents/project/.python-version
+          cache: pip
+          cache-dependency-path: Documents/project/requirements*.txt
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: python -m pytest -q
+
+  # GAP-05: the same suite on Postgres 16, the database production runs on.
+  # Locally and in the job above the tests use SQLite files; conftest.py binds
+  # them to this throwaway database instead when CLIMBY_TEST_DATABASE_URL is
+  # set. Its name has to start with climby_test, or conftest refuses.
+  tests-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: climby
+          POSTGRES_PASSWORD: climby
+          POSTGRES_DB: climby_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U climby -d climby_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: Documents/project
+    env:
+      CLIMBY_TEST_DATABASE_URL: postgresql://climby:climby@localhost:5432/climby_test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version-file: Documents/project/.python-version
+          cache: pip
+          cache-dependency-path: Documents/project/requirements*.txt
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: python -m pytest -q
+
+  # GAP-05: the frontend's own logic (streaks, the Markdown sanitiser, the
+  # history the client sends) under Node's built-in test runner. No build
+  # step: js-tests/load.js runs the very files the browser gets.
+  js:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: Documents/project/js-tests
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Documents/project/js-tests/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm test

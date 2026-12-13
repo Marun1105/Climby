@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 import rate_limit
 import usage
+import ages
 from auth import get_current_user_optional
 from db import get_db
 from models import User
@@ -101,6 +102,7 @@ def plan(body: PlanRequest, request: Request,
     if not body.tasks:
         return {"advice": NO_TASKS_MESSAGE[lang]}
 
+    ages.require_ok(db, user)       # under 14: a parent's yes first (PRI-03)
     rate_limit.enforce(request, "plan", max_calls=20, window_seconds=3600,
                        message=RATE_LIMIT_MESSAGE[lang], user=user)
     usage.guard(db, lang, request, "plan", user)
@@ -138,6 +140,7 @@ def split(body: SplitRequest, request: Request,
     if not text:
         raise HTTPException(400, SPLIT_ERROR_MESSAGE[lang])
 
+    ages.require_ok(db, user)       # under 14: a parent's yes first (PRI-03)
     rate_limit.enforce(request, "split", max_calls=20, window_seconds=3600,
                        message=RATE_LIMIT_MESSAGE[lang], user=user)
     usage.guard(db, lang, request, "split", user)

@@ -18,7 +18,9 @@ import rate_limit  # noqa: E402
 from conftest import phone_for_test_account  # noqa: E402
 import server  # noqa: E402
 from db import SessionLocal  # noqa: E402
-from models import FamilyLink, FocusSession, HoldEntry, SocialProfile, Task, User  # noqa: E402
+import json  # noqa: E402
+import email_service  # noqa: E402
+from models import FamilyLink, FocusSession, HoldEntry, SafetySignal, SocialProfile, Task, User, UserReport  # noqa: E402
 
 client = TestClient(server.app)
 TINY_JPEG = ("data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP////////////////////////////////"
@@ -68,7 +70,7 @@ def test_crew_asks_to_be_set_up_first():
     assert client.get("/crew", headers=h).json()["needs"] == "setup"
 
 
-def test_setting_up_opens_the_mountain():
+def test_setting_up_opens_friends():
     _, h = _login("crew-setup@example.com")
     res = _setup(h, "Setup.One")
     assert res.status_code == 200
@@ -92,7 +94,11 @@ def test_the_birth_date_is_set_once_and_must_be_plausible():
     assert client.post("/crew/profile", json={"birth_year": _year(3), "birth_month": 1, "username": "baby_one"},
                        headers=h).status_code == 400
     assert _setup(h, "birth_once", age=14).status_code == 200
-    again = client.post("/crew/profile", json={"birth_year": _year(18), "birth_month": 1, "username": "birth_once"}, headers=h)
+    # PRI-03: the age lives on the account now. Friends ignores a different
+    # one sent later, and the account refuses to change it.
+    client.post("/crew/profile", json={"birth_year": _year(18), "birth_month": 1, "username": "birth_once"}, headers=h)
+    assert client.get("/account/age", headers=h).json()["age"] == 14
+    again = client.post("/account/birth", json={"birth_year": _year(18), "birth_month": 1}, headers=h)
     assert again.status_code == 409
 
 
@@ -127,6 +133,27 @@ def test_under_the_age_a_linked_parent_has_to_say_yes():
     db = SessionLocal()
     db.query(FamilyLink).filter(FamilyLink.student_user_id == kid).delete()
     db.commit(); db.close()
+    assert client.get("/crew", headers=hk).json()["needs"] == "parent"
+
+
+def test_a_parent_whose_role_changed_loses_the_view_and_the_yes():
+    """SEC-18: reads and an earlier yes both check the parent role again."""
+    kid, hk = _login("crew-kid18@example.com")
+    parent, hp = _login("crew-kid18-parent@example.com", role="parent")
+    _setup(hk, "little_eighteen", age=crew.PARENT_APPROVAL_UNDER - 2)
+    db = SessionLocal()
+    db.add(FamilyLink(parent_user_id=parent, student_user_id=kid))
+    db.commit(); db.close()
+    assert client.post("/crew/approvals", json={"student_id": kid, "allow": True}, headers=hp).status_code == 200
+    assert client.get("/crew", headers=hk).json()["needs"] is None
+    assert client.get("/family/students", headers=hp).status_code == 200
+
+    db = SessionLocal()
+    db.query(User).filter(User.id == parent).update({User.role: "teacher"})
+    db.commit(); db.close()
+    for path in ("/family/students", "/crew/approvals"):
+        res = client.get(path, headers=hp)
+        assert res.status_code == 403 and res.json()["detail"] == {"needs": "parent"}, path
     assert client.get("/crew", headers=hk).json()["needs"] == "parent"
 
 
@@ -200,9 +227,8 @@ def test_search_finds_by_username_but_shows_strangers_no_numbers():
     db.commit(); db.close()
     found = client.get("/crew/search?q=zebra_found", headers=ha).json()
     assert [p["username"] for p in found] == ["zebra_found"]
-    # the whole username or nothing: the first letters find nobody
-    assert client.get("/crew/search?q=zeb", headers=ha).json() == []
-    assert client.get("/crew/search?q=zebra", headers=ha).json() == []
+    # the first letters are enough (Design 1), from three
+    assert [p["username"] for p in client.get("/crew/search?q=zeb", headers=ha).json()] == ["zebra_found"]
     assert found[0]["holds_total"] == 0 and found[0]["live"] is False
     assert client.get("/crew/search?q=ze", headers=ha).json() == []          # three letters at least
     assert client.get("/crew/search?q=%25", headers=ha).json() == []         # no wildcards
@@ -219,6 +245,96 @@ def test_a_block_is_total_and_silent():
     assert client.get("/crew/search?q=blocker", headers=hb).json() == []
     assert client.get("/crew/search?q=blocked", headers=ha).json() == []
     assert client.post("/crew/requests", json={"username": "blocker_a"}, headers=hb).status_code == 404
+
+
+def test_the_blocked_list_shows_only_your_own_blocks_and_unblock_lifts_them():
+    """GAP-01: a block could not be undone, and nobody could see whom they had blocked."""
+    _, ha = _login("crew-bla@example.com")
+    _, hb = _login("crew-blb@example.com")
+    _, hc = _login("crew-blc@example.com")
+    _setup(ha, "list_a"); _setup(hb, "list_b"); _setup(hc, "list_c")
+    _friends(ha, hb, "list_b", "list_a")
+    client.post("/crew/block", json={"username": "list_b"}, headers=ha)
+    client.post("/crew/block", json={"username": "list_a"}, headers=hc)
+    mine = client.get("/crew/blocked", headers=ha).json()
+    assert [(p["username"], p["name"]) for p in mine] == [("list_b", "Crew-Blb")]
+    assert client.get("/crew/blocked", headers=hb).json() == [], "being blocked is never shown"
+    assert client.get("/crew/search?q=list_c", headers=ha).json() == [], "c's block on a still holds"
+
+    assert client.post("/crew/unblock", json={"username": "@List_B"}, headers=ha).json() == {"status": "ok"}
+    assert client.get("/crew/blocked", headers=ha).json() == []
+    assert [p["username"] for p in client.get("/crew/search?q=list_b", headers=ha).json()] == ["list_b"]
+    assert client.get("/crew", headers=ha).json()["friends"] == [], "unblocking does not restore the friendship"
+    # someone else's block cannot be lifted from the blocked side
+    client.post("/crew/unblock", json={"username": "list_c"}, headers=ha)
+    assert [p["username"] for p in client.get("/crew/blocked", headers=hc).json()] == ["list_a"]
+
+
+def test_unblock_does_not_say_whether_a_username_exists():
+    _, h = _login("crew-bln@example.com")
+    _setup(h, "list_n")
+    assert client.post("/crew/unblock", json={"username": "no_such_person"}, headers=h).json() == {"status": "ok"}
+
+
+def _reports(reporter_id):
+    db = SessionLocal()
+    try:
+        return db.query(UserReport).filter(UserReport.reporter_id == reporter_id).all()
+    finally:
+        db.close()
+
+
+def test_one_tap_files_a_report_with_its_context_and_blocks(monkeypatch):
+    """GAP-01 / Design 2: no form. The tap files it, with what the child could
+    see, how they were connected and what passed between them, and blocks."""
+    mail = []
+    monkeypatch.setenv("SUPPORT_INBOX", "inbox@example.com")
+    monkeypatch.setattr(email_service, "send_email", lambda to, s, h, t="": to == "inbox@example.com" and mail.append(t))
+    ida, ha = _login("crew-ra@example.com")
+    idb, hb = _login("crew-rb@example.com")
+    _setup(ha, "rep_a"); _setup(hb, "rep_b")
+    _friends(ha, hb, "rep_b", "rep_a")
+    client.post("/crew/cheer", json={"username": "rep_a"}, headers=hb)
+    res = client.post("/crew/report", json={"username": "rep_b", "screen": "crew-card", "app_version": "web v55"}, headers=ha)
+    assert res.status_code == 200 and res.json()["blocked"] is True and res.json()["id"]
+    [row] = _reports(ida)
+    assert (row.reported_id, row.relation, row.screen, row.reason, row.taps) == (idb, "friend", "crew-card", None, 1)
+    assert json.loads(row.snapshot)["username"] == "rep_b"
+    whats = [(e["what"], e["by"]) for e in json.loads(row.interactions)]
+    assert ("cheer", "them") in whats and ("became_friends", "both") in whats
+    assert client.get("/crew", headers=ha).json()["friends"] == [], "blocked as well"
+    assert [p["username"] for p in client.get("/crew/blocked", headers=ha).json()] == ["rep_b"]
+    assert len(mail) == 1 and "@rep_b" in mail[0] and "friend" in mail[0]
+
+    # the reason comes after, and only from the reporter
+    assert client.patch(f"/crew/report/{row.id}", json={"reason": "mean"}, headers=ha).json()["reason"] == "mean"
+    assert client.patch(f"/crew/report/{row.id}", json={"reason": "mean"}, headers=hb).status_code == 404
+    assert client.patch(f"/crew/report/{row.id}", json={"reason": "rude"}, headers=ha).status_code == 422
+
+
+def test_a_second_tap_the_same_day_counts_on_the_same_report():
+    ida, ha = _login("crew-rc@example.com")
+    _, hb = _login("crew-rd@example.com")
+    _setup(ha, "rep_c"); _setup(hb, "rep_d")
+    first = client.post("/crew/report", json={"username": "rep_d", "block": False}, headers=ha).json()
+    second = client.post("/crew/report", json={"username": "@REP_D", "block": False}, headers=ha).json()
+    assert first["id"] == second["id"] and second["blocked"] is False
+    [row] = _reports(ida)
+    assert row.taps == 2 and row.relation == "stranger"
+    assert client.get("/crew/blocked", headers=ha).json() == [], "block: false leaves them unblocked"
+
+
+def test_reports_say_nothing_about_who_exists_and_are_not_shown_to_the_reported():
+    ida, ha = _login("crew-re@example.com")
+    _, hb = _login("crew-rf@example.com")
+    _setup(ha, "rep_e"); _setup(hb, "rep_f")
+    assert client.post("/crew/report", json={"username": "nobody_here"}, headers=ha).json() == \
+        {"status": "ok", "id": None, "blocked": False}
+    client.post("/crew/report", json={"username": "rep_f"}, headers=ha)
+    mine = client.get("/account/export", headers=ha).json()["crew"]["reports_made"]
+    theirs = client.get("/account/export", headers=hb).json()["crew"]
+    assert [r["about"] for r in mine] == ["Crew-Rf"]
+    assert theirs["reports_made"] == [] and "rep_e" not in json.dumps(theirs)
 
 
 def test_unfriend_and_decline():
@@ -337,6 +453,8 @@ def test_breaks_pay_twice_a_day_at_most():
 
 def test_a_solved_question_pays_three_holds(monkeypatch):
     uid, h = _login("crew-solved@example.com")
+    # PRI-03: ClimbAI needs a known age; 16 needs no parent's yes
+    client.post("/account/birth", json={"birth_year": _year(16), "birth_month": 1}, headers=h)
     rate_limit._hits.clear()
 
     class _Block:
@@ -418,12 +536,44 @@ def test_live_runs_out_without_a_heartbeat():
 def test_the_photo_must_be_a_small_picture():
     _, h = _login("crew-photo@example.com")
     _setup(h, "photo_one")
+    client.post("/crew/sharing", json={"photo": True}, headers=h)
     assert client.post("/crew/avatar", json={"data": TINY_JPEG}, headers=h).status_code == 200
     assert client.get("/crew", headers=h).json()["me"]["avatar"] == TINY_JPEG
     assert client.post("/crew/avatar", json={"data": "data:image/jpeg;base64,aGVsbG8="}, headers=h).status_code == 400
     assert client.post("/crew/avatar", json={"data": "javascript:alert(1)"}, headers=h).status_code == 400
     assert client.delete("/crew/avatar", headers=h).status_code == 200
     assert client.get("/crew", headers=h).json()["me"]["avatar"] is None
+
+
+
+def test_no_photo_leaves_the_device_until_the_switch_is_on():
+    """PRI-02: the profile photo went to Friends without asking."""
+    _, h = _login("crew-photo-off@example.com")
+    _setup(h, "photo_off")
+    me = client.get("/crew", headers=h).json()["me"]
+    assert me["share_photo"] is False, "off for everyone until they choose"
+    assert client.post("/crew/avatar", json={"data": TINY_JPEG}, headers=h).status_code == 409
+    assert client.get("/crew", headers=h).json()["me"]["avatar"] is None
+
+
+def test_friends_see_the_photo_only_while_it_is_shared_and_off_deletes_it():
+    a, ha = _login("crew-photo-a@example.com")
+    _, hb = _login("crew-photo-b@example.com")
+    _setup(ha, "photo_a"); _setup(hb, "photo_b")
+    _friends(ha, hb, "photo_b", "photo_a")
+    assert client.post("/crew/sharing", json={"photo": True}, headers=ha).json()["share_photo"] is True
+    assert client.post("/crew/avatar", json={"data": TINY_JPEG}, headers=ha).status_code == 200
+    seen = next(f for f in client.get("/crew", headers=hb).json()["friends"] if f["username"] == "photo_a")
+    assert seen["avatar"] == TINY_JPEG
+
+    assert client.post("/crew/sharing", json={"photo": False}, headers=ha).json()["share_photo"] is False
+    seen = next(f for f in client.get("/crew", headers=hb).json()["friends"] if f["username"] == "photo_a")
+    assert seen["avatar"] is None
+    db = SessionLocal()
+    try:
+        assert db.get(SocialProfile, a).avatar is None, "off means no copy on the server"
+    finally:
+        db.close()
 
 
 def test_deleting_an_account_removes_its_crew_and_keeps_the_others_working():
@@ -485,6 +635,7 @@ def test_a_failing_hold_never_costs_the_focus_session(monkeypatch):
 def test_a_failing_hold_never_costs_the_question(monkeypatch):
     from models import ScanHistory
     uid, h = _login("crew-r-solved@example.com")
+    client.post("/account/birth", json={"birth_year": _year(16), "birth_month": 1}, headers=h)
     rate_limit._hits.clear()
 
     class _Block:
@@ -592,6 +743,7 @@ def test_strangers_see_no_photo_no_holds_no_live():
     sa, ha = _login("crew-r-sa@example.com")
     _, hb = _login("crew-r-sb@example.com")
     _setup(ha, "stranger_a"); _setup(hb, "stranger_b")
+    client.post("/crew/sharing", json={"photo": True}, headers=ha)
     client.post("/crew/avatar", json={"data": TINY_JPEG}, headers=ha)
     client.post("/crew/live", json={"on": True}, headers=ha)
     db = SessionLocal()
@@ -651,3 +803,149 @@ def test_friends_come_by_name_not_by_points():
         _friends(hm, h, f"order_{name}", "order_me")
     names = [f["name"] for f in client.get("/crew", headers=hm).json()["friends"]]
     assert names == sorted(names, key=str.lower)
+
+
+# ---------------------------------------------------------------------------
+# warnings on a request (SEC-01, solutions Design 1): they inform, never block
+# ---------------------------------------------------------------------------
+
+def _grade(uid, grade, days_old=None):
+    db = SessionLocal()
+    u = db.get(User, uid)
+    u.grade = grade
+    if days_old is not None:
+        u.created_at = datetime.now(timezone.utc) - timedelta(days=days_old)
+    db.commit()
+    db.close()
+
+
+def _warning_kinds(h, username):
+    incoming = client.get("/crew", headers=h).json()["incoming"]
+    return {w["kind"]: w for p in incoming if p["username"] == username for w in p["warnings"]}
+
+
+def test_a_request_from_a_stranger_carries_warnings_but_can_still_be_accepted():
+    a, ha = _login("crew-wa@example.com")
+    b, hb = _login("crew-wb@example.com")
+    _setup(ha, "warn.old", age=17)
+    _setup(hb, "warn.young", age=11)
+    _grade(a, 11)                                # made today, by sign-up
+    _grade(b, 5, days_old=400)
+    # an 11-year-old needs a linked parent's yes
+    p, _ = _login("crew-wparent@example.com", role="parent")
+    db = SessionLocal()
+    db.add(FamilyLink(parent_user_id=p, student_user_id=b))
+    prof = db.get(SocialProfile, b)
+    prof.parent_approved_at = datetime.now(timezone.utc)
+    prof.parent_approved_by = p
+    db.commit()
+    db.close()
+
+    assert client.post("/crew/requests", json={"username": "warn.young"}, headers=ha).json()["status"] == "sent"
+    kinds = _warning_kinds(hb, "warn.old")
+    assert set(kinds) == {"no_mutual", "new_account", "grade_gap"}
+    assert kinds["new_account"]["days"] == 0
+    assert kinds["grade_gap"] == {"kind": "grade_gap", "grade": 11, "mine": 5}
+    # the asker's age is never sent, only that the grades are far apart
+    assert "age" not in json.dumps(kinds)
+    # the same warnings when the asker is found by search
+    found = client.get("/crew/search", params={"q": "warn.old"}, headers=hb).json()
+    assert {w["kind"] for w in found[0]["warnings"]} == set(kinds)
+
+    # recorded for the console, from the asker's side
+    db = SessionLocal()
+    signals = {s.kind: s for s in db.query(SafetySignal).filter(SafetySignal.user_id == a)}
+    db.close()
+    assert {"request_no_mutual", "request_new_account", "request_grade_gap", "request_to_younger"} <= set(signals)
+    assert signals["request_to_younger"].other_id == b
+    assert json.loads(signals["request_to_younger"].detail) == {"years": 6}
+
+    # warnings, not a wall
+    assert client.post("/crew/requests/accept", json={"username": "warn.old"}, headers=hb).json()["status"] == "friends"
+
+
+def test_no_warnings_between_classmates_with_a_friend_in_common():
+    a, ha = _login("crew-wc1@example.com")
+    b, hb = _login("crew-wc2@example.com")
+    c, hc = _login("crew-wc3@example.com")
+    for uid in (a, b, c):
+        _grade(uid, 9, days_old=60)
+    _setup(ha, "class.one", age=15)
+    _setup(hb, "class.two", age=15)
+    _setup(hc, "class.three", age=16)
+    _friends(ha, hc, "class.three", "class.one")
+    _friends(hb, hc, "class.three", "class.two")
+    client.post("/crew/requests", json={"username": "class.two"}, headers=ha)
+    assert _warning_kinds(hb, "class.one") == {}
+    incoming = client.get("/crew", headers=hb).json()["incoming"]
+    assert incoming[0]["warnings"] == [] and incoming[0]["mutual"] == 1
+
+
+def test_reported_shows_only_after_two_different_people_reported(monkeypatch):
+    monkeypatch.setattr(crew.support, "_notify", lambda *a, **k: None)
+    bad, hbad = _login("crew-wr-bad@example.com")
+    _grade(bad, 8, days_old=90)
+    _setup(hbad, "rep.target", age=14)
+    reporters = []
+    for i in range(2):
+        uid, h = _login(f"crew-wr-{i}@example.com")
+        _setup(h, f"rep.by{i}", age=14)
+        reporters.append(h)
+    victim, hv = _login("crew-wr-v@example.com")
+    _grade(victim, 8, days_old=90)
+    _setup(hv, "rep.victim", age=14)
+
+    def ask_again():
+        client.post("/crew/requests/decline", json={"username": "rep.target"}, headers=hv)
+        client.post("/crew/requests", json={"username": "rep.victim"}, headers=hbad)
+        return _warning_kinds(hv, "rep.target")
+
+    # reported but not blocked, so the request can still arrive
+    client.post("/crew/report", json={"username": "rep.target", "screen": "crew-search", "block": False}, headers=reporters[0])
+    assert "reported" not in ask_again()
+    client.post("/crew/report", json={"username": "rep.target", "screen": "crew-search", "block": False}, headers=reporters[1])
+    assert "reported" in ask_again()
+
+
+def test_a_birth_year_that_does_not_fit_the_grade_is_noted_not_refused():
+    a, ha = _login("crew-wg@example.com")
+    _grade(a, 3)
+    assert _setup(ha, "grade.three", age=17).status_code == 200
+    db = SessionLocal()
+    kinds = [s.kind for s in db.query(SafetySignal).filter(SafetySignal.user_id == a)]
+    db.close()
+    assert kinds == ["age_grade_mismatch"]
+
+
+def test_search_by_first_letters_of_a_username_or_any_word_of_a_name():
+    _, ha = _login("crew-fl-a@example.com")
+    _setup(ha, "fl_seeker")
+    people = (("crew-fl-1@example.com", "Martina Petrova", "tina_p"),
+              ("crew-fl-2@example.com", "Ivo Markov", "ivo_mk"),
+              ("crew-fl-3@example.com", "Gergana", "mart_g"))
+    for email, display, uname in people:
+        uid, h = _login(email)
+        db = SessionLocal()
+        db.get(User, uid).display_name = display
+        db.commit(); db.close()
+        _setup(h, uname)
+    got = {p["username"] for p in client.get("/crew/search?q=mar", headers=ha).json()}
+    assert got == {"tina_p", "ivo_mk", "mart_g"}       # name start, a later word, a username
+    assert [p["username"] for p in client.get("/crew/search?q=@mart_g", headers=ha).json()][0] == "mart_g"
+    # "_" is a letter here, not a wildcard; "%" is refused outright
+    assert client.get("/crew/search?q=ti_a", headers=ha).json() == []
+    assert client.get("/crew/search?q=ma%25", headers=ha).json() == []
+
+
+def test_first_letter_search_shows_at_most_eight_and_hides_the_blocked_and_the_unapproved():
+    _, ha = _login("crew-fl8-a@example.com")
+    _setup(ha, "fl8_seeker")
+    for i in range(10):
+        _, h = _login(f"crew-fl8-{i}@example.com")
+        _setup(h, f"many_{i:02d}")
+    _, hy = _login("crew-fl8-young@example.com")
+    _setup(hy, "many_young", age=crew.PARENT_APPROVAL_UNDER - 2)    # no parent's yes yet
+    client.post("/crew/block", json={"username": "many_00"}, headers=ha)
+    found = [p["username"] for p in client.get("/crew/search?q=many", headers=ha).json()]
+    assert len(found) == 8 and "many_00" not in found and "many_young" not in found
+    assert all(p["avatar"] is None and p["holds_total"] == 0 for p in client.get("/crew/search?q=many", headers=ha).json())

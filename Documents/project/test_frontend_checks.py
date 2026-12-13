@@ -825,6 +825,7 @@ def test_both_screens_say_which_one_they_are():
 _MAP_MUST_NAME = [
     # the screens
     "nav.tutor", "nav.checklist", "nav.history", "nav.focus", "nav.classes", "nav.family", "nav.crew",
+    "nav.week", "nav.myclasses",
     # the ways into ClimbAI
     "entry.cameraTitle", "entry.phoneTitle", "entry.paperTitle",
     # every row of Settings
@@ -963,7 +964,10 @@ def test_brand_assets_are_used_on_app_and_public_surfaces():
     html = _read("index.html")
     with open(os.path.join(os.path.dirname(__file__), "site", "index.html"), encoding="utf-8") as f:
         site = f.read()
-    assert 'src="logo-icon.png"' in html and 'src="logo.png"' in html
+    # UI-03: the page shows small copies of the same mark; logo.png stays as their source
+    assert 'src="logo-128.webp"' in html and 'src="logo-256.webp"' in html
+    for name in ("logo-128.webp", "logo-256.webp"):
+        assert os.path.getsize(os.path.join(FRONTEND, name)) < 20_000, f"{name} is no longer small"
     assert 'src="climby.png"' in site and 'content="climby-dark.jpg"' in site
     assert os.path.isfile(os.path.join(os.path.dirname(__file__), "site", "climby-dark.jpg"))
     assert os.path.isfile(os.path.join(os.path.dirname(__file__), "desktop", "build", "icon.ico"))
@@ -1028,10 +1032,20 @@ def test_family_and_class_are_sections_inside_settings_with_role_visibility():
     sidebar = html[html.index('<nav class="side-nav">'):html.index("</nav>", html.index('<nav class="side-nav">'))]
     assert 'data-view="family"' not in sidebar
     assert 'data-view="classes"' not in sidebar
-    # not screens of their own any more: sections of Settings
+    # not screens of their own any more: sections of Settings, for the student's half
     assert 'id="view-family"' not in html and 'id="view-classes"' not in html
-    assert '<section class="settings-group" id="setFamily" data-settings-role="parent student">' in html
-    assert '<section class="settings-group" id="setClass" data-settings-role="teacher student">' in html
+    assert '<section class="settings-group" id="setFamily" data-settings-role="student">' in html
+    assert '<section class="settings-group" id="setClass" data-settings-role="student">' in html
+    # UI-16: the parent's and the teacher's halves are their own homes now
+    week = html[html.index('<main id="view-week"'):html.index('</main>', html.index('<main id="view-week"'))]
+    mine = html[html.index('<main id="view-myclasses"'):html.index('</main>', html.index('<main id="view-myclasses"'))]
+    assert 'id="familyParentHalf"' in week and 'id="familyStudentHalf"' not in week
+    assert 'id="teacherApp"' in mine and 'id="studentClassesApp"' not in mine
+    assert '<div class="nav-group" data-role="parent">' in sidebar and 'data-view="week"' in sidebar
+    assert '<div class="nav-group" data-role="teacher">' in sidebar and 'data-view="myclasses"' in sidebar
+    nav = _read("nav.js")
+    assert "HOMES = { parent: 'week', teacher: 'myclasses' }" in nav
+    assert "const hide = !r || " in nav, "a guest must not see a role's own screen"
     assert 'data-settings-jump="setFamily"' in html and 'data-settings-jump="setClass"' in html
     # the account comes first
     main = html[html.index('<div class="settings-main">'):]
@@ -1064,11 +1078,21 @@ def test_the_motion_setting_is_gone_everywhere():
 
 def test_the_file_card_is_gone_but_the_file_input_stays():
     """Paste, drag-and-drop and the no-camera fallback all reach a picture
-    through that input; removing it would stop three working things."""
+    through that input; removing it would stop three working things.
+
+    The fourth "file" card stays gone (three ways in). What replaced it for
+    keyboards and screen readers (A11Y-07) is one small "Choose a file"
+    button in the paste line, and the camera card turning into a file picker
+    where there is no camera."""
     html = _read("index.html")
     assert 'id="entryFileBtn"' not in html
+    assert len(re.findall(r'<button id="entry\w+Btn" class="entry-choice[ "]', html)) == 3
     assert 'id="uploadInput"' in html
-    assert "entryFileBtn" not in _read("scanner.js"), "a listener on a button that is gone"
+    assert 'id="entryChooseFile"' in html
+    scanner = _read("scanner.js")
+    assert "entryFileBtn" not in scanner, "a listener on a button that is gone"
+    assert "$('entryChooseFile').addEventListener('click'" in scanner
+    assert "dataset.mode === 'file'" in scanner
 
 
 # ---------------------------------------------------------------------------
@@ -1561,3 +1585,300 @@ def test_no_face_never_pauses_a_session():
     assert "DEFAULT_THRESHOLD = 0.6" in fv
     assert "IDENTITY_DISTANCE = FaceVerification.DEFAULT_THRESHOLD" in js
     assert "createResumeWatch(referenceDescriptor" in js and "resumeAfterMatch()" in js
+
+
+def test_pdfjs_never_evaluates_code_from_a_pdf():
+    """SEC-08: pdf.js 3.x compiles font glyphs with eval unless told not to
+    (CVE-2024-4367). Every getDocument call has to say isEvalSupported: false."""
+    for name in sorted(os.listdir(FRONTEND)):
+        if not name.endswith(".js") or name.startswith("vendor"):
+            continue
+        src = _read(name)
+        for call in re.findall(r"getDocument\(\{[^}]*\}", src):
+            assert "isEvalSupported: false" in call, f"{name}: {call}"
+
+
+def test_formulas_go_back_into_text_nodes_only():
+    """SEC-02: formulas used to be swapped back into the sanitised HTML string
+    under a fixed placeholder, with quotes left unescaped, so an answer could
+    close an attribute and add onerror= or style=. Checked in Chromium with the
+    bundled marked and DOMPurify against the review's two attack strings; this
+    keeps the shape of the fix in place."""
+    src = _read("markdown.js")
+    assert "crypto.getRandomValues" in src, "the placeholder needs a random part per render"
+    assert "createTreeWalker(box.content, NodeFilter.SHOW_TEXT)" in src
+    assert "node.nodeValue = " in src
+    # the old way: a string replace on the sanitised HTML
+    assert ".sanitize(marked.parse(lifted)).replace" not in src.replace("\n", "")
+    assert "return html.replace(" not in src
+
+
+def test_a_failed_fetch_keeps_the_homework_list_on_screen():
+    """UI-01: offline, one failed add re-fetched /tasks, that failed as well,
+    and showListError emptied the whole list under "Climby keeps working
+    offline". A list already loaded for this account is redrawn instead."""
+    js = _read("checklist.js")
+    render = js.split("async function render()", 1)[1].split("function drawList(", 1)[0]
+    assert "if (lastTasks) drawList(lastTasks);" in render
+    assert "else showListError(err);" in render
+    action = js.split("function showActionError(", 1)[1].split("function showListError(", 1)[0]
+    assert "drawList(lastTasks)" in action
+    # drawList only draws: a fetch inside it would bring the bug back
+    draw = js.split("function drawList(", 1)[1].split("\n  async function ", 1)[0]
+    assert "api(" not in draw
+
+
+def test_the_friends_heading_stays_put_and_the_slogan_is_not_live():
+    """A11Y-01: the H1 itself rotated every 5.2 s inside aria-live, so screen
+    readers announced it forever and the page heading kept changing."""
+    js = _read("crew.js")
+    assert '<h1 class="visually-hidden" data-i18n="nav.crew">' in js
+    assert '<p id="crewHeadline" class="crew-headline"></p>' in js
+    assert 'id="crewHeadline" class="crew-headline" aria-live' not in js
+    start = js.split("function startHeadlines()", 1)[1].split("function stopHeadlines()", 1)[0]
+    assert "if (calm()) return;" in start, "no rotation with reduced motion"
+    assert "if (!headlineHeld)" in start, "held while hovered or keyboard-focused"
+    assert ".visually-hidden" in _read("style.css")
+
+
+def _ratio(a, b):
+    def lum(h):
+        c = [int(h.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    x, y = lum(a), lum(b)
+    return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+
+
+def _over_white(rgba):
+    r, g, b, a = [float(v) for v in re.match(r"rgba\(([^,]+),([^,]+),([^,]+),([^)]+)\)", rgba.replace(" ", "")).groups()]
+    return "#" + "".join("%02x" % round(a * v + (1 - a) * 255) for v in (r, g, b))
+
+
+def test_light_theme_text_tokens_hold_4_5_to_1():
+    """A11Y-04: the subject pills (#8250df on the violet tint) were 4.43:1 at
+    12 px and the inline error red #ef4444 3.76:1 on white. axe now reports no
+    contrast failures on the main screens in either theme; this keeps the
+    tokens behind them honest."""
+    css = _read("style.css")
+    light = css.split('[data-theme="light"] {', 1)[1].split("}", 1)[0]
+    var = lambda name: re.search(rf"--{name}:\s*([^;]+);", light).group(1).strip()
+    assert _ratio(var("accent-fg"), _over_white(var("accent-soft"))) >= 4.5
+    assert _ratio(var("warn"), _over_white(var("warn-soft"))) >= 4.5
+    assert _ratio(var("danger"), "#ffffff") >= 4.5
+    assert not re.search(r"(?<![-\w])color:\s*#ef4444", css), "error text uses var(--danger)"
+    assert "#8a84a6; font: 600 12px" not in _read("crew.css")
+
+
+def test_done_and_dusted_deletes_wait_for_the_undo_window():
+    """UI-04: one stray tap deleted a finished task or a saved answer for
+    good. The row now hides, a toast offers Undo, and the DELETE goes only
+    when the toast closes by itself (or the page is left)."""
+    js = _read("history.js")
+    assert "function deleteLater(" in js
+    assert "onClose: commit" in js
+    assert "window.addEventListener('pagehide'" in js
+    assert "keepalive: true" in js
+    for builder in ("function buildHistoryItem(", "function buildScanItem("):
+        body = js.split(builder, 1)[1].split("\n  function ", 1)[0]
+        assert "deleteLater(li," in body, builder
+    toast = _read("toast.js")
+    assert "onClose = null" in toast and "if (!viaAction && onClose) onClose();" in toast
+    assert "'focusin', hold" in toast, "a keyboard user tabbing to Undo stops the clock"
+
+
+def test_auth_errors_are_announced_and_tied_to_their_field():
+    """A11Y-02: a sign-in or sign-up error appeared silently under the button,
+    far from the field it was about. It is now an alert, and the field it
+    names gets aria-invalid, aria-describedby and the focus."""
+    html = _read("index.html")
+    assert re.search(r'<p id="authError"[^>]*role="alert"', html)
+    js = _read("auth.js")
+    body = js.split("function setError(msg, kind, fieldId)", 1)[1].split("\n  function ", 1)[0]
+    assert "setAttribute('aria-invalid', 'true')" in body
+    assert "concat('authError')" in body and "field.focus()" in body
+    assert "function clearFieldErrors()" in js
+    assert len(re.findall(r"setError\([^;]*, '?error'?, (?:firstEmpty\(|'\w+')", js)) >= 5
+    css = _read("style.css")
+    rule = '.field input[aria-invalid="true"]:focus'
+    assert rule in css and css.index(rule) > css.index(".field input:focus, .task-form"), \
+        "the red edge must survive the shared focus style"
+
+
+def test_tick_boxes_and_the_focus_switch_have_names():
+    """A11Y-03: axe found 32 task checkboxes read as a bare "checkbox, not
+    checked", and the Focus toggle had no name at all."""
+    for name, prefix in (("checklist.js", "task-title-"), ("history.js", "done-title-")):
+        js = _read(name)
+        assert f"textEl.id = `{prefix}${{t.id}}`" in js, name
+        assert "checkbox.setAttribute('aria-labelledby', textEl.id)" in js, name
+    html = _read("index.html")
+    toggle = re.search(r'<input[^>]*id="focusEnableToggle"[^>]*>', html).group(0)
+    assert 'role="switch"' in toggle and 'data-i18n-aria-label="focus.toggleName"' in toggle
+    assert '<label for="focusEnableToggle" id="focusToggleLabel"' in html
+
+
+def test_help_and_contact_is_reachable_and_reports_in_one_tap():
+    """GAP-01: no in-app contact, and "write to support" led nowhere. Help &
+    contact sits in Settings and in the account menu; the report is filed on
+    the first tap and the note is a second, optional step."""
+    html = _read("index.html")
+    assert 'id="setHelp"' in html and 'data-settings-jump="setHelp"' in html
+    assert 'id="helpMenuBtn"' in html and "mailto:" in html.split('id="setHelp"', 1)[1]
+    js = _read("support.js")
+    report = js.split("async function report()", 1)[1].split("\n  async function ", 1)[0]
+    assert "send('/support/problem', 'POST'" in report and "note" not in report.split("send(", 1)[0]
+    assert "AccountUI.open('setHelp')" in js
+    assert "navigator.userAgent" in js and "userAgent," not in js, "only the OS name leaves the device"
+    css = _read("style.css")
+    assert ":first-child + a.btn-secondary" in css, "a link in a settings row sits where a button would"
+
+
+def test_blocked_people_are_listed_with_unblock_and_undo():
+    """GAP-01: a block was final and invisible. Who can see what lists your
+    blocks; Unblock is one tap with Undo, and focus never drops to the page."""
+    html = _read("index.html")
+    blocked = html.split('id="whoseesBlocked"', 1)[1].split("</div>", 1)[0]
+    assert 'id="whoseesBlockedList"' in blocked and 'id="whoseesBlockedEmpty"' in blocked
+    js = _read("whosees.js")
+    assert "call('/crew/blocked')" in js and "'/crew/unblock'" in js
+    assert "label: t('checklist.undo')" in js and "'/crew/block'" in js
+    assert "next.querySelector('button').focus()" in js and "$('whoseesBlockedEmpty').focus()" in js
+    assert "climby:settings-opened', refreshBlocked" in js
+
+
+def test_reporting_someone_in_friends_is_one_tap_then_optional():
+    """GAP-01 / Design 2: Report sits on friend cards and on requests; the tap
+    files it with the block on, and the sheet only thanks and asks."""
+    js = _read("crew.js")
+    assert 'data-act="report"' in js and 'data-report="${esc(p.username)}"' in js
+    body = js.split("async function reportPerson(", 1)[1].split("\n  function ", 1)[0]
+    assert "api('/crew/report'" in body and "block: true" in body and "reportSheet(p, r.data.id)" in body
+    sheet = js.split("function reportSheet(", 1)[1].split("\n  function ", 1)[0]
+    assert 'aria-pressed="false"' in sheet and 'role="switch" data-report-block checked' in sheet
+    assert "'/crew/unblock'" in sheet
+    assert "cameFrom !== document.body && cameFrom.isConnected" in js, "focus never drops to the page"
+    css = _read("crew.css")
+    close = css.split(".crew-card-close {", 1)[1].split("}", 1)[0]
+    assert "z-index" in close, "the skewed title must not take the close button's click"
+
+
+def test_friend_requests_show_their_warnings_and_tie_them_to_accept():
+    """SEC-01 / Design 1: a request shows its warnings above the choice, each
+    with a line saying what it means, and Accept is described by them."""
+    js = _read("crew.js")
+    for kind in ("no_mutual", "new_account", "grade_gap", "age_gap", "reported"):
+        assert f"case '{kind}'" in js, kind
+    assert js.count("${describedBy(p)}") == 2, "Accept on the request list and in search"
+    assert "warningsHtml(p)" in js and "crew.warnOnly" in js
+    i18n = _read("i18n.js")
+    for key in ("warnNoMutual", "warnNoMutualWhy", "warnNewToday", "warnNewOne", "warnNew", "warnNewWhy",
+                "warnGrade", "warnGradeWhy", "warnAgeWhy", "warnReported", "warnReportedWhy", "warnOnly", "warnAria"):
+        assert i18n.count(f"'crew.{key}':") == 2, key
+
+
+def test_the_friends_gate_asks_a_parent_by_email_and_waits_for_them():
+    """PRI-01 / decision 1: the under-14 gate takes a parent's email, shows the
+    code to type on the parent's page, and opens by itself when they say yes."""
+    js = _read("crew.js")
+    body = js.split("function parentGate(", 1)[1].split("\n  // ---", 1)[0]
+    assert "api('/parent-check', { method: 'POST'" in body and "method: 'DELETE'" in body
+    assert 'class="crew-code" role="img"' in body and 'role="status"' in body
+    assert "document.visibilityState !== 'visible'" in body, "no polling in a hidden tab"
+    assert "clearInterval(parentPoll)" in js.split("function closeGate(", 1)[1].split("}", 1)[0]
+    i18n = _read("i18n.js")
+    for key in ("parentEmailSub", "parentEmailLabel", "parentEmailHint", "parentSend", "parentBadEmail",
+                "parentHasClimby", "parentInApp", "parentCodeTitle", "parentCodeSub", "parentCodeAria",
+                "parentWaiting", "parentOther"):
+        assert i18n.count(f"'crew.{key}':") == 2, key
+
+
+def test_the_app_renews_its_session_and_offers_sign_out_everywhere():
+    """SEC-12: renew once a day while open; a button in Account ends the rest."""
+    read = lambda name: open(os.path.join(FRONTEND, name), encoding="utf-8").read()
+    auth = read("auth.js")
+    assert "/auth/refresh" in auth and "visibilitychange" in auth and "swapToken" in auth
+    account = read("account.js")
+    assert "/auth/sign-out-all" in account and "Auth.swapToken" in account
+    html = read("index.html")
+    assert 'id="accountSignOutAllBtn"' in html and 'data-icon="devices"' in html
+    css = read("style.css")
+    assert '[data-icon="devices"]' in css
+
+
+def test_google_sign_in_swaps_a_one_time_code_for_the_session():
+    """SEC-17: the app asks for a code (v=2) and swaps it with its nonce."""
+    read = lambda name: open(os.path.join(FRONTEND, name), encoding="utf-8").read()
+    auth = read("auth.js")
+    assert "google/start?v=2&app=" in auth and "/auth/google/exchange" in auth
+    shell = open(os.path.join(os.path.dirname(__file__), "desktop", "main.js"), encoding="utf-8").read()
+    assert "searchParams.get('c')" in shell
+
+
+def test_students_are_asked_their_age_and_young_ones_wait_for_a_parent():
+    """PRI-03: one gate, above the app, that cannot be skipped."""
+    read = lambda name: open(os.path.join(FRONTEND, name), encoding="utf-8").read()
+    gate = read("agegate.js")
+    assert "/account/age" in gate and "/account/birth" in gate and "purpose=account" in gate
+    assert "Escape" not in gate, "the gate is not skippable"
+    html = read("index.html")
+    assert 'id="ageGate"' in html and '<script src="agegate.js"></script>' in html
+    i18n = read("i18n.js")
+    for key in ("age.birthTitle", "age.parentTitle", "age.codeTitle", "age.doneTitle", "age.confirmBody"):
+        assert i18n.count(f"'{key}'") == 2, key
+    assert ".age-gate-open #aiFab" in read("style.css")
+
+
+def test_guests_see_one_sign_in_button_instead_of_climbai():
+    """Decision 8: every AI control is marked, and one button replaces them."""
+    read = lambda name: open(os.path.join(FRONTEND, name), encoding="utf-8").read()
+    html = read("index.html")
+    for part in ("entryStage", "cameraStage", "uploadRow", "qa", "chatLog", "chatEmpty"):
+        assert f'id="{part}"' in html
+        tag = html[html.rindex("<", 0, html.index(f'id="{part}"')):html.index(">", html.index(f'id="{part}"'))]
+        assert "data-ai-only" in tag, part
+    assert html.count("data-ai-signin") == 2
+    css = read("style.css")
+    assert ".is-guest [data-ai-only]" in css and ".is-guest .ai-signin" in css
+    assert "is-guest" in read("auth.js")
+    i18n = read("i18n.js")
+    assert i18n.count("'ai.signIn'") == 2
+
+
+def test_the_csp_names_exact_cdn_files_not_all_of_jsdelivr():
+    """SEC-07: jsDelivr serves any npm or GitHub file, so the bare host in the
+    CSP let any script in. Each CDN file the app uses is listed exactly."""
+    html = open(os.path.join(FRONTEND, "index.html"), encoding="utf-8").read()
+    csp = re.search(r'http-equiv="Content-Security-Policy" content="([^"]*)"', html).group(1)
+    directives = {d.split()[0]: d.split()[1:] for d in (x.strip() for x in csp.split(";")) if d}
+    for name, sources in directives.items():
+        for src in sources:
+            assert src.rstrip("/") != "https://cdn.jsdelivr.net", f"{name} allows all of jsDelivr"
+    scripts = directives["script-src"]
+    connects = directives["connect-src"]
+    sources = html + "".join(open(os.path.join(FRONTEND, f), encoding="utf-8").read()
+                             for f in os.listdir(FRONTEND) if f.endswith(".js"))
+    for url in set(re.findall(r"https://cdn\.jsdelivr\.net/[^'\"\s`)]+", sources)):
+        if url.endswith((".js",)) and url in scripts:
+            continue
+        assert url in connects or url + "/" in connects or any(
+            c.endswith("/") and url.startswith(c) for c in connects), f"the CSP does not name {url}"
+
+
+def test_heavy_libraries_wait_until_they_are_needed():
+    """UI-03: OpenCV (2.4 MB) and face-api used to load with the welcome screen.
+    They now come from lazy.js when the camera, a picture or the focus camera
+    asks, with the same pinned files and integrity hashes the CSP allows."""
+    html = _read("index.html")
+    lazy = _read("lazy.js")
+    assert not re.search(r'<script[^>]+src="https://cdn\.jsdelivr\.net/npm/@techstark/opencv-js', html)
+    assert not re.search(r'<script[^>]+src="https://cdn\.jsdelivr\.net/npm/@vladmandic/face-api', html)
+    assert html.index('src="lazy.js"') < html.index('src="scanner.js"') < html.index('src="focus.js"')
+    meta = re.search(r'<meta http-equiv="Content-Security-Policy" content="(.*?)"', html, re.S).group(1)
+    csp = re.search(r'script-src ([^;]+);', meta).group(1)
+    for url in re.findall(r"src: '([^']+)'", lazy):
+        assert url in csp, f"{url} loads lazily but the CSP does not allow it"
+    assert lazy.count("integrity: 'sha384-") == 2
+    assert "Lazy.load('opencv')" in _read("scanner.js")
+    assert "Lazy.load('faceapi')" in _read("focus.js")
+    assert "'./lazy.js'" in _read("sw.js")

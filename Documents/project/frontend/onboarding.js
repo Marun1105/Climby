@@ -68,9 +68,12 @@ const Onboarding = (() => {
   const user = () => (window.Auth && Auth.getUser()) || null;
 
   function stepsFor() {
-    // A Google sign-up has just answered this on the sign-in screen.
+    // Asked once per account. A Google sign-up has just answered it on the
+    // sign-in screen; after that the server keeps the answer (role_locked).
     let asked = false;
     try { asked = sessionStorage.getItem('climby-role-asked') === '1'; } catch { /* ask */ }
+    const u = user();
+    if (u && u.role_locked) asked = true;
     const list = asked ? [] : ['role'];
     if (role === 'student') list.push('school');
     list.push('place', 'heard', 'done');
@@ -362,12 +365,17 @@ const Onboarding = (() => {
   function pickRole(value) {
     role = value;
     const u = user();
-    if (u && u.role !== value) {
-      // Remembered here whatever the server says: a failed request must not
-      // trap anyone on this screen, and the role can be changed in Settings.
+    if (u) {
+      // Sent even when the answer is "student", the role the account already
+      // has: answering is what makes it final (the server refuses a different
+      // one later). Remembered here whatever the server says, so a failed
+      // request never traps anyone on this screen.
       authed('/auth/role', 'POST', { role: value }).catch(() => {});
-      Auth.updateUser({ ...u, role: value });
-      window.dispatchEvent(new CustomEvent('climby:auth-changed', { detail: { loggedIn: true, user: { ...u, role: value } } }));
+      const next = { ...u, role: value, role_locked: true };
+      Auth.updateUser(next);
+      if (u.role !== value) {
+        window.dispatchEvent(new CustomEvent('climby:auth-changed', { detail: { loggedIn: true, user: next } }));
+      }
     }
     steps = stepsFor();
     advance();

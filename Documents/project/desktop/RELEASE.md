@@ -23,6 +23,13 @@ automatic. A ready-to-paste message for them is at the bottom.
    **The number must be greater than the previous one, or the app won't see
    the update.**
 3. Commit that change.
+4. `npm audit` in `desktop/` should show no high or critical findings.
+   `package.json` holds one override, `"tar": "^8.0.2"`: electron-builder 26
+   still asks for tar 7, which has a run of path-escape advisories fixed only
+   in 8. The Linux AppImage builds and `smoke.js` passes with it (Dec 2026);
+   drop the override once electron-builder depends on tar 8 itself. The
+   moderate findings left all sit in electron-builder's own packaging chain,
+   and npm's only "fix" for them is a downgrade to electron-builder 24.
 
 ## 2. Building
 
@@ -172,6 +179,12 @@ Store, not through GitHub Releases, so the updater is not involved.
 attaches `Climby-X.Y.Z.AppImage` and `latest-linux.yml` to that release. To
 run it for an existing release: Actions → *Linux build* → Run workflow → tag.
 
+The workflow has two jobs. *build* runs npm and electron-builder with no
+token that can write (`npm ci --ignore-scripts`, checkout without saved
+credentials) and records SHA-256 checksums. *attach* holds the write token,
+runs no npm, checks the files against those checksums and uploads them. A bad
+npm package can therefore spoil a build, but cannot replace a published file.
+
 It cannot be built on Windows. electron-builder's AppImage tooling ships
 `mksquashfs` for Linux and macOS only, so on Windows the build ends with
 `darwin\mksquashfs … ENOENT` no matter what (and before that, a symlink error
@@ -180,6 +193,58 @@ machine; on this one, use the workflow.
 
 The AppImage needs no installation — mark it executable and run it. It
 updates itself from GitHub Releases the same way Windows does.
+
+## 7. Database backups and the restore drill
+
+Not a release step, but it lives here so it is read as often. GAP-02: until
+December 2026 there was no backup at all.
+
+**What runs.** `.github/workflows/db-backup.yml` dumps the production
+database every night at 02:17 UTC, checks the dump can be read back and holds
+the `users` table, encrypts it (gpg, AES-256, your passphrase) and keeps it as
+a workflow artifact for 14 days. Neon's own restore window is a second,
+separate copy; check how long it is on your plan.
+
+**One-time setup.**
+
+1. In Neon's SQL editor, create a role that can read and not write:
+   ```sql
+   CREATE ROLE climby_backup LOGIN PASSWORD '…a long random one…';
+   GRANT pg_read_all_data TO climby_backup;
+   ```
+2. In GitHub → Settings → Secrets and variables → Actions, add
+   - `BACKUP_DATABASE_URL`: that role on the **direct** host (no `-pooler`),
+     with `?sslmode=require`;
+   - `BACKUP_PASSPHRASE`: at least 24 characters. Keep it in your password
+     manager. The repository is public, so its artifacts can be downloaded by
+     anyone signed in to GitHub: the passphrase is the only lock;
+   - optional, `BACKUP_HEALTHCHECK_URL`: the ping URL of a free check at
+     healthchecks.io, set to expect one ping a day with a few hours' grace.
+     It emails you when a backup fails, and also when none ran at all: GitHub
+     switches a public repository's schedules off after 60 days without a
+     commit, and a red run can't show what never started.
+3. Actions → *Database backup* → Run workflow, and check it goes green.
+
+Until both secrets exist the nightly run fails on purpose, so a missing
+backup shows up as a red run instead of silence.
+
+**The restore drill (do it once now, then every few months).** Restore into
+a new, empty database, never into production: a Neon branch with its tables
+dropped, or a local Postgres of the same major version.
+
+```bash
+gh run download <run-id> -n climby-db-<run-id>
+tools/restore_drill.sh climby-YYYY-MM-DD.dump.gpg "postgresql://…/climby_drill"
+```
+
+The script asks for the passphrase, refuses a database that already has
+tables, restores, and prints the rows per table and the time taken. Compare
+`users` and `tasks` with production, then write the date and the time here.
+
+| Date | Source | Restored into | Time | Rows match |
+|---|---|---|---|---|
+| 6 Dec 2026 | local Postgres 16 with the demo accounts (rehearsal, not production) | empty local database | ~1 s | yes (users 3, tasks 9, focus_sessions 3) |
+| | **production, first real drill** | | | |
 
 ---
 

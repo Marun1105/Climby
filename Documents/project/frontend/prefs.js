@@ -23,7 +23,7 @@ const Prefs = (() => {
 
   function apply(key, value) {
     root.setAttribute('data-' + key, value);
-    document.querySelectorAll(`[data-pref="${key}"]`).forEach(btn => {
+    document.querySelectorAll(`button[data-pref="${key}"]`).forEach(btn => {
       const active = btn.dataset.value === value;
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       btn.classList.toggle('active', active);

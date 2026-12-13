@@ -25,7 +25,44 @@ const Nav = (() => {
     document.querySelectorAll('.nav-group').forEach(group => {
       group.classList.toggle('expanded', !!group.querySelector(`.nav-link[data-view="${view}"]`));
     });
+    announce(view, record === 'push');
     window.dispatchEvent(new CustomEvent('climby:view-shown', { detail: { view } }));
+  }
+
+  // A screen change used to be silent for a screen reader: the page stayed the
+  // same document with the same title (A11Y-08). Now the sidebar says which
+  // screen is current, the tab title names it, and when the person chose the
+  // screen, focus lands on its heading, so the reader starts there.
+  function title(view) {
+    const name = window.t ? t('nav.' + view) : '';
+    return name && name !== 'nav.' + view ? `${name} · Climby` : 'Climby';
+  }
+
+  function heading(view) {
+    const main = document.getElementById('view-' + view);
+    if (!main) return null;
+    const h1 = main.querySelector('h1');
+    const target = h1 || main;
+    if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+    return target;
+  }
+
+  function announce(view, moveFocus) {
+    document.querySelectorAll('.nav-link').forEach(el => {
+      if (el.dataset.view === view) el.setAttribute('aria-current', 'page');
+      else el.removeAttribute('aria-current');
+    });
+    document.title = title(view);
+    // after the sidebar has closed and handed its focus back, not before
+    if (moveFocus) requestAnimationFrame(() => {
+      const target = heading(view);
+      if (target) target.focus({ preventScroll: true });
+    });
+  }
+
+  function skipToContent() {
+    const target = heading(currentView());
+    if (target) { target.focus(); target.scrollIntoView({ block: 'start' }); }
   }
 
   function openSidebar() {
@@ -53,25 +90,46 @@ const Nav = (() => {
   // Родителят няма нужда от "Клас", учителят — от "Родител". Скриваме каквото
   // не важи за ролята, вместо да го показваме и да отказваме достъп после.
   // Гост (без вход) вижда всичко: иначе менюто се променя при влизане и обърква.
-  function applyRole() {
-    const role = window.Auth && Auth.isLoggedIn() ? Auth.getRole() : null;
+  // A group marked with roles is that role's own screen (the parent's week,
+  // the teacher's classes): nobody else sees it, a guest included.
+  function role() {
+    return window.Auth && Auth.isLoggedIn() ? Auth.getRole() : null;
+  }
+
+  // Where each role starts (UI-16). Parents and teachers used to land on the
+  // student's photo screen.
+  const HOMES = { parent: 'week', teacher: 'myclasses' };
+  function home() {
+    return HOMES[role()] || 'tutor';
+  }
+
+  function applyRole(e) {
+    const r = role();
     document.querySelectorAll('.nav-group[data-role]').forEach(group => {
-      const allowed = group.dataset.role.split(' ');
-      const hide = !!role && !allowed.includes(role);
+      const hide = !r || !group.dataset.role.split(' ').includes(r);
       group.classList.toggle('hidden', hide);
       // ако скриваме групата, в която сме, се връщаме на началния изглед
-      if (hide && group.querySelector('.nav-link.active')) activate('tutor');
+      if (hide && group.querySelector('.nav-link.active')) activate(home(), 'replace');
     });
+    // Just signed in on the default screen: go to this role's own home.
+    if (e && e.detail && e.detail.loggedIn && currentView() === 'tutor' && home() !== 'tutor') {
+      activate(home(), 'replace');
+    }
   }
 
   // Кой екран е валиден за адрес — иначе #каквото-и-да-е отваря празно.
+  // A screen whose menu item is hidden for this role is not one either: a
+  // student typing #week saw an empty parent page.
   function knownView(name) {
-    return !!(name && document.getElementById('view-' + name));
+    if (!name || !document.getElementById('view-' + name)) return false;
+    const link = document.querySelector(`.nav-link[data-view="${CSS.escape(name)}"]`);
+    const group = link && link.closest('.nav-group');
+    return !(group && group.classList.contains('hidden'));
   }
 
   function initHistory() {
     const fromUrl = (location.hash || '').replace(/^#/, '');
-    const start = knownView(fromUrl) ? fromUrl : currentView();
+    const start = knownView(fromUrl) ? fromUrl : home();
     history.replaceState({ view: start }, '', '#' + start);
     if (start !== currentView()) activate(start, 'none');
 
@@ -83,15 +141,19 @@ const Nav = (() => {
         history.pushState({ view: currentView() }, '', '#' + currentView());
         return;
       }
-      const view = (e.state && e.state.view) || 'tutor';
-      if (knownView(view)) activate(view, 'none');
+      const view = (e.state && e.state.view) || home();
+      activate(knownView(view) ? view : home(), 'none');
     });
   }
 
   function init() {
     applyRole();
     initHistory();
+    announce(currentView(), false);
     window.addEventListener('climby:auth-changed', applyRole);
+    window.addEventListener('climby:lang-changed', () => { document.title = title(currentView()); });
+    const skip = document.getElementById('skipToContent');
+    if (skip) skip.addEventListener('click', skipToContent);
 
     document.querySelectorAll('.nav-link').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -117,6 +179,24 @@ const Nav = (() => {
       const place = () => fab.classList.toggle('hidden', document.body.classList.contains('focus-live'));
       window.addEventListener('climby:focus-live', place);
       place();
+      // On a phone it tucks away while the page scrolls down, and comes back
+      // as soon as it scrolls up or reaches the end (UI-14). Never while the
+      // chat is open: then it is the button that closes it.
+      const narrow = window.matchMedia('(max-width: 860px)');
+      let lastY = window.scrollY;
+      let ticking = false;
+      const onScroll = () => {
+        ticking = false;
+        const y = window.scrollY;
+        const atEnd = window.innerHeight + y >= document.documentElement.scrollHeight - 4;
+        const down = y > lastY + 4;
+        const up = y < lastY - 4;
+        if (!narrow.matches || fab.classList.contains('is-open') || atEnd || y < 40) fab.classList.remove('fab-tucked');
+        else if (down) fab.classList.add('fab-tucked');
+        else if (up) fab.classList.remove('fab-tucked');
+        if (down || up) lastY = y;
+      };
+      window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
     }
 
     const menuToggle = document.getElementById('menuToggle');

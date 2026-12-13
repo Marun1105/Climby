@@ -135,10 +135,10 @@
   --text-faint: #636c76;
   --accent: #8250df;
   --accent-strong: #6639ba;
-  --accent-fg: #8250df;
+  --accent-fg: #6e3fd1; /* 5.6:1 on --accent-soft for 12 px pills (A11Y-04) */
   --accent-soft: rgba(130, 80, 223, 0.1);
   --on-accent: #ffffff;
-  --warn: #9a6700;
+  --warn: #9a5b00; /* 4.9:1 on --warn-soft */
   --warn-soft: rgba(212, 167, 44, 0.15);
   --danger: #d1242f;
   --danger-strong: #a40e26;
@@ -949,7 +949,7 @@ a.btn-secondary { display: inline-flex; align-items: center; text-decoration: no
 .switch input:checked + .switch-track { background: var(--accent); }
 .switch input:checked + .switch-track::before { transform: translateX(18px); background: var(--on-accent); }
 .switch input:focus-visible + .switch-track { outline: 2px solid var(--accent); outline-offset: 2px; }
-#focusToggleLabel { font-size: 14px; color: var(--text-dim); font-weight: 600; }
+#focusToggleLabel { font-size: 14px; color: var(--text-dim); font-weight: 600; cursor: pointer; }
 
 .focus-stage {
   width: 100%;
@@ -1200,6 +1200,11 @@ video, canvas, img.result {
 }
 img.result { object-fit: contain; background: var(--bg-sunken); }
 .hidden { display: none !important; }
+/* Read by screen readers, not drawn: a heading the design shows another way. */
+.visually-hidden {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0;
+}
 
 /* ---------- adjust stage: drag the 4 auto-detected corners ---------- */
 .adjust-stage { width: 100%; display: flex; flex-direction: column; align-items: center; }
@@ -1932,9 +1937,8 @@ html[data-motion="calm"] .ai-shimmer {
   padding: 10px 8px;
   text-align: center;
 }
-.family-stat.warn { border-color: var(--danger); }
 .family-stat-value { font-size: 18px; font-weight: 700; color: var(--text); }
-.family-stat.warn .family-stat-value { color: var(--danger); }
+.family-week-line { margin: -4px 0 14px; font-size: 15px; line-height: 1.5; color: var(--text); text-wrap: pretty; }
 .family-stat-label {
   margin-top: 3px;
   font-size: 11px;
@@ -2066,18 +2070,27 @@ html[data-motion="calm"] .ai-shimmer {
 }
 .onboarding-actions { display: flex; gap: 10px; }
 
+/* "Split into steps" was 15 px of bare text, below even the 24 px minimum
+   (A11Y-10). Now a chip like the chat starters: one clear thing to tap. */
 .task-split {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
   margin-top: 10px;
-  padding: 0;
-  background: none;
-  border: none;
-  font-size: 12px;
+  min-height: 30px;
+  padding: 5px 12px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 12.5px;
   font-weight: 600;
+  line-height: 1.2;
   color: var(--text-dim);
   cursor: pointer;
-  transition: color 0.15s ease;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
 }
-.task-split:hover:not(:disabled) { color: var(--accent-fg); }
+.task-split:hover:not(:disabled) { color: var(--accent-fg); border-color: var(--accent); background: var(--accent-soft); }
 .task-split:disabled { cursor: default; opacity: 0.7; }
 /* Серията вече не стои вътре в центрирания етап на камерата, а сама в колоната.
    Затова се подравнява отляво, като всичко останало на екрана — центрирана между
@@ -2114,6 +2127,22 @@ html[data-motion="calm"] .ai-shimmer {
   animation: climby-rise 0.35s ease both;
 }
 .explainer strong { color: var(--accent-fg); }
+.explainer-more::before { content: " "; }
+.explainer-more-btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  margin-left: 4px; padding: 1px 2px;
+  background: none; border: 0; border-radius: 4px;
+  font: inherit; font-weight: 600; color: var(--accent-fg);
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.explainer-more-btn::after {
+  content: ""; width: 0.42em; height: 0.42em; margin-left: 2px;
+  border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor;
+  transform: translateY(-2px) rotate(45deg); transition: transform 0.18s ease;
+}
+.explainer-more-btn[aria-expanded="true"]::after { transform: translateY(1px) rotate(-135deg); }
+.explainer-more-btn:hover { color: var(--accent-strong); }
+.explainer-more-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 
 /* ---------- избор на роля при регистрация ---------- */
@@ -3029,7 +3058,27 @@ body.tour-open .sidebar { transition: none; }
   border-color: var(--accent-fg);
   background: var(--bg-sunken);
 }
-@media (max-width: 860px) { .ai-fab { right: 16px; bottom: 16px; width: 52px; height: 52px; } }
+@media (max-width: 860px) {
+  .ai-fab { right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); width: 52px; height: 52px; }
+  /* The button floats over the page, so the end of every screen gets room to
+     scroll out from under it (UI-14): the last task's ✕ and text stay reachable. */
+  .view { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+}
+/* It steps aside while the page is scrolled down (nav.js adds .fab-tucked) and
+   under anything that covers the page: the menu drawer, Settings, the
+   questions after sign-up, the sign-in gate, and on a phone the crop and
+   filter steps, where it sat on the "Continue" button. */
+.ai-fab { transition: transform .18s ease, box-shadow .35s ease, opacity .18s ease; }
+.ai-fab.fab-tucked { transform: translateY(calc(100% + 32px)); opacity: 0; pointer-events: none; }
+body:has(.sidebar.open) .ai-fab,
+body:has(.settings-overlay:not(.hidden)) .ai-fab,
+body:has(.onboarding:not(.hidden)) .ai-fab,
+body:has(#entryGate:not(.hidden)) .ai-fab { display: none; }
+@media (max-width: 860px) {
+  body:has(#adjustStage:not(.hidden)) .ai-fab,
+  body:has(#filterStage:not(.hidden)) .ai-fab { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .ai-fab.fab-tucked { transform: none; } }
 
 /* ---------- colour flow ---------- */
 /* Colour moves rather than jumps. Theme changes cross-fade on the big surfaces
@@ -3179,6 +3228,13 @@ body, .sidebar, .card, .view, .entry-choice, .settings-panel {
   outline: none;
   border-color: var(--purple);
   box-shadow: 0 0 0 3px var(--accent-soft);
+}
+/* A field the last error points at keeps a red edge, focused or not, until
+   it is typed into (A11Y-02). */
+.field input[aria-invalid="true"] { border-color: var(--danger); }
+.field input[aria-invalid="true"]:focus {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent);
 }
 .tour-replay { white-space: nowrap; }
 
@@ -3690,6 +3746,17 @@ html[data-motion="calm"] *, html[data-motion="calm"] *::before, html[data-motion
 /* the whole ClimbAI view lights up while a file is being dragged over the app */
 body.is-dragging-file #view-tutor:not(.hidden) .entry-choices { outline: 2px dashed var(--accent); outline-offset: 10px; border-radius: var(--radius-lg); }
 body.is-dragging-file #view-tutor:not(.hidden) .entry-paste-hint { color: var(--accent-fg); }
+.entry-file-btn {
+  position: relative;
+  padding: 2px 2px; margin: 0 0 0 2px;
+  background: none; border: 0; border-radius: 4px;
+  font: inherit; font-weight: 600; color: var(--accent-fg);
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.entry-file-btn:hover { color: var(--accent-strong); }
+@media (pointer: coarse) {
+  .entry-file-btn::after { content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, var(--tap)); height: var(--tap); transform: translate(-50%, -50%); }
+}
 
 /* ---------- show/hide password (password-eye.js) ---------- */
 .has-eye { position: relative; }
@@ -4857,7 +4924,8 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
   margin: 0;
 }
 #settingsOverlay .settings-row:not(.settings-row-stack) > .settings-control,
-#settingsOverlay .settings-row:not(.settings-row-stack) > :first-child + button {
+#settingsOverlay .settings-row:not(.settings-row-stack) > :first-child + button,
+#settingsOverlay .settings-row:not(.settings-row-stack) > :first-child + a.btn-secondary {
   grid-column: 2;
   grid-row: 1;
   align-self: center;
@@ -5067,9 +5135,11 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
   #settingsOverlay .settings-row:not(.settings-row-stack) > :first-child + button,
   #settingsOverlay .settings-row:not(.settings-row-stack):has(> .settings-note) > .settings-control,
   #settingsOverlay .settings-row:not(.settings-row-stack):has(> .settings-note) > :first-child + button,
+  #settingsOverlay .settings-row:not(.settings-row-stack) > :first-child + a.btn-secondary,
   #settingsOverlay .settings-row-stack:has(> .theme-switch) > .theme-switch,
   #settingsOverlay .memory-actions button,
   #settingsOverlay .account-danger > #accountDeleteBtn { grid-column: 1; grid-row: auto; justify-self: stretch; }
+  #settingsOverlay .settings-row:not(.settings-row-stack) > :first-child + a.btn-secondary { justify-content: center; }
   #settingsOverlay .theme-switch { display: flex; }
   #settingsOverlay .theme-switch-option { flex: 1; }
   #settingsOverlay .settings-group > .settings-row,
@@ -5095,7 +5165,7 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
   transform: translate(-50%, -50%);
   width: min(62vw, 640px);
   height: min(62vw, 640px);
-  background: url('logo-icon.png') center/contain no-repeat;
+  background: url('logo-256.webp') center/contain no-repeat;
   opacity: 0.08;
   pointer-events: none;
   /* Over the content, not under it. Under it, the solid cards covered parts
@@ -5306,6 +5376,10 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
 [data-icon="trash"] { --set-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6.5h16M9.5 6.5V4h5v2.5M6.5 6.5l1 13.5h9l1-13.5'/><path d='M10 10.5v6M14 10.5v6'/></svg>"); }
 [data-icon="family"] { --set-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><circle cx='8' cy='7.5' r='3'/><circle cx='17' cy='9.5' r='2.3'/><path d='M2.5 20a5.5 5.5 0 0 1 11 0M14 20a3.8 3.8 0 0 1 7.5 0'/></svg>"); }
 [data-icon="class"] { --set-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M12 4 2.5 8.8 12 13.6l9.5-4.8z'/><path d='M6.5 11v4.8c0 1.6 2.5 3 5.5 3s5.5-1.4 5.5-3V11M21.5 8.8v5'/></svg>"); }
+[data-icon="help"] { --set-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='9'/><path d='M9.6 9.3a2.5 2.5 0 0 1 4.9.7c0 1.7-2.5 2.2-2.5 3.6'/><path d='M12 17h.01'/></svg>"); }
+[data-icon="flag"] { --set-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M5 21V4'/><path d='M5 4.5h12l-2.5 4 2.5 4H5'/></svg>"); }
+[data-icon="devices"] { --set-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><rect x='2.5' y='4.5' width='14' height='10' rx='1.8'/><path d='M6 18.5h7'/><rect x='17.5' y='8.5' width='4.5' height='11' rx='1.2'/></svg>"); }
+[data-icon="mail"] { --set-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='5' width='18' height='14' rx='2.5'/><path d='m3.8 6.8 8.2 6 8.2-6'/></svg>"); }
 #settingsOverlay .settings-row[data-icon] > :first-child,
 #settingsOverlay .settings-section[data-icon] {
   display: flex; align-items: center; gap: 12px; position: relative;
@@ -5375,6 +5449,7 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
 
 /* the red button with white text; the code form only after it */
 .account-pw-btn { align-self: flex-start; margin-top: 10px; background: #dc2626; border-color: #dc2626; color: #fff; }
+.account-pw-btn-plain { align-self: flex-start; margin-top: 10px; }
 #accountPwForm { margin-top: 12px; }
 #accountPwForm .settings-note { flex-basis: 100%; margin: 0 0 4px; }
 #accountPwForm .btn-danger { background: #dc2626; border-color: #dc2626; color: #fff; }
@@ -5761,7 +5836,7 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
   font-size: 12px; line-height: 1.5; color: var(--text-dim);
 }
 .consent-safe svg { width: 15px; height: 15px; flex: none; margin-top: 1px; color: var(--consent); }
-.pw-strength-label.is-bad { color: #ef4444; }
+.pw-strength-label.is-bad { color: var(--danger); }
 .pw-strength-label.is-ok { color: #ca9a06; }
 .pw-strength-label.is-strong { color: #22c55e; }
 .pw-strength-label { min-width: 0; text-align: right; }
@@ -5825,7 +5900,7 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
 .field-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 2px 0; font-size: 12.5px; line-height: 1.4; color: var(--text-dim); }
 .field-status.is-ok { color: #22c55e; }
 .field-status.is-ok::before { content: "✓"; font-weight: 800; }
-.field-status.is-bad { color: #ef4444; }
+.field-status.is-bad { color: var(--danger); }
 .field-status.is-wait { color: var(--text-faint); }
 .field-chip {
   border: 1px solid var(--border); border-radius: 999px; background: var(--bg-sunken);
@@ -5868,3 +5943,190 @@ html[data-reading="easy"] .chat-msg p { max-width: 58ch; }
 
 /* Settings shows one category at a time; the list on the left chooses. */
 #settingsOverlay .settings-group:not(.is-shown) { display: none; }
+
+
+/* ---------- Help & contact (GAP-01) ---------- */
+/* Four short answers, closed by default: one line each until one is wanted. */
+#setHelp .help-faq {
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+#setHelp .help-faq details + details { border-top: 1px solid var(--border); }
+#setHelp .help-faq summary {
+  display: flex; align-items: center; gap: 12px;
+  min-height: 44px;
+  padding: 10px 16px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 14px; font-weight: 600; color: var(--text);
+}
+#setHelp .help-faq summary::-webkit-details-marker { display: none; }
+#setHelp .help-faq summary::before {
+  content: "";
+  flex: none;
+  width: 7px; height: 7px;
+  border-right: 1.8px solid var(--text-dim);
+  border-bottom: 1.8px solid var(--text-dim);
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+#setHelp .help-faq details[open] summary::before { transform: rotate(45deg); }
+#setHelp .help-faq summary:hover { background: var(--nav-hover); }
+#setHelp .help-faq summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#setHelp .help-faq p {
+  margin: 0;
+  padding: 0 16px 14px 35px;
+  font-size: 13.5px; font-weight: 400; line-height: 1.55; color: var(--text-dim);
+}
+#setHelp .help-report-error { margin: -4px 0 14px; }
+/* The thanks comes first, the box to say more second: the report is
+   already filed, so leaving here is fine. */
+#setHelp .help-thanks {
+  display: flex; flex-direction: column; gap: 8px;
+  margin: -2px 0 16px;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--success-soft);
+  border: 1px solid color-mix(in srgb, var(--success) 35%, transparent);
+}
+#setHelp .help-thanks.hidden { display: none; }
+#setHelp .help-thanks-title { margin: 0; font-size: 14px; font-weight: 700; color: var(--text); }
+#setHelp .help-thanks-title [aria-hidden] { color: var(--success); margin-right: 2px; }
+#setHelp .help-thanks-label { font-size: 13px; font-weight: 500; color: var(--text-dim); }
+#helpReportNote {
+  width: 100%; min-height: 76px; resize: vertical;
+  font: inherit; font-size: 14px; line-height: 1.5;
+  color: var(--text); background: var(--bg);
+  border: 1.5px solid var(--border); border-radius: var(--radius);
+  padding: 10px 12px;
+}
+#helpReportNote:focus { outline: none; border-color: var(--purple); box-shadow: 0 0 0 3px var(--accent-soft); }
+#helpReportNote:disabled { opacity: 0.7; }
+#setHelp .help-thanks-actions { display: flex; align-items: center; gap: 12px; }
+#setHelp .help-thanks-actions .settings-note { flex: 1; margin: 0; }
+#setHelp .help-address { color: var(--text); font-weight: 500; user-select: all; overflow-wrap: anywhere; }
+
+/* Settings › Who can see what › Blocked (GAP-01) */
+.whosees-block .blocked-list { list-style: none; margin: 10px 0 0; padding: 0; }
+.whosees-block .blocked-list li {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.whosees-block .blocked-who { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.whosees-block .blocked-who strong { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+.whosees-block .blocked-who small { font-size: 12.5px; color: var(--text-dim); overflow-wrap: anywhere; }
+.whosees-block .blocked-list .btn-secondary { margin-top: 0; flex: none; }
+.whosees-block .blocked-empty { margin-top: 8px; font-style: italic; }
+.whosees-block .blocked-empty:focus { outline: none; }
+.whosees-block .blocked-empty.hidden { display: none; }
+
+
+/* ---------- PRI-03: month and year of birth, and a parent's yes (agegate.js) ---------- */
+.age-gate { z-index: 85; }                         /* above the first-run questions, below sign-in */
+.age-gate-icon svg { width: 44px; height: 44px; color: var(--accent); }
+.age-gate.is-done .age-gate-icon svg { color: #22c55e; animation: onboarding-pop 0.45s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.age-row { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; }
+.age-form .onboarding-fields { margin-bottom: 14px; }
+.age-form .age-msg { margin: -4px 0 12px; text-align: left; }
+.age-form .onboarding-actions .btn-primary { flex: 1; }
+.age-gate-card .onboarding-input[aria-invalid="true"] { border-color: #dc2626; }
+.age-code { display: flex; justify-content: center; gap: 10px; margin: 4px 0 14px; }
+.age-code span {
+  display: grid; place-items: center; width: 54px; height: 66px;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--bg-sunken);
+  color: var(--text); font: 800 32px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.age-wait { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 0 16px; color: var(--text-dim); font-size: 13.5px; font-weight: 600; }
+.age-wait-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); animation: age-blink 1.4s ease-in-out infinite; }
+@keyframes age-blink { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .age-wait-dot, .age-gate.is-done .age-gate-icon svg { animation: none; } }
+.age-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; margin-top: 14px; }
+@media (max-width: 420px) {
+  .age-code span { width: 48px; height: 58px; font-size: 28px; }
+}
+.age-links .btn-link { flex: 0 0 auto; }
+/* nothing to ask ClimbAI until the gate is answered: the server would refuse */
+.age-gate-open #aiFab, .age-gate-open #chatPanel { display: none !important; }
+
+
+/* ---------- decision 8: guests see one button instead of ClimbAI ---------- */
+.ai-signin { display: none; }
+.is-guest .ai-signin { display: flex; justify-content: center; }
+.is-guest [data-ai-only] { display: none !important; }
+.tutor-signin { margin: 28px 0 16px; }
+.ai-signin-btn { min-width: 240px; padding: 14px 26px; font-size: 15.5px; font-weight: 700; border-radius: 14px; }
+.chat-signin { flex: 1; align-items: center; padding: 24px 18px; }
+.chat-signin .ai-signin-btn { flex: 0 0 auto; width: auto; }
+@media (max-width: 420px) { .ai-signin-btn { width: 100%; min-width: 0; } }
+
+/* ---------- skip link (A11Y-08): hidden until a keyboard reaches it ---------- */
+.skip-link {
+  position: fixed; top: 10px; left: 10px; z-index: 200;
+  padding: 10px 16px; border: 0; border-radius: var(--radius-sm);
+  background: var(--accent); color: var(--on-accent); font: 600 0.95rem/1.2 inherit; cursor: pointer;
+  transform: translateY(-160%); transition: transform .15s ease;
+}
+.skip-link:focus, .skip-link:focus-visible { transform: none; outline: 3px solid var(--accent-strong); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .skip-link { transition: none; } }
+/* a heading that receives focus on a screen change needs no ring around it */
+.view h1[tabindex="-1"]:focus, .view[tabindex="-1"]:focus { outline: none; }
+
+
+/* ---------- touch targets (A11Y-10) ----------
+   On a touch screen every control takes a finger of at least 44 px (Apple's
+   44 pt, Material's 48 dp). Where the drawing must stay small, an invisible
+   ::after square carries the target instead, the way .task-delete already did. */
+@media (pointer: coarse) {
+  .help-toggle::after,
+  .task-edit-btn::after,
+  .task-split::after,
+  .recent-asked-all::after {
+    content: "";
+    position: absolute;
+    top: 50%; left: 50%;
+    width: max(100%, var(--tap)); height: max(100%, var(--tap));
+    transform: translate(-50%, -50%);
+  }
+  .task-edit-btn, .recent-asked-all { position: relative; }
+  .task-split { min-height: 36px; padding: 7px 14px; font-size: 13px; }
+  #taskDoneAllBtn { min-height: var(--tap); }
+}
+
+/* The crop step has four buttons. On a phone they do not fit one row, so the
+   two ways to reset the corners share the first row, and "Retake" and
+   "Continue" the second, with Continue where the thumb ends (A11Y-06). */
+.adjust-stage .controls { flex-wrap: wrap; }
+@media (max-width: 560px) {
+  .adjust-stage .controls > button { flex: 1 1 calc(50% - 6px); padding: 12px 10px; }
+  .adjust-stage #adjustConfirmBtn { order: 3; }
+  .adjust-stage #adjustRetakeBtn { order: 2; }
+}
+
+/* ---- the phone's first screen: one big action (UI-07) -------------------
+   A phone is the camera, so "Your phone" has nothing to offer there, and the
+   paste and drop line describes a keyboard and a mouse it does not have.
+   What is left is one large "Photograph your homework", then the past papers. */
+.entry-touch-only { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .entry-touch-only { display: inline; }
+  .entry-choice .entry-desk-only, .entry-paste-hint .entry-desk-only { display: none; }
+  #entryPhoneBtn { display: none; }
+  #entryCameraBtn {
+    grid-column: 1 / -1;
+    min-height: 150px; justify-content: flex-end; gap: 6px;
+    padding: 22px 20px 20px;
+    background: linear-gradient(150deg, var(--accent), color-mix(in srgb, var(--accent) 72%, #000));
+    border-color: transparent;
+    color: var(--on-accent);
+    box-shadow: var(--shadow-contact);
+  }
+  #entryCameraBtn .entry-choice-icon { color: inherit; margin-bottom: auto; }
+  #entryCameraBtn .entry-choice-icon svg { width: 38px; height: 38px; }
+  #entryCameraBtn .entry-choice-title { font-size: 22px; font-weight: 750; letter-spacing: -0.01em; }
+  #entryCameraBtn .entry-choice-hint { font-size: 14px; color: inherit; }
+  #entryCameraBtn::after { display: none; }
+  .entry-paste-hint { text-align: center; }
+}

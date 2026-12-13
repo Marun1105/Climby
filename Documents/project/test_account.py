@@ -17,7 +17,7 @@ import server  # noqa: E402
 from db import SessionLocal  # noqa: E402
 from models import (  # noqa: E402
     Classroom, ClassroomMember, FamilyLink, FocusSession, OAuthIdentity, PairedDevice,
-    PhonePhoto, ScanHistory, Task, User,
+    PhonePhoto, ProblemReport, SafetySignal, ScanHistory, Task, User, UserReport,
 )
 
 client = TestClient(server.app)
@@ -55,6 +55,16 @@ def _fill(uid):
     db.add(dev)
     db.flush()
     db.add(PhonePhoto(user_id=uid, device_id=dev.id, data="abc"))
+    db.add(ProblemReport(user_id=uid, screen="checklist", app_version="1.4.0", platform="Windows, desktop app",
+                         note="The list is empty"))
+    # a report about the account, from another student (a real row: Postgres checks the link)
+    other = User(display_name="Someone else", email=f"someone-else-{uid}@example.com")
+    db.add(other)
+    db.flush()
+    db.add(UserReport(reporter_id=other.id, reported_id=uid, screen="crew-card", relation="stranger",
+                      snapshot="{}", interactions="[]"))
+    db.add(SafetySignal(user_id=uid, kind="age_grade_mismatch", detail="{}"))
+    db.add(SafetySignal(user_id=other.id, other_id=uid, kind="request_to_younger", detail="{}"))
     db.commit()
     db.close()
 
@@ -85,7 +95,7 @@ def test_changing_the_password_ends_every_other_session():
     assert client.post("/auth/login", json={"email": "pw2@example.com", "password": "newpass123"}).status_code == 200
 
 
-def test_a_google_only_account_can_set_its_first_password():
+def test_a_google_only_account_needs_the_emailed_code_for_its_first_password():
     uid, h = _login("goog@example.com")
     db = SessionLocal()
     u = db.query(User).get(uid)
@@ -93,9 +103,46 @@ def test_a_google_only_account_can_set_its_first_password():
     db.add(OAuthIdentity(user_id=uid, provider="google", subject="123"))
     db.commit()
     db.close()
-    # no current password to give, and none is required
+    # SEC-11: a session alone cannot add a first password; that takes the
+    # emailed code (/auth/set-password or the reset code the card uses)
     res = client.post("/account/password", json={"new_password": "firstpass123"}, headers=h)
+    assert res.status_code == 400 and "email" in res.json()["detail"]
+    db = SessionLocal()
+    assert db.query(User).get(uid).password_hash is None
+    db.close()
+
+
+def test_sessions_last_seven_days_and_renew_while_used():
+    """SEC-12: a token lives a week; the app swaps it for a fresh one."""
+    import jwt
+    import security
+    _, h = _login("renew@example.com")
+    claims = jwt.decode(h["Authorization"][7:], options={"verify_signature": False})
+    assert claims["exp"] - claims["iat"] == 7 * 24 * 3600
+    res = client.post("/auth/refresh", headers=h)
     assert res.status_code == 200
+    fresh = {"Authorization": f"Bearer {res.json()['token']}"}
+    assert client.get("/auth/me", headers=fresh).status_code == 200
+    # no session, no fresh token
+    assert client.post("/auth/refresh").status_code == 401
+    assert security.JWT_EXPIRE_DAYS == 7
+
+
+def test_sign_out_of_all_other_devices():
+    """SEC-12: the lost laptop is out; the device that pressed the button stays in."""
+    _, laptop = _login("everywhere@example.com")
+    rate_limit._hits.clear()
+    phone_token = client.post("/auth/login", json={"email": "everywhere@example.com",
+                                                   "password": PW}).json()["token"]
+    phone = {"Authorization": f"Bearer {phone_token}"}
+    res = client.post("/auth/sign-out-all", headers=phone)
+    assert res.status_code == 200
+    here = {"Authorization": f"Bearer {res.json()['token']}"}
+    assert client.get("/auth/me", headers=here).status_code == 200
+    assert client.get("/auth/me", headers=laptop).status_code == 401
+    assert client.get("/auth/me", headers=phone).status_code == 401
+    # a refresh cannot bring a dead session back
+    assert client.post("/auth/refresh", headers=laptop).status_code == 401
 
 
 def test_a_short_new_password_is_refused():
@@ -119,6 +166,8 @@ def test_the_export_is_everything_the_policy_says_and_downloads_as_a_file():
     assert data["questions"][0] == {**data["questions"][0], "question": "What is 7x8?", "answer": "56"}
     assert data["study_sessions"][0]["duration_seconds"] == 900
     assert data["linked_phones"][0]["name"] == "iPhone"
+    assert data["problem_reports"][0] == {**data["problem_reports"][0], "screen": "checklist",
+                                          "device": "Windows, desktop app", "note": "The list is empty"}
     # and nothing the policy says is not kept
     assert "data" not in str(data["linked_phones"]), "phone photo bytes must never be in an export"
 
@@ -151,6 +200,9 @@ def _count_everything(uid):
         "sessions": db.query(FocusSession).filter(FocusSession.user_id == uid).count(),
         "devices": db.query(PairedDevice).filter(PairedDevice.user_id == uid).count(),
         "photos": db.query(PhonePhoto).filter(PhonePhoto.user_id == uid).count(),
+        "problem_reports": db.query(ProblemReport).filter(ProblemReport.user_id == uid).count(),
+        "signals": db.query(SafetySignal).filter((SafetySignal.user_id == uid) | (SafetySignal.other_id == uid)).count(),
+        "user_reports": db.query(UserReport).filter((UserReport.reporter_id == uid) | (UserReport.reported_id == uid)).count(),
         "links": db.query(FamilyLink).filter((FamilyLink.parent_user_id == uid) | (FamilyLink.student_user_id == uid)).count(),
         "memberships": db.query(ClassroomMember).filter(ClassroomMember.student_user_id == uid).count(),
         "classes": db.query(Classroom).filter(Classroom.teacher_user_id == uid).count(),
@@ -169,7 +221,7 @@ def test_deletion_removes_everything_and_the_session_with_it():
     uid, h = _login("del2@example.com")
     _fill(uid)
     before = _count_everything(uid)
-    assert before["tasks"] == before["scans"] == before["sessions"] == before["devices"] == before["photos"] == 1
+    assert before["tasks"] == before["scans"] == before["sessions"] == before["devices"] == before["photos"] == before["problem_reports"] == 1
     res = client.request("DELETE", "/account", json={"password": PW}, headers=h)
     assert res.status_code == 200 and res.json() == {"status": "deleted"}
     assert all(v == 0 for v in _count_everything(uid).values()), _count_everything(uid)

@@ -1,6 +1,7 @@
 # test_usage.py — the ceiling on what the AI can cost in a day.
 #
 # Run:  python -m pytest test_usage.py -q
+from datetime import date  # noqa: E402
 import os
 import tempfile
 
@@ -12,13 +13,21 @@ os.environ["TRUSTED_PROXY_HOPS"] = "0"
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from conftest import phone_for_test_account  # noqa: E402
+from conftest import admin_stats, phone_for_test_account  # noqa: E402
 import rate_limit  # noqa: E402
 import server  # noqa: E402
 import usage  # noqa: E402
 from db import SessionLocal  # noqa: E402
 
 client = TestClient(server.app)
+
+
+@pytest.fixture(autouse=True)
+def _signed_in_by_default(request):
+    """ClimbAI answers only signed-in students (decision 8). A guest is a
+    request with headers={"Authorization": ""}."""
+    from conftest import ask_as_a_student
+    yield from ask_as_a_student(client, request)
 
 
 class _Usage:
@@ -98,7 +107,7 @@ def test_a_cap_of_zero_means_no_cap(monkeypatch):
 
 def test_healthz_shows_the_days_spend():
     _ask()
-    body = client.get("/healthz").json()
+    body = admin_stats(client)
     assert body["ai_today"]["calls"] == 1 and body["ai_today"]["tokens"] == 1000
     assert body["ai_today"]["cap"] == 3_000_000
 
@@ -123,10 +132,12 @@ def test_a_call_refused_for_budget_does_not_charge_the_hour(monkeypatch):
     monkeypatch.setattr(usage, "DAILY_TOKEN_CAP", 1)
     _ask()  # spends the day
     hits_before = sum(len(v) for k, v in rate_limit._hits.items() if k.startswith("ask:"))
+    rows_before = rate_limit.count("ask")
     for _ in range(5):
         assert _ask().status_code == 503
     hits_after = sum(len(v) for k, v in rate_limit._hits.items() if k.startswith("ask:"))
     assert hits_after == hits_before, "refused-for-budget calls must not count against the hourly quota"
+    assert rate_limit.count("ask") == rows_before, "nor against the shared one"
 
 
 def test_the_brake_stays_in_front_of_the_database(monkeypatch):
@@ -134,7 +145,7 @@ def test_the_brake_stays_in_front_of_the_database(monkeypatch):
     queries = []
     real_check = usage.check
     monkeypatch.setattr(usage, "check", lambda db, lang="en": (queries.append(1), real_check(db, lang))[1])
-    for _ in range(12):            # a guest's hour
+    for _ in range(30):            # a signed-in student's hour
         assert _ask().status_code == 200
     seen = len(queries)
     for _ in range(5):             # over quota: refused by the brake alone
@@ -155,9 +166,9 @@ def test_recording_failures_are_visible_in_healthz(monkeypatch):
     def boom(db, resp):
         raise RuntimeError("database hiccup")
     monkeypatch.setattr(usage, "_record", boom)
-    before = client.get("/healthz").json()["ai_today"]["record_failures"]
+    before = admin_stats(client)["ai_today"]["record_failures"]
     _ask()
-    assert client.get("/healthz").json()["ai_today"]["record_failures"] == before + 1
+    assert admin_stats(client)["ai_today"]["record_failures"] == before + 1
 
 
 def _signed_in():
@@ -170,6 +181,8 @@ def _signed_in():
     db = SessionLocal()
     u = db.query(User).filter(User.email == email).first()
     u.is_email_verified = True
+    # PRI-03: a student of 16, who needs no parent's yes for ClimbAI
+    u.birth_year, u.birth_month = date.today().year - 16, 1
     u.is_phone_verified = True
     db.commit()
     uid = u.id

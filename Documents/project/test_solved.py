@@ -8,6 +8,7 @@
 # themselves, judged by the tutor, unclaimable by the student.
 #
 # Run:  python -m pytest test_solved.py -q
+from datetime import date  # noqa: E402
 import os
 import tempfile
 
@@ -16,6 +17,7 @@ os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_db}"
 os.environ["JWT_SECRET"] = "test-secret"
 os.environ["TRUSTED_PROXY_HOPS"] = "0"
 
+import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from conftest import phone_for_test_account  # noqa: E402
@@ -25,6 +27,14 @@ from db import SessionLocal  # noqa: E402
 from models import ScanHistory, User  # noqa: E402
 
 client = TestClient(server.app)
+
+
+@pytest.fixture(autouse=True)
+def _signed_in_by_default(request):
+    """ClimbAI answers only signed-in students (decision 8). A guest is a
+    request with headers={"Authorization": ""}."""
+    from conftest import ask_as_a_student
+    yield from ask_as_a_student(client, request)
 
 FENCE = "```"
 SOLVED = f"{FENCE}climby-solved\n{{}}\n{FENCE}"
@@ -39,6 +49,8 @@ def _login(email):
     db = SessionLocal()
     user = db.query(User).filter(User.email == email).first()
     user.is_email_verified = True
+    # PRI-03: a student of 16, who needs no parent's yes for ClimbAI
+    user.birth_year, user.birth_month = date.today().year - 16, 1
     user.is_phone_verified = True
     db.commit()
     uid = user.id
@@ -112,11 +124,8 @@ def test_an_ordinary_answer_records_nothing(monkeypatch):
 def test_a_guest_earns_nothing(monkeypatch):
     """No account, nowhere to count it — and the prompt should not even ask."""
     seen = _answers(monkeypatch, f"Right.\n\n{SOLVED}")
-    data = _ask().json()
-    assert data["solved"] is False
-    assert "climby-solved" not in seen["system"]
-    # but it is still stripped, so it cannot be seen
-    assert FENCE not in data["answer"]
+    assert _ask({"Authorization": ""}).status_code == 401          # decision 8: no ClimbAI for guests
+    assert "system" not in seen
 
 
 def test_the_photo_screen_counts_too(monkeypatch):

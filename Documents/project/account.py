@@ -8,6 +8,7 @@
 #
 # Deletion is total and immediate. Nothing is soft-deleted or kept "for a
 # while": the privacy policy says what is stored, and after this nothing is.
+import hashlib
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -16,14 +17,16 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
+import ages
+import crew
 import rate_limit
 import security
 from auth import get_current_user
 from db import get_db
 from models import (
     Block, ClassroomMember, Classroom, CodeAttempt, FamilyInvite, FamilyLink, FocusSession,
-    FriendRequest, Friendship, HoldEntry, SocialProfile,
-    OAuthIdentity, PairRequest, PairedDevice, PhonePhoto, ProblemBrief, ScanHistory, Task, User,
+    FriendRequest, Friendship, HoldEntry, LoginThrottle, SocialProfile,
+    OAuthIdentity, PairRequest, PairedDevice, PhonePhoto, ParentCheck, ProblemBrief, ProblemReport, SafetySignal, ScanHistory, SignInHandoff, Task, User, UserReport,
     VerificationCode,
 )
 from schemas import ProfileUpdate, UserOut
@@ -36,8 +39,8 @@ router = APIRouter(prefix="/account", tags=["account"])
 # ---------------------------------------------------------------------------
 
 class PasswordChange(BaseModel):
-    # None is allowed on purpose: an account made with Google has no password
-    # yet, and setting a first one is how it gains a second way in.
+    # Optional only so a Google-only account gets a clear answer rather than a
+    # 422; such an account sets its first password with an emailed code.
     current_password: Optional[str] = Field(default=None, max_length=200)
     new_password: str = Field(min_length=8, max_length=200)
 
@@ -63,11 +66,15 @@ def change_password(
 ):
     rate_limit.enforce(request, "password-change", max_calls=10, window_seconds=3600,
                        message="Too many attempts. Please wait a moment and try again.", user=user)
-    if user.password_hash:
-        if not body.current_password or not security.verify_password(body.current_password, user.password_hash):
-            # The same words as a wrong sign-in: nothing here should read
-            # differently to someone holding a stolen session.
-            raise HTTPException(400, "Incorrect email or password.")
+    if not user.password_hash:
+        # A first password needs the emailed code (SEC-11): /auth/set-password,
+        # or the "Change password" card, which goes through the reset code.
+        raise HTTPException(400, "This account has no password yet. "
+                                 "Set one with the code we email you.")
+    if not body.current_password or not security.verify_password(body.current_password, user.password_hash):
+        # The same words as a wrong sign-in: nothing here should read
+        # differently to someone holding a stolen session.
+        raise HTTPException(400, "Incorrect email or password.")
     user.password_hash = security.hash_password(body.new_password)
     # Every other session is ended. Whoever else held a token — a shared
     # tablet, a stolen one — is out; this one continues with a fresh token.
@@ -98,6 +105,63 @@ def update_profile(
     db.commit()
     db.refresh(user)
     return UserOut.model_validate(user)
+
+
+# ---------------------------------------------------------------------------
+# age (PRI-03)
+# ---------------------------------------------------------------------------
+
+class BirthIn(BaseModel):
+    birth_year: int = Field(ge=1900, le=2100)
+    birth_month: int = Field(ge=1, le=12)
+    # Sent the second time, after "Is that right?" for an age that does not fit
+    # the grade. Some students really are older or younger than their class.
+    confirm: bool = False
+
+
+def _age_state(db: Session, user: User) -> dict:
+    import parent_check
+    state = ages.status(db, user)
+    out = {"status": state, "age": ages.account_age(user)}
+    if state == "needs_parent":
+        out["check"] = parent_check.status_for(db, user.id, "account")
+    return out
+
+
+@router.get("/age")
+def age_state(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """What the app must ask before ClimbAI opens: nothing, the birth month and
+    year, or a parent's yes."""
+    return _age_state(db, user)
+
+
+@router.post("/birth")
+def set_birth(body: BirthIn, request: Request,
+              user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rate_limit.enforce(request, "account-birth", max_calls=20, window_seconds=3600,
+                       message="Too many attempts. Please wait a moment and try again.", user=user)
+    if (user.role or "student") != "student":
+        raise HTTPException(403, "Only student accounts are asked for this.")
+    if user.birth_year:
+        if (user.birth_year, user.birth_month) == (body.birth_year, body.birth_month):
+            return _age_state(db, user)
+        # Set once. Otherwise "under 14" is one edit away from meaning nothing.
+        raise HTTPException(409, "Your date of birth is already set. To correct it, "
+                                 "write to us from Settings › Help & contact.")
+    age = ages.age_from(body.birth_year, body.birth_month)
+    if not ages.YOUNGEST_YEARS <= age <= ages.OLDEST_YEARS:
+        raise HTTPException(400, "Check the year of birth.")
+    # Grade 1 starts the year a child turns 7. Three years off is asked again,
+    # not refused, and recorded for the console's Signals screen.
+    if user.grade and abs(age - (user.grade + 6)) >= crew.BIG_GAP:
+        if not body.confirm:
+            return JSONResponse({"detail": {"needs": "confirm", "age": age, "grade": user.grade}},
+                                status_code=409)
+        crew._signal(db, user.id, "age_grade_mismatch", age=age, grade=user.grade)
+    user.birth_year, user.birth_month = body.birth_year, body.birth_month
+    db.commit()
+    db.refresh(user)
+    return _age_state(db, user)
 
 
 # ---------------------------------------------------------------------------
@@ -144,6 +208,7 @@ def export_data(
     classes_own = db.query(Classroom).filter(Classroom.teacher_user_id == user.id).all()
     devices = db.query(PairedDevice).filter(PairedDevice.user_id == user.id).all()
     identities = db.query(OAuthIdentity).filter(OAuthIdentity.user_id == user.id).all()
+    problems = db.query(ProblemReport).filter(ProblemReport.user_id == user.id).order_by(ProblemReport.created_at).all()
 
     data = {
         "exported_at": _iso(datetime.now(timezone.utc)),
@@ -152,8 +217,17 @@ def export_data(
             "username": user.username,
             "email": user.email,
             "phone": user.phone,
+            "pending_phone": user.pending_phone,
             "role": user.role,
+            "role_chosen_at": _iso(user.role_chosen_at),
             "grade": user.grade,
+            "birth": f"{user.birth_year}-{user.birth_month:02d}" if user.birth_year and user.birth_month else None,
+            # PRI-03: the parents asked to allow Climby itself, and what they said
+            "parent_permission": [{"email": c.parent_email, "sent_at": _iso(c.created_at),
+                                   "allowed_at": _iso(c.confirmed_at), "withdrawn_at": _iso(c.withdrawn_at)}
+                                  for c in db.query(ParentCheck).filter(ParentCheck.student_id == user.id,
+                                                                        ParentCheck.purpose == "account")
+                                  .order_by(ParentCheck.created_at)],
             "city": user.city,
             "country": user.country,
             "school": user.school,
@@ -188,6 +262,10 @@ def export_data(
             "teaching": [{"name": c.name, "created_at": _iso(c.created_at)} for c in classes_own],
         },
         "linked_phones": [{"name": d.name, "since": _iso(d.created_at)} for d in devices],
+        "problem_reports": [{
+            "screen": p.screen, "app_version": p.app_version, "device": p.platform,
+            "note": p.note, "at": _iso(p.created_at),
+        } for p in problems],
         "crew": _crew_export(db, user),
     }
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -214,12 +292,24 @@ def _crew_export(db: Session, user: User) -> dict:
         "set_up": True,
         "birth": f"{profile.birth_year}-{profile.birth_month:02d}",
         "photo": profile.avatar,
+        "photo_shown_to_friends": bool(profile.share_photo),
         "parent_approved_at": _iso(profile.parent_approved_at),
         "friends": names(friends),
         "requests_sent_to": names(r.to_user_id for r in db.query(FriendRequest).filter(FriendRequest.from_user_id == user.id)),
         "requests_from": names(r.from_user_id for r in db.query(FriendRequest).filter(FriendRequest.to_user_id == user.id)),
         "blocked": names(b.blocked_id for b in db.query(Block).filter(Block.blocker_id == user.id)),
         "holds": [{"amount": e.amount, "for": e.reason, "at": _iso(e.created_at)} for e in entries],
+        # Reports you made. Reports about you are not listed: they would say who made them.
+        "reports_made": [{"about": n, "reason": r.reason, "at": _iso(r.created_at)}
+                         for r, n in db.query(UserReport, User.display_name)
+                         .join(User, User.id == UserReport.reported_id)
+                         .filter(UserReport.reporter_id == user.id).order_by(UserReport.created_at)],
+        # The parents you asked to allow Friends by email, and what they said.
+        "parent_checks": [{"email": c.parent_email, "sent_at": _iso(c.created_at),
+                           "allowed_at": _iso(c.confirmed_at), "switched_off_at": _iso(c.withdrawn_at)}
+                          for c in db.query(ParentCheck).filter(ParentCheck.student_id == user.id,
+                                                                ParentCheck.purpose == "friends")
+                          .order_by(ParentCheck.created_at)],
     }
 
 
@@ -249,8 +339,18 @@ def delete_account(
     elif (body.confirm or "").strip().upper() != "DELETE":
         raise HTTPException(400, 'Type DELETE to confirm.')
 
-    uid = user.id
+    erase_user(db, user.id)
+    db.commit()
+    return {"status": "deleted"}
 
+
+
+def erase_user(db: Session, uid: str) -> None:
+    """Everything an account owns, then the account. The caller commits.
+
+    Used by "Delete account" and by the retention sweep for sign-ups that were
+    never confirmed (PRI-06), so both remove exactly the same things.
+    """
     # Order matters only where a row points at another row of ours: photos at
     # devices, members at classrooms. Everything else points at the user alone.
     device_ids = [d.id for d in db.query(PairedDevice.id).filter(PairedDevice.user_id == uid)]
@@ -276,10 +376,16 @@ def delete_account(
     db.query(Task).filter(Task.user_id == uid).delete(synchronize_session=False)
     db.query(ScanHistory).filter(ScanHistory.user_id == uid).delete(synchronize_session=False)
     db.query(ProblemBrief).filter(ProblemBrief.user_id == uid).delete(synchronize_session=False)
+    db.query(ProblemReport).filter(ProblemReport.user_id == uid).delete(synchronize_session=False)
+    db.query(UserReport).filter((UserReport.reporter_id == uid) | (UserReport.reported_id == uid)).delete(synchronize_session=False)
+    db.query(ParentCheck).filter(ParentCheck.student_id == uid).delete(synchronize_session=False)
+    db.query(LoginThrottle).filter(LoginThrottle.key == hashlib.sha256(f"u:{uid}".encode()).hexdigest()).delete(synchronize_session=False)
+    db.query(SafetySignal).filter((SafetySignal.user_id == uid) | (SafetySignal.other_id == uid)).delete(synchronize_session=False)
     db.query(FocusSession).filter(FocusSession.user_id == uid).delete(synchronize_session=False)
     db.query(VerificationCode).filter(VerificationCode.user_id == uid).delete(synchronize_session=False)
     db.query(CodeAttempt).filter(CodeAttempt.user_id == uid).delete(synchronize_session=False)
     db.query(OAuthIdentity).filter(OAuthIdentity.user_id == uid).delete(synchronize_session=False)
+    db.query(SignInHandoff).filter(SignInHandoff.user_id == uid).delete(synchronize_session=False)
 
     # Crew: friendships, requests and blocks in both directions, the holds,
     # the profile. A parent's approval they gave a child stops existing with
@@ -292,5 +398,3 @@ def delete_account(
         {SocialProfile.parent_approved_by: None, SocialProfile.parent_approved_at: None}, synchronize_session=False)
     db.query(SocialProfile).filter(SocialProfile.user_id == uid).delete(synchronize_session=False)
     db.query(User).filter(User.id == uid).delete(synchronize_session=False)
-    db.commit()
-    return {"status": "deleted"}

@@ -7,6 +7,8 @@
 // deleting safe without a confirmation box standing in the way.
 const Toast = (() => {
   let host = null;
+  // the toasts on screen that offer a way back, newest last (for Ctrl/Cmd+Z)
+  const undoable = [];
 
   function stage() {
     if (!host) {
@@ -20,9 +22,12 @@ const Toast = (() => {
     return host;
   }
 
-  // show('Task deleted', { action: { label: 'Undo', onClick } })
+  // show('Task deleted', { action: { label: 'Undo', onClick }, onClose })
+  // onClose runs once when the toast goes away by itself or is closed by the
+  // caller, never after its action was pressed: that is how a delete waits for
+  // the Undo window to pass before it is sent.
   function show(message, opts = {}) {
-    const { action = null, timeout = action ? 8000 : 4000, tone = '' } = opts;
+    const { action = null, timeout = action ? 8000 : 4000, tone = '', onClose = null } = opts;
     const el = document.createElement('div');
     el.className = 'toast' + (tone ? ' toast-' + tone : '');
 
@@ -31,29 +36,65 @@ const Toast = (() => {
     text.textContent = message;
     el.appendChild(text);
 
-    const close = () => {
+    let closed = false;
+    const close = (viaAction = false) => {
+      if (closed) return;
+      closed = true;
+      clearTimeout(timer);
       el.classList.add('is-going');
       setTimeout(() => el.remove(), 200);
+      const at = undoable.indexOf(entry);
+      if (at !== -1) undoable.splice(at, 1);
+      if (!viaAction && onClose) onClose();
     };
+    const entry = { run: null };
 
     if (action) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'toast-action';
       btn.textContent = action.label;
-      btn.addEventListener('click', () => { close(); action.onClick(); });
+      btn.setAttribute('aria-keyshortcuts', 'Control+Z Meta+Z');
+      entry.run = () => { close(true); action.onClick(); };
+      btn.addEventListener('click', entry.run);
       el.appendChild(btn);
+      undoable.push(entry);
     }
 
     stage().appendChild(el);
     // one frame later, so the transition has a starting point to move from
     requestAnimationFrame(() => el.classList.add('is-in'));
-    let timer = setTimeout(close, timeout);
-    // reading it should not cost you the chance to press it
-    el.addEventListener('mouseenter', () => clearTimeout(timer));
-    el.addEventListener('mouseleave', () => { timer = setTimeout(close, 3000); });
-    return { close };
+    let timer = setTimeout(() => close(), timeout);
+    // reading it — or tabbing to its button — should not cost you the chance to press it
+    const hold = () => clearTimeout(timer);
+    const resume = () => { clearTimeout(timer); if (!closed) timer = setTimeout(() => close(), 3000); };
+    el.addEventListener('mouseenter', hold);
+    el.addEventListener('mouseleave', resume);
+    el.addEventListener('focusin', hold);
+    el.addEventListener('focusout', resume);
+    return { close: () => close() };
   }
+
+  // The region exists from the start: a live region created together with its
+  // first message is often not announced at all (A11Y-09).
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', stage);
+  else stage();
+
+  // Ctrl+Z (Cmd+Z on a Mac) presses the newest toast's action, so Undo does
+  // not depend on reaching a button that is about to disappear. Not while
+  // typing: there the browser's own undo belongs to the text.
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'z' && e.key !== 'Z') return;
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+    const el = document.activeElement;
+    const typing = el && (el.isContentEditable || el.tagName === 'TEXTAREA' ||
+      (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|range|color|file)$/.test(el.type)));
+    if (typing) return;
+    const last = undoable[undoable.length - 1];
+    if (!last) return;
+    e.preventDefault();
+    last.run();
+  });
 
   return { show };
 })();

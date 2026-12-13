@@ -10,6 +10,7 @@ os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_db}"
 os.environ["JWT_SECRET"] = "test-secret"
 os.environ["TRUSTED_PROXY_HOPS"] = "0"
 
+import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 import rate_limit  # noqa: E402
@@ -21,6 +22,14 @@ from models import FocusSession, ScanHistory, Task, User  # noqa: E402
 client = TestClient(server.app)
 
 
+@pytest.fixture(autouse=True)
+def _signed_in_by_default(request):
+    """ClimbAI answers only signed-in students (decision 8). A guest is a
+    request with headers={"Authorization": ""}."""
+    from conftest import ask_as_a_student
+    yield from ask_as_a_student(client, request)
+
+
 def _login(email):
     rate_limit._hits.clear()
     client.post("/auth/register", json={"accept_terms": True, 
@@ -30,6 +39,8 @@ def _login(email):
     db = SessionLocal()
     user = db.query(User).filter(User.email == email).first()
     user.is_email_verified = True
+    # PRI-03: a student of 16, who needs no parent's yes for ClimbAI
+    user.birth_year, user.birth_month = date.today().year - 16, 1
     user.is_phone_verified = True
     db.commit()
     uid = user.id
@@ -520,4 +531,5 @@ def test_see_what_climbai_knows_is_the_exact_memory_text():
     off = {k: False for k in memory}; off["personal_note"] = ""
     assert client.post("/ai/memory", json={"lang": "en", "memory": off}, headers=h).json()["text"] == ""
     # and only for the account itself
-    assert client.post("/ai/memory", json={"lang": "en", "memory": memory}).status_code == 401
+    assert client.post("/ai/memory", json={"lang": "en", "memory": memory},
+                       headers={"Authorization": ""}).status_code == 401

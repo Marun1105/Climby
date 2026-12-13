@@ -49,7 +49,22 @@ const Help = (() => {
     if (!open) remember(view, true);
   }
 
+  // A help note says one sentence; the rest waits behind a small button
+  // (UI-07), because a child reads the first line and nothing after it.
+  function wireMore() {
+    document.querySelectorAll('.explainer-more-btn').forEach(btn => {
+      const more = document.getElementById(btn.getAttribute('aria-controls'));
+      if (!more) return;
+      btn.addEventListener('click', () => {
+        const open = btn.getAttribute('aria-expanded') !== 'true';
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        more.hidden = !open;
+      });
+    });
+  }
+
   function init() {
+    wireMore();
     const already = seen();
     document.querySelectorAll('.help-toggle').forEach(btn => {
       const view = btn.dataset.helpView;

@@ -8,7 +8,10 @@
      приложението за компютър. Заглавие би покрило само третия; така правилото пътува
      заедно със самата страница и е едно-единствено място за поправяне.
      script-src нарочно е тесен: в localStorage стои входът на ученика, а всеки скрипт
-     оттук може да го прочете.
+     оттук може да го прочете. От jsDelivr са разрешени само трите точни файла, не целият
+     адрес: jsDelivr раздава всеки файл от npm и GitHub, така че „целият jsDelivr“
+     значеше „всеки чужд скрипт“ (SEC-07). Същото за connect-src: работникът на pdf.js и
+     папката с моделите на face-api. Нова библиотека от CDN = нов точен ред тук.
      'unsafe-eval' е заради opencv.js — сглобката от Emscripten си прави функциите с
      new Function и без това не тръгва. Не е добавено за наш код.
      Двата 'sha256-...' са за двата <script> блока най-долу в тази страница. Ако някой
@@ -25,23 +28,23 @@
      грешка в конзолата. Ако някой ден е нужен, идва като заглавие от сървъра. -->
 <meta http-equiv="Content-Security-Policy" content="
   default-src 'self';
-  script-src 'self' https://cdn.jsdelivr.net 'unsafe-eval' 'sha256-yfXRsbPogFlz+YLz1I3RWkDSvR3u2cHzHXT8Qem/wCU=' 'sha256-cDK2thzqj8AxFRV87i8J5i6yXlNd0J1NnTzfShUyqkQ=';
-  style-src 'self' https://cdn.jsdelivr.net 'unsafe-inline';
-  font-src 'self' https://cdn.jsdelivr.net;
+  script-src 'self' https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js 'unsafe-eval' 'sha256-59za96cgP4N070f2rGNNjaYaydWWZ80tPW7yK6qRpAw=' 'sha256-cDK2thzqj8AxFRV87i8J5i6yXlNd0J1NnTzfShUyqkQ=';
+  style-src 'self' 'unsafe-inline';
+  font-src 'self';
   img-src 'self' data: blob:;
   media-src 'self' blob:;
-  connect-src 'self' data: https://my-project-0gyk.onrender.com https://cdn.jsdelivr.net http://127.0.0.1:8000 http://localhost:8000;
+  connect-src 'self' data: https://my-project-0gyk.onrender.com https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/ http://127.0.0.1:8000 http://localhost:8000;
   worker-src 'self' blob:;
   child-src 'self' blob:;
   object-src 'none';
   base-uri 'self';
   form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Climby — Climb your way to success</title>
+<title>Climby — Your way</title>
 <meta name="description" content="Climby помага на ученици 1–12 клас да разберат уроците си, да си организират домашните и да се изкачат до върха, стъпка по стъпка.">
 <meta name="theme-color" content="#0d1117">
-<link rel="icon" href="logo-favicon.png">
-<link rel="apple-touch-icon" href="logo-favicon.png">
+<link rel="icon" href="logo-128.webp" type="image/webp">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.json">
 <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -54,6 +57,7 @@
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
 </head>
 <body>
+<button id="skipToContent" class="skip-link" type="button" data-i18n="a11y.skip">Skip to content</button>
 
 <div id="netWakeStatus" class="net-wake-status hidden" role="status" aria-live="polite" aria-atomic="true">
   <span class="net-wake-loop" data-ai-loop="reading" aria-hidden="true"></span>
@@ -66,7 +70,7 @@
        clear button. welcome.js reveals the headline word by word. Someone who has
        signed in on this computer before goes straight to the sign-in form. -->
   <div id="welcomePanel" class="welcome hidden">
-    <span class="welcome-logo"><img src="logo.png" alt="" width="104" height="104"></span>
+    <span class="welcome-logo"><img src="logo-256.webp" alt="" width="104" height="104"></span>
     <h1 id="welcomeTitle" class="welcome-title" data-i18n="welcome.title">Homework that finally makes sense.</h1>
     <p class="welcome-sub" data-i18n="welcome.sub">Photograph a problem. ClimbAI explains it step by step, until it clicks.</p>
     <ul class="welcome-points">
@@ -85,10 +89,10 @@
 
   <div id="entryGateCard" class="auth-card entry-gate-card">
     <div class="entry-gate-brand">
-      <span class="sidebar-logo"><img src="logo-icon.png" alt=""></span>
+      <span class="sidebar-logo"><img src="logo-128.webp" alt="" width="128" height="128"></span>
       <div class="brand">
-        <span class="name">Climby</span>
-        <span class="tagline" data-i18n="brand.tagline">Изкачи се към успеха</span>
+        <span class="name" id="entryGateName" data-dialog-name>Climby</span>
+        <span class="tagline" data-i18n="brand.tagline">По твоя начин</span>
       </div>
     </div>
 
@@ -100,13 +104,19 @@
     <form novalidate id="loginForm" class="auth-form">
       <div class="field">
         <span class="field-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span>
-        <input id="loginEmail" type="text" placeholder=" " autocomplete="username" autocapitalize="none" spellcheck="false" autofocus>
+        <input id="loginEmail" type="text" placeholder=" " autocomplete="username" autocapitalize="none" spellcheck="false">
         <label for="loginEmail" data-i18n="auth.loginIdentifier">Имейл или потребителско име</label>
       </div>
       <div class="field">
         <span class="field-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
         <input id="loginPassword" type="password" placeholder=" " autocomplete="current-password">
         <label for="loginPassword" data-i18n="auth.password">Парола</label>
+      </div>
+      <!-- Only after many wrong passwords in a row: the server emailed a code (SEC-05). -->
+      <div id="loginCodeField" class="field hidden">
+        <span class="field-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="m9.5 12 2 2 3-3.5"/></svg></span>
+        <input id="loginCode" type="text" inputmode="numeric" placeholder=" " autocomplete="one-time-code" maxlength="12">
+        <label for="loginCode" data-i18n="auth.loginCodeLabel">Код от имейла</label>
       </div>
       <label class="remember-row">
         <input id="loginRemember" type="checkbox">
@@ -164,7 +174,7 @@
         <label class="remember-row terms-row">
           <input id="registerTerms" type="checkbox">
           <span class="remember-box"></span>
-          <span><span data-i18n="auth.termsAgree">I agree to the</span> <a href="https://marun1105.github.io/my-project/terms.html" target="_blank" rel="noopener" data-i18n="auth.termsLink">Terms</a> <span data-i18n="auth.termsAnd">and the</span> <a href="https://marun1105.github.io/my-project/privacy.html" target="_blank" rel="noopener" data-i18n="privacy.link">Privacy policy</a><span data-i18n="auth.termsUnder14">. If I'm under 14, a parent or guardian agrees too.</span></span>
+          <span><span data-i18n="auth.termsAgree">I agree to the</span> <a href="https://marun1105.github.io/my-project/terms.html" target="_blank" rel="noopener" data-i18n="auth.termsLink">Terms</a> <span data-i18n="auth.termsAnd">and the</span> <a href="https://marun1105.github.io/my-project/privacy.html" target="_blank" rel="noopener" data-i18n="privacy.link">Privacy policy</a><span data-i18n="auth.termsUnder14">. Under 14, Climby asks a parent to agree too, by email.</span></span>
         </label>
         <p class="consent-safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span data-i18n="auth.consentSafe">Your information is safe: sent over a protected connection, never sold, and yours to download or delete.</span></p>
       </div>
@@ -199,7 +209,7 @@
       <label class="remember-row terms-row">
         <input id="roleTerms" type="checkbox">
         <span class="remember-box"></span>
-        <span><span data-i18n="auth.termsAgree">I agree to the</span> <a href="https://marun1105.github.io/my-project/terms.html" target="_blank" rel="noopener" data-i18n="auth.termsLink">Terms</a> <span data-i18n="auth.termsAnd">and the</span> <a href="https://marun1105.github.io/my-project/privacy.html" target="_blank" rel="noopener" data-i18n="privacy.link">Privacy policy</a><span data-i18n="auth.termsUnder14">. If I'm under 14, a parent or guardian agrees too.</span></span>
+        <span><span data-i18n="auth.termsAgree">I agree to the</span> <a href="https://marun1105.github.io/my-project/terms.html" target="_blank" rel="noopener" data-i18n="auth.termsLink">Terms</a> <span data-i18n="auth.termsAnd">and the</span> <a href="https://marun1105.github.io/my-project/privacy.html" target="_blank" rel="noopener" data-i18n="privacy.link">Privacy policy</a><span data-i18n="auth.termsUnder14">. Under 14, Climby asks a parent to agree too, by email.</span></span>
       </label>
       <p id="roleTermsError" class="auth-error hidden" data-i18n="auth.termsNeeded">Please tick the box to agree first.</p>
       <button class="btn-primary role-choice" type="button" data-role="student"
@@ -242,7 +252,7 @@
       <p class="auth-switch"><a href="#" id="resendResetLink" data-i18n="auth.resendCode">Изпрати нов код</a></p>
     </form>
 
-    <p id="authError" class="auth-error hidden"></p>
+    <p id="authError" class="auth-error hidden" role="alert"></p>
   </div>
 </div>
 
@@ -295,10 +305,11 @@
       <button type="button" class="settings-nav-link settings-nav-account" data-settings-jump="accountRows" data-i18n="settings.secAccount">Account</button>
       <button type="button" class="settings-nav-link" data-settings-jump="setAppearance" data-i18n="settings.secAppearance">Appearance</button>
       <button type="button" class="settings-nav-link" data-settings-jump="setTutor"><span class="ai-name" data-i18n="settings.secTutor">ClimbAI</span></button>
-      <button type="button" class="settings-nav-link" data-settings-jump="setFamily" data-settings-role="parent student" data-i18n="nav.family">Family</button>
-      <button type="button" class="settings-nav-link" data-settings-jump="setClass" data-settings-role="teacher student" data-i18n="nav.classes">Class</button>
+      <button type="button" class="settings-nav-link" data-settings-jump="setFamily" data-settings-role="student" data-i18n="nav.family">Family</button>
+      <button type="button" class="settings-nav-link" data-settings-jump="setClass" data-settings-role="student" data-i18n="nav.classes">Class</button>
       <button type="button" class="settings-nav-link" data-settings-jump="setWhoSees" data-settings-role="student" data-i18n="whosees.title">Кой какво вижда</button>
       <button type="button" class="settings-nav-link" data-settings-jump="setApp" data-i18n="settings.secApp">The app</button>
+      <button type="button" class="settings-nav-link" data-settings-jump="setHelp" data-i18n="help.title">Help &amp; contact</button>
     </nav>
     <div class="settings-main">
     <!-- The account comes first: who you are, your photo, your password, your
@@ -330,6 +341,12 @@
         <button class="btn-danger" type="submit" data-i18n="account.pwSave">Save the new password</button>
       </form>
       <p id="accountPwMsg" class="settings-note hidden" role="status"></p>
+    </div>
+    <div class="settings-row settings-row-stack" data-icon="devices">
+      <span data-i18n="account.devicesTitle">Signed-in devices</span>
+      <p class="settings-note" data-i18n="account.devicesHint">You stay signed in for 7 days after you last use Climby. Left it signed in at school or on someone else's computer? Sign it out from here.</p>
+      <button id="accountSignOutAllBtn" class="btn-secondary account-pw-btn-plain" type="button" data-i18n="account.signOutAll">Sign out of all other devices</button>
+      <p id="accountSignOutAllMsg" class="settings-note hidden" role="status"></p>
     </div>
     <div class="settings-row" data-icon="download">
       <span><span data-i18n="account.exportTitle">Your data</span><br><small class="settings-note" data-i18n="account.exportHint">Everything Climby keeps about you, as one file.</small></span>
@@ -576,7 +593,7 @@
       <textarea id="memoryPersonalNote" class="memory-note-input hidden" maxlength="600" rows="3" data-i18n-placeholder="memory.personalPlaceholder" placeholder="For example: Please use visual examples when explaining fractions."></textarea>
     </div>
     </section>
-    <section class="settings-group" id="setFamily" data-settings-role="parent student">
+    <section class="settings-group" id="setFamily" data-settings-role="student">
       <h3 class="settings-section" data-icon="family" data-i18n="nav.family">Family</h3>
       <p class="settings-note settings-description" data-i18n="page.familySubtitle">A parent and a student, linked with a code. Only the numbers are shared — tasks stay private.</p>
   <div id="familyGate" class="auth-gate-simple">
@@ -592,37 +609,6 @@
     <!-- One screen, two people. A parent enters a code and sees numbers; a
          student makes a code and sees who holds their rope. The account has a
          role, so each person sees their half and never the other's. -->
-    <div id="familyParentHalf" class="hidden">
-    <div class="explainer settings-explainer">
-      <strong data-i18n="family.intro">Parent view.</strong> <span data-i18n="family.introBody">You see summary numbers only — how many tasks are done and how long they studied. The text of tasks and questions to ClimbAI stays private to the student.</span>
-    </div>
-
-    <h3 class="history-section-title" data-i18n="family.studentsTitle">Свързани ученици</h3>
-    <div id="familyStudents" class="family-students"></div>
-    <div id="familyStudentsEmpty" class="empty-state hidden"><span class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8.5" cy="8.5" r="3.2"/><path d="M2.5 19.5c0-3.1 2.7-5.2 6-5.2s6 2.1 6 5.2"/><circle cx="17.5" cy="10" r="2.4"/><path d="M17 14.6c2.3.3 4 1.9 4 4.9"/></svg></span><p class="empty-title" data-i18n="family.noStudents">Още нямаш свързан ученик. Поискай код от детето си и го въведи отдолу.</p></div>
-
-    <form id="familyLinkForm" class="family-link-form">
-      <input id="familyCodeInput" class="code-input" type="text" maxlength="6" autocomplete="off"
-             data-i18n-placeholder="family.codePlaceholder" placeholder="Код от ученика">
-      <button class="btn-primary" type="submit" data-i18n="family.linkBtn">Свържи</button>
-    </form>
-    <p id="familyLinkError" class="auth-error hidden"></p>
-    <!-- Linking and Crew approval need a phone verified by SMS. A parent who
-         signed up with Google has none yet, so they add it here. -->
-    <div id="familyPhoneBox" class="family-phone hidden">
-      <p class="settings-note" data-i18n="family.phoneWhy">To link to a child, verify a phone number by SMS. It makes sure a child can't approve themselves from a second account.</p>
-      <form id="familyPhoneForm" class="family-link-form">
-        <input id="familyPhoneInput" type="tel" autocomplete="tel" maxlength="32" data-i18n-placeholder="family.phonePlaceholder" placeholder="Phone number">
-        <button class="btn-secondary" type="submit" data-i18n="family.phoneSend">Send code</button>
-      </form>
-      <form id="familyPhoneCodeForm" class="family-link-form hidden">
-        <input id="familyPhoneCode" class="code-input" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" data-i18n-placeholder="family.phoneCodePlaceholder" placeholder="Code from the SMS">
-        <button class="btn-primary" type="submit" data-i18n="family.phoneVerify">Verify</button>
-      </form>
-      <p id="familyPhoneMsg" class="settings-note hidden" role="status"></p>
-    </div>
-    </div>
-
     <div id="familyStudentHalf" class="hidden">
     <div class="explainer settings-explainer">
       <strong data-i18n="family.introStudent">Your family circle.</strong> <span data-i18n="family.introStudentBody">Whoever you give a code to sees your numbers — how many tasks, how many minutes, how many days in a row. Never what a task says or what you asked.</span>
@@ -644,7 +630,7 @@
     </div>
   </div>
     </section>
-    <section class="settings-group" id="setClass" data-settings-role="teacher student">
+    <section class="settings-group" id="setClass" data-settings-role="student">
       <h3 class="settings-section" data-icon="class" data-i18n="nav.classes">Class</h3>
       <p class="settings-note settings-description" data-i18n="page.classesSubtitle">Your class and the code to join it. The teacher sees only the numbers.</p>
   <div id="classesGate" class="auth-gate-simple">
@@ -654,23 +640,6 @@
     <div class="controls">
       <button id="classesLoginBtn" class="btn-primary" type="button" data-i18n="classes.login">Влез</button>
     </div>
-  </div>
-
-  <!-- изглед за УЧИТЕЛ -->
-  <div id="teacherApp" class="hidden">
-    <div class="explainer settings-explainer">
-      <strong data-i18n="classes.teacherIntro">Твоите класове.</strong> <span data-i18n="classes.teacherIntroBody">Кажи кода на класа и учениците се присъединяват сами. Виждаш само числа — колко задачи и колко време са учили. Какво пише в задачите и какво питат остава лично за тях.</span>
-    </div>
-
-    <form id="classCreateForm" class="family-link-form">
-      <input id="classNameInput" type="text" maxlength="40" autocomplete="off"
-             data-i18n-placeholder="classes.namePlaceholder" placeholder="Име на класа, напр. 7А">
-      <button class="btn-primary" type="submit" data-i18n="classes.createBtn">Направи клас</button>
-    </form>
-    <p id="classesError" class="auth-error hidden"></p>
-
-    <div id="classesList"></div>
-    <div id="classesEmpty" class="empty-state hidden"><span class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.2 2.5 9 12 13.8 21.5 9z"/><path d="M6.5 11.3V16c0 1.7 2.5 3 5.5 3s5.5-1.3 5.5-3v-4.7"/></svg></span><p class="empty-title" data-i18n="classes.emptyTeacher">Още нямаш класове — направи първия отгоре.</p></div>
   </div>
 
   <!-- изглед за УЧЕНИК -->
@@ -706,10 +675,18 @@
         </div>
         <div class="whosees-block">
           <strong data-i18n="whosees.friendsTitle">Приятели</strong>
-          <p data-i18n="whosees.friendsAlways">Виждат името, снимката и класа ти — само след като сте се приели взаимно.</p>
+          <p data-i18n="whosees.friendsAlways">Виждат името и класа ти — само след като сте се приели взаимно.</p>
+          <p><span data-i18n="whosees.friendsPhoto">Снимката ти:</span> <b id="whoseesPhoto">—</b></p>
           <p><span data-i18n="whosees.friendsLive">Че учиш в момента:</span> <b id="whoseesLive">—</b></p>
           <p><span data-i18n="whosees.friendsPoints">Точките ти и дните подред:</span> <b id="whoseesPoints">—</b></p>
           <button id="whoseesFriendsBtn" class="btn-secondary" type="button" data-i18n="whosees.friendsBtn">Промени в „Приятели“</button>
+        </div>
+        <!-- People you blocked, with Unblock (GAP-01). Filled by whosees.js. -->
+        <div class="whosees-block" id="whoseesBlocked" aria-labelledby="whoseesBlockedTitle">
+          <strong id="whoseesBlockedTitle" data-i18n="whosees.blockedTitle">Blocked</strong>
+          <p data-i18n="whosees.blockedHint">They can't find you, see you or send you requests, and they are not told. Unblocking doesn't make you friends again.</p>
+          <ul id="whoseesBlockedList" class="blocked-list"></ul>
+          <p id="whoseesBlockedEmpty" class="blocked-empty" tabindex="-1" data-i18n="whosees.blockedEmpty">Nobody is blocked.</p>
         </div>
         <div class="whosees-block">
           <strong data-i18n="whosees.adultsTitle">Родител или учител, с когото си се свързал с код</strong>
@@ -756,6 +733,38 @@
       <div id="settingsDevices" class="device-list"></div>
     </div>
     </section>
+    <!-- Help & contact (GAP-01): a few answers, a one-tap problem report, and
+         a real address. Open to guests too: they can be stuck as well. -->
+    <section class="settings-group" id="setHelp">
+    <h3 class="settings-section" data-i18n="help.title">Help &amp; contact</h3>
+    <div class="settings-row settings-row-stack" data-icon="help">
+      <span data-i18n="help.faqTitle">Quick answers</span>
+      <div class="help-faq">
+        <details><summary data-i18n="help.q1">I forgot my password</summary><p data-i18n="help.a1"></p></details>
+        <details><summary data-i18n="help.q2">Someone in Friends worries me</summary><p data-i18n="help.a2"></p></details>
+        <details><summary data-i18n="help.q3">Does the camera record me?</summary><p data-i18n="help.a3"></p></details>
+        <details><summary data-i18n="help.q4">How do I get my data or delete my account?</summary><p data-i18n="help.a4"></p></details>
+      </div>
+    </div>
+    <div class="settings-row" data-icon="flag">
+      <span><span data-i18n="help.reportTitle">Report a problem</span><br><small class="settings-note" data-i18n="help.reportHint">One tap sends it, with the screen you were on, the app version and the kind of device. Nothing else.</small></span>
+      <button id="helpReportBtn" class="btn-secondary tour-replay" type="button" data-i18n="help.reportBtn">Report</button>
+    </div>
+    <p id="helpReportError" class="settings-note is-error help-report-error hidden" role="alert"></p>
+    <div id="helpReportThanks" class="help-thanks hidden">
+      <p class="help-thanks-title" role="status"><span aria-hidden="true">✓</span> <span data-i18n="help.thanks">Thanks, we got it.</span></p>
+      <label for="helpReportNote" class="help-thanks-label" data-i18n="help.moreLabel">Want to tell us more? (optional)</label>
+      <textarea id="helpReportNote" rows="3" maxlength="2000" data-i18n-placeholder="help.morePlaceholder"></textarea>
+      <div class="help-thanks-actions">
+        <span id="helpReportNoteStatus" class="settings-note" role="status" aria-live="polite" tabindex="-1"></span>
+        <button id="helpReportNoteBtn" class="btn-secondary" type="button" data-i18n="help.moreSend">Send</button>
+      </div>
+    </div>
+    <div class="settings-row" data-icon="mail">
+      <span><span data-i18n="help.writeTitle">Write to us</span><br><small class="settings-note"><span data-i18n="help.writeHint">A question, a mistake in your account, or someone who worries you. We answer within a few days.</span><br><span class="help-address">martin.hr.original11@gmail.com</span></small></span>
+      <a class="btn-secondary" href="mailto:martin.hr.original11@gmail.com" data-i18n="help.writeBtn">Email us</a>
+    </div>
+    </section>
     </div>
     </div>
   </div>
@@ -765,14 +774,25 @@
 
   <aside id="sidebar" class="sidebar">
     <div class="sidebar-brand">
-      <span class="sidebar-logo"><img src="logo-icon.png" alt=""></span>
+      <span class="sidebar-logo"><img src="logo-128.webp" alt="" width="128" height="128"></span>
       <div class="brand">
         <span class="name">Climby</span>
-        <span class="tagline" data-i18n="brand.tagline">Изкачи се към успеха</span>
+        <span class="tagline" data-i18n="brand.tagline">По твоя начин</span>
       </div>
     </div>
 
     <nav class="side-nav">
+      <!-- the home of a parent and of a teacher (UI-16); hidden for anyone else -->
+      <div class="nav-group" data-role="parent">
+        <button class="nav-link nav-parent" data-view="week"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><path d="M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 16.5h2"/></svg>
+          <span data-i18n="nav.week">This week</span>
+        </button>
+      </div>
+      <div class="nav-group" data-role="teacher">
+        <button class="nav-link nav-parent" data-view="myclasses"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5 2.5 9 12 13.5 21.5 9z"/><path d="M6.5 11.3V16c0 1.7 2.5 3 5.5 3s5.5-1.3 5.5-3v-4.7"/><path d="M21.5 9v5"/></svg>
+          <span data-i18n="nav.myclasses">My classes</span>
+        </button>
+      </div>
       <div class="nav-group expanded">
         <!-- Единственото цветно нещо в менюто, и то нарочно: лилавото в това
              приложение значи "тук работи AI" и никъде другаде. Знакът е този,
@@ -833,6 +853,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span data-i18n="account.settings">Настройки</span>
         </button>
+        <button id="helpMenuBtn" class="account-menu-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.9.7c0 1.7-2.5 2.2-2.5 3.6"/><path d="M12 17h.01"/></svg>
+          <span data-i18n="account.help">Help &amp; contact</span>
+        </button>
         <div class="account-menu-theme">
           <span class="account-menu-theme-label" data-i18n="settings.theme">Тема</span>
           <div class="theme-switch" role="group" data-i18n-aria-label="settings.theme" aria-label="Тема">
@@ -873,12 +897,17 @@
     </div>
   </div>
 
+  <!-- PRI-03: month and year of birth, and a parent's yes below 14 (agegate.js) -->
+  <div id="ageGate" class="onboarding age-gate hidden" role="dialog" aria-modal="true" aria-labelledby="ageGateTitle">
+    <div id="ageGateCard" class="onboarding-card age-gate-card"></div>
+  </div>
+
   <div class="main-area">
 
     <header class="mobile-bar">
       <button id="menuToggle" class="menu-toggle" type="button" aria-controls="sidebar" aria-expanded="false" data-i18n-aria="menu.open" aria-label="Отвори менюто"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <span class="mobile-branding">
-        <img class="mobile-brand-mark" src="logo-icon.png" alt="">
+        <img class="mobile-brand-mark" src="logo-128.webp" alt="" width="30" height="30">
         <span class="mobile-brand">Climby</span>
       </span>
     </header>
@@ -894,10 +923,15 @@
      streak. Hidden until there is something true to say. -->
 <p id="mirror" class="mirror hidden" aria-live="polite"></p>
 
-<div id="splash" class="splash">
+<!-- Decision 8: a guest sees no ClimbAI, only this. No counters, no explanation. -->
+<div class="ai-signin tutor-signin">
+  <button class="btn-ai ai-signin-btn" type="button" data-ai-signin data-i18n="ai.signIn">Sign in or sign up</button>
+</div>
+
+<div id="splash" data-ai-only class="splash">
   <!-- The mountain first, then ClimbAI's ring fades in over it once the loop is
        playing (data-ai-keep: the logo is the still frame, not the ring's). -->
-  <span class="splash-logo" role="img" aria-label="Climby" data-ai-loop="reading" data-ai-keep><img src="logo.png" alt="" width="148" height="148"></span>
+  <span class="splash-logo" role="img" aria-label="Climby" data-ai-loop="reading" data-ai-keep><img src="logo-256.webp" alt="" width="148" height="148"></span>
   <p class="loading-text ai-shimmer" data-i18n="scanner.loadingCamera">Зарежда камерата…</p>
 </div>
 
@@ -906,11 +940,13 @@
      Сега екранът първо пита, а камерата се пали чак когато я избереш. -->
 <!-- Нарочно НЕ носи класа .stage: той е кутията на визьора, с аспект 3:4 за
      портретна снимка. Върху екран с избор това е просто голяма празна дупка. -->
-<div class="explainer help-note hidden">
-  <strong data-i18n="tutor.how">Как работи ClimbAI:</strong> <span data-i18n="tutor.howBody">снимаш задачата и получаваш пътя до отговора, а не само отговора — за да можеш следващата да я решиш сам. Самата снимка не се пази никъде. Каквото ClimbAI е прочел от страницата се записва, а по математика, физика и химия — и решение, което остава само на сървъра и по което те води, за да не чете страницата при всеки твой въпрос; в Завършени задачи остава какво си питал и какво е отговорено.</span>
+<div class="explainer help-note hidden" data-ai-only>
+  <strong data-i18n="tutor.how">Как работи ClimbAI:</strong> <span data-i18n="tutor.howShort">снимаш задачата и получаваш пътя до отговора, а не само отговора — за да можеш следващата да я решиш сам.</span>
+  <span id="tutorHowMore" class="explainer-more" hidden><span data-i18n="tutor.howBody">Самата снимка не се пази никъде. Каквото ClimbAI е прочел от страницата се записва, а по математика, физика и химия — и решение, което остава само на сървъра и по което те води, за да не чете страницата при всеки твой въпрос; в Завършени задачи остава какво си питал и какво е отговорено.</span></span>
+  <button type="button" class="explainer-more-btn" aria-expanded="false" aria-controls="tutorHowMore" data-i18n="tutor.howMoreBtn">Какво пазим</button>
 </div>
 
-<div id="entryStage" class="entry-stage">
+<div id="entryStage" data-ai-only class="entry-stage">
   <div class="entry-choices">
     <button id="entryCameraBtn" class="entry-choice" type="button">
       <span class="entry-choice-icon" aria-hidden="true">
@@ -918,8 +954,10 @@
           <path d="M3 9a2 2 0 0 1 2-2h2l1.4-2h7.2L17 7h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.4"/>
         </svg>
       </span>
-      <span class="entry-choice-title" data-i18n="entry.cameraTitle">Камерата тук</span>
-      <span class="entry-choice-hint" data-i18n="entry.cameraHint">Насочи я към страницата.</span>
+      <span class="entry-choice-title entry-desk-only" data-i18n="entry.cameraTitle">Камерата тук</span>
+      <span class="entry-choice-title entry-touch-only" data-i18n="entry.cameraTitleTouch">Снимай домашното</span>
+      <span class="entry-choice-hint entry-desk-only" data-i18n="entry.cameraHint">Насочи я към страницата.</span>
+      <span class="entry-choice-hint entry-touch-only" data-i18n="entry.cameraHintTouch">Насочи камерата към страницата.</span>
     </button>
 
     <button id="entryPhoneBtn" class="entry-choice entry-choice-ai" type="button">
@@ -937,14 +975,14 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h9l4 4V20a.5.5 0 0 1-.5.5h-12A.5.5 0 0 1 6 20z"/><path d="M15 3.5v4h4"/><path d="M9 12h6M9 15.5h6M9 8.5h2"/></svg>
       </span>
       <span class="entry-choice-title" data-i18n="entry.paperTitle">Изпитен вариант</span>
-      <span class="entry-choice-hint" data-i18n="entry.paperHint">НВО и матура от предишни години, вече снимани.</span>
+      <span class="entry-choice-hint" data-i18n="entry.paperHint">Изпитите по математика от НВО в 7. клас, 2016–2026, вече снимани.</span>
     </button>
   </div>
-  <p class="entry-paste-hint" data-i18n="entry.pasteHint">Or paste a picture (Ctrl+V), or drop one here.</p>
+  <p class="entry-paste-hint"><span class="entry-desk-only" data-i18n="entry.pasteHint">Or paste a picture (Ctrl+V), or drop one here.</span> <button id="entryChooseFile" type="button" class="entry-file-btn" data-i18n="entry.chooseFile">Choose a file</button></p>
 
 <!-- Снимка от телефона: лаптопът рядко има камера, годна за страница от учебник,
      а телефонът в джоба винаги има. Свързва се веднъж и остава свързан. -->
-<div id="phonePanel" class="phone-panel">
+<div id="phonePanel" data-ai-only class="phone-panel">
   <p id="phoneLoggedOut" class="hint hidden" data-i18n="phone.loginFirst">Влез в профила си, за да свържеш телефон.</p>
 
   <div id="phoneUnpaired" class="hidden">
@@ -1018,7 +1056,7 @@
 </div>
 <!-- Past papers: exam, subject, year, page — and the page goes to the scanner as
      if it had been photographed. Hidden until the fourth entry card is pressed. -->
-<div id="paperPicker" class="paper-picker hidden">
+<div id="paperPicker" data-ai-only class="paper-picker hidden">
   <div class="paper-head">
     <button id="paperBack" class="paper-back" type="button" data-i18n-aria="papers.back" aria-label="Назад">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
@@ -1028,8 +1066,8 @@
       <p class="paper-sub" data-i18n="papers.sub">Истинските изпити от МОН. Избери година и страница — после питай за задачата.</p>
     </div>
   </div>
-  <div id="paperExams" class="paper-tabs" role="tablist"></div>
-  <div id="paperSubjects" class="paper-chips hidden"></div>
+  <div id="paperExams" class="paper-tabs" role="group" data-i18n-aria-label="papers.examsAria" aria-label="Exam"></div>
+  <div id="paperSubjects" class="paper-chips hidden" role="group" data-i18n-aria-label="papers.subjectsAria" aria-label="Subject"></div>
   <p id="paperStatus" class="paper-status hidden"></p>
   <div id="paperYears" class="paper-years"></div>
   <div id="paperPages" class="paper-pages hidden"></div>
@@ -1071,7 +1109,7 @@
 </div>
 
 <!-- показва се вместо камерата на компютри без такава: качването е равностоен път, не грешка -->
-<div id="noCamera" class="no-camera hidden">
+<div id="noCamera" data-ai-only class="no-camera hidden">
   <!-- Начертана, а не емоджи: емоджито идва оцветено от операционната система,
        а тук всичко е нарочно черно-бяло; освен това изглежда различно на всеки компютър. -->
   <div class="no-camera-icon" aria-hidden="true">
@@ -1089,26 +1127,26 @@
   </div>
 </div>
 
-<div id="cameraStage" class="stage hidden">
+<div id="cameraStage" data-ai-only class="stage hidden">
   <video id="video" autoplay playsinline muted></video>
   <!-- Живата рамка около страницата се рисува тук, върху видеото. -->
   <canvas id="edgeOverlay" class="edge-overlay" aria-hidden="true"></canvas>
 </div>
 
-<div id="controls" class="controls hidden">
+<div id="controls" data-ai-only class="controls hidden">
   <button id="cameraBackBtn" class="btn-ghost" type="button" data-i18n="entry.back">Назад към избора</button>
   <button id="shootBtn" class="btn-primary" type="button" data-i18n="scanner.shootBtn">Снимай</button>
 </div>
 
-<div class="controls" id="uploadRow" style="margin-top: 10px;">
+<div class="controls" id="uploadRow" data-ai-only style="margin-top: 10px;">
   <button id="uploadBtn" class="btn-ghost" type="button" data-i18n="scanner.uploadBtn">Качи снимка от файл</button>
   <input id="uploadInput" type="file" accept="image/*" class="hidden">
 </div>
 
-<p class="hint" id="scannerHint" data-i18n="scanner.hint">Постави страницата така, че да се вижда цялата. Скенерът намира ръбовете и я изправя автоматично — ако не успее, ползва цялата снимка, без да спира работата ти.</p>
+<p class="hint" id="scannerHint" data-ai-only data-i18n="scanner.hint">Постави страницата така, че да се вижда цялата. Скенерът намира ръбовете и я изправя автоматично — ако не успее, ползва цялата снимка, без да спира работата ти.</p>
 
 <!-- multi-page batch: thumbnail strip of confirmed pages + "ask about all of them" -->
-<div id="pageStrip" class="page-strip hidden">
+<div id="pageStrip" data-ai-only class="page-strip hidden">
   <div id="pageThumbs" class="page-thumbs"></div>
   <button id="pagesDoneBtn" class="btn-ai" type="button">
     <span class="spark climbai-mark" aria-hidden="true"></span>
@@ -1117,25 +1155,28 @@
 </div>
 
 <!-- step 2: drag the 4 corners to correct the auto-detected edges -->
-<div id="adjustStage" class="adjust-stage hidden">
+<div id="adjustStage" data-ai-only class="adjust-stage hidden">
   <div id="adjustWrap" class="adjust-wrap">
     <img id="adjustImg" alt="">
     <svg id="adjustSvg" class="adjust-svg" preserveAspectRatio="none"><polygon id="adjustPoly" class="adjust-poly"></polygon></svg>
-    <button type="button" class="corner-handle" id="cornerTL" data-i18n-aria="scanner.cornerHandle" aria-label="Ъгъл"></button>
-    <button type="button" class="corner-handle" id="cornerTR" data-i18n-aria="scanner.cornerHandle" aria-label="Ъгъл"></button>
-    <button type="button" class="corner-handle" id="cornerBR" data-i18n-aria="scanner.cornerHandle" aria-label="Ъгъл"></button>
-    <button type="button" class="corner-handle" id="cornerBL" data-i18n-aria="scanner.cornerHandle" aria-label="Ъгъл"></button>
+    <button type="button" class="corner-handle" id="cornerTL" data-i18n-aria="scanner.cornerTL" aria-label="Горен ляв ъгъл" aria-describedby="adjustKeysHint"></button>
+    <button type="button" class="corner-handle" id="cornerTR" data-i18n-aria="scanner.cornerTR" aria-label="Горен десен ъгъл" aria-describedby="adjustKeysHint"></button>
+    <button type="button" class="corner-handle" id="cornerBR" data-i18n-aria="scanner.cornerBR" aria-label="Долен десен ъгъл" aria-describedby="adjustKeysHint"></button>
+    <button type="button" class="corner-handle" id="cornerBL" data-i18n-aria="scanner.cornerBL" aria-label="Долен ляв ъгъл" aria-describedby="adjustKeysHint"></button>
   </div>
   <p class="hint" data-i18n="scanner.adjustHint">Провлачи ъглите, ако скенерът не е познал ръбовете точно.</p>
+  <p id="adjustKeysHint" class="visually-hidden" data-i18n="scanner.cornerKeys">Стрелките местят ъгъла, Shift със стрелка го мести повече.</p>
+  <p id="adjustSaid" class="visually-hidden" aria-live="polite"></p>
   <div class="controls">
     <button id="adjustRetakeBtn" class="btn-ghost" type="button" data-i18n="scanner.retakeBtn">Снимай пак</button>
     <button id="adjustAutoBtn" class="btn-ghost" type="button" data-i18n="scanner.autoEdges">Автоматично</button>
+    <button id="adjustWholeBtn" class="btn-ghost" type="button" data-i18n="scanner.wholePage">Цялата снимка</button>
     <button id="adjustConfirmBtn" class="btn-primary" type="button" data-i18n="scanner.confirmCrop">Продължи</button>
   </div>
 </div>
 
 <!-- step 3: pick a filter for the cropped page -->
-<div id="filterStage" class="filter-stage hidden">
+<div id="filterStage" data-ai-only class="filter-stage hidden">
   <div class="stage">
     <img id="filterPreview" class="result" alt="">
   </div>
@@ -1150,7 +1191,7 @@
   </div>
 </div>
 
-<div id="qa" class="qa composer card hidden">
+<div id="qa" data-ai-only class="qa composer card hidden">
   <label for="question" data-i18n="scanner.questionLabel">Питай нещо за страницата</label>
   <!-- The things people ask most, one tap each. They fill the box; the person
        can still edit before sending. -->
@@ -1169,7 +1210,7 @@
 
 <!-- What ClimbAI read off the photographed pages, folded shut. A misread number
      changes the whole answer; this is where it can be caught. Filled by tutor.js. -->
-<details id="readPanel" class="read-panel hidden">
+<details id="readPanel" data-ai-only class="read-panel hidden">
   <summary>
     <span class="read-panel-title ai-name" data-i18n="scanner.readTitle">What ClimbAI read</span>
     <span class="read-panel-hint" data-i18n="scanner.readHint">Check it matches your page</span>
@@ -1177,17 +1218,17 @@
   <div class="read-body"></div>
   <div class="read-actions"><button id="readFixBtn" type="button" class="wait-cancel" data-i18n="scanner.readFix">Не е вярно? Поправи го</button></div>
 </details>
-<div id="answer" class="card answer hidden" role="status" aria-live="polite"></div>
+<div id="answer" data-ai-only class="card answer hidden" role="status" aria-live="polite"></div>
 <!-- The rest of the conversation: the student's replies and the tutor's answers,
      in order. The reply box appears once there is something to reply to. -->
-<div id="thread" class="thread"></div>
+<div id="thread" data-ai-only class="thread"></div>
 <!-- To a guest, once, after the first answer. Dismissed with one press. -->
-<div id="guestKeep" class="guest-keep hidden" role="note">
+<div id="guestKeep" data-ai-only class="guest-keep hidden" role="note">
   <span data-i18n="scanner.guestKeep">Направи си акаунт, за да запазиш този отговор.</span>
   <button id="guestKeepBtn" type="button" class="quick-reply" data-i18n="scanner.guestKeepBtn">Създай акаунт</button>
   <button id="guestKeepClose" type="button" class="guest-keep-close" data-i18n-aria-label="scanner.guestKeepClose" aria-label="Затвори">✕</button>
 </div>
-<div id="followUp" class="follow-up hidden">
+<div id="followUp" data-ai-only class="follow-up hidden">
   <div class="quick-replies" role="group" data-i18n-aria-label="scanner.quickLabel" aria-label="Бързи въпроси">
     <button id="explainAgainBtn" type="button" class="quick-reply" data-i18n="scanner.explainAgain">Обясни по друг начин</button>
     <button id="fullSolutionBtn" type="button" class="quick-reply hidden" data-i18n="scanner.fullSolution">Покажи цялото решение</button>
@@ -1264,6 +1305,72 @@
     <div id="taskEmpty" class="empty-state"><span class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 6.5h11M9.5 12h11M9.5 17.5h11"/><path d="m3 6.5 1.4 1.4L7 5.4"/><path d="m3 12 1.4 1.4L7 10.9"/><path d="m3 17.5 1.4 1.4L7 16.4"/></svg></span><p class="empty-title" data-i18n="checklist.emptyDefault">Няма добавени задачи още — добави първата отгоре.</p></div>
 
 
+  </div>
+
+</main>
+
+<!-- UI-16: a parent's home and a teacher's home. They used to land on the
+     student's photo screen, with the one thing they came for buried in
+     Settings. The panels are the same ones (family.js, classes.js), moved here;
+     Settings keeps only the student's half of each. -->
+<main id="view-week" class="view hidden">
+<header class="page-header">
+  <h1 data-i18n="nav.week">This week</h1>
+  <p class="page-subtitle" data-i18n="page.weekSubtitle">How your child's week went, in numbers. Never what their tasks or questions say.</p>
+</header>
+    <div id="familyParentHalf" class="hidden">
+    <div class="explainer settings-explainer">
+      <strong data-i18n="family.intro">Parent view.</strong> <span data-i18n="family.introBody">You see summary numbers only — how many tasks are done and how long they studied. The text of tasks and questions to ClimbAI stays private to the student.</span>
+    </div>
+
+    <h3 class="history-section-title" data-i18n="family.studentsTitle">Свързани ученици</h3>
+    <div id="familyStudents" class="family-students"></div>
+    <div id="familyStudentsEmpty" class="empty-state hidden"><span class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8.5" cy="8.5" r="3.2"/><path d="M2.5 19.5c0-3.1 2.7-5.2 6-5.2s6 2.1 6 5.2"/><circle cx="17.5" cy="10" r="2.4"/><path d="M17 14.6c2.3.3 4 1.9 4 4.9"/></svg></span><p class="empty-title" data-i18n="family.noStudents">Още нямаш свързан ученик. Поискай код от детето си и го въведи отдолу.</p></div>
+
+    <form id="familyLinkForm" class="family-link-form">
+      <input id="familyCodeInput" class="code-input" type="text" maxlength="6" autocomplete="off"
+             data-i18n-placeholder="family.codePlaceholder" placeholder="Код от ученика">
+      <button class="btn-primary" type="submit" data-i18n="family.linkBtn">Свържи</button>
+    </form>
+    <p id="familyLinkError" class="auth-error hidden"></p>
+    <!-- Linking and Crew approval need a phone verified by SMS. A parent who
+         signed up with Google has none yet, so they add it here. -->
+    <div id="familyPhoneBox" class="family-phone hidden">
+      <p class="settings-note" data-i18n="family.phoneWhy">To link to a child, verify a phone number by SMS. It makes sure a child can't approve themselves from a second account.</p>
+      <form id="familyPhoneForm" class="family-link-form">
+        <input id="familyPhoneInput" type="tel" autocomplete="tel" maxlength="32" data-i18n-placeholder="family.phonePlaceholder" placeholder="Phone number">
+        <button class="btn-secondary" type="submit" data-i18n="family.phoneSend">Send code</button>
+      </form>
+      <form id="familyPhoneCodeForm" class="family-link-form hidden">
+        <input id="familyPhoneCode" class="code-input" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" data-i18n-placeholder="family.phoneCodePlaceholder" placeholder="Code from the SMS">
+        <button class="btn-primary" type="submit" data-i18n="family.phoneVerify">Verify</button>
+      </form>
+      <p id="familyPhoneMsg" class="settings-note hidden" role="status"></p>
+    </div>
+    </div>
+
+</main>
+
+<main id="view-myclasses" class="view hidden">
+<header class="page-header">
+  <h1 data-i18n="nav.myclasses">My classes</h1>
+  <p class="page-subtitle" data-i18n="page.myclassesSubtitle">Who studied this week, class by class. Numbers only, never a student's questions.</p>
+</header>
+  <!-- изглед за УЧИТЕЛ -->
+  <div id="teacherApp" class="hidden">
+    <div class="explainer settings-explainer">
+      <strong data-i18n="classes.teacherIntro">Твоите класове.</strong> <span data-i18n="classes.teacherIntroBody">Кажи кода на класа и учениците се присъединяват сами. Виждаш само числа — колко задачи и колко време са учили. Какво пише в задачите и какво питат остава лично за тях.</span>
+    </div>
+
+    <form id="classCreateForm" class="family-link-form">
+      <input id="classNameInput" type="text" maxlength="40" autocomplete="off"
+             data-i18n-placeholder="classes.namePlaceholder" placeholder="Име на класа, напр. 7А">
+      <button class="btn-primary" type="submit" data-i18n="classes.createBtn">Направи клас</button>
+    </form>
+    <p id="classesError" class="auth-error hidden"></p>
+
+    <div id="classesList"></div>
+    <div id="classesEmpty" class="empty-state hidden"><span class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.2 2.5 9 12 13.8 21.5 9z"/><path d="M6.5 11.3V16c0 1.7 2.5 3 5.5 3s5.5-1.3 5.5-3v-4.7"/></svg></span><p class="empty-title" data-i18n="classes.emptyTeacher">Още нямаш класове — направи първия отгоре.</p></div>
   </div>
 
 </main>
@@ -1357,19 +1464,21 @@
   <div class="card focus-intro">
     <div class="focus-toggle-row">
       <label class="switch">
-        <input type="checkbox" id="focusEnableToggle">
+        <input type="checkbox" id="focusEnableToggle" role="switch" data-i18n-aria-label="focus.toggleName" aria-label="Брояч">
         <span class="switch-track"></span>
       </label>
-      <span id="focusToggleLabel" data-i18n="focus.offLabel">Броячът е изключен</span>
+      <!-- The switch is named "Study timer" and says on/off itself; this line
+           repeats the state for the eye and is a second click target. -->
+      <label for="focusEnableToggle" id="focusToggleLabel" data-i18n="focus.offLabel">Броячът е изключен</label>
     </div>
     <div class="focus-verify-notice">
       <span>
-        <strong data-i18n="focus.verifyLabel">Required face check before each session</strong>
-        <small data-i18n="focus.verifyHint">A short on-device face match is required to start and continue each Focus session. Its temporary template is erased at session end. This is not secure authentication.</small>
+        <strong data-i18n="focus.verifyLabel">Проверка на лицето — задължителна, когато камерата е включена</strong>
+        <small data-i18n="focus.verifyHint">Сесия с камера започва с кратко сравнение на лицето на това устройство. Временният шаблон се изтрива при края ѝ. Това не е сигурно удостоверяване. Без камера проверка няма.</small>
       </span>
     </div>
     <span class="focus-ring" aria-hidden="true"></span>
-    <p id="focusOff" class="hint" data-i18n="focus.offHint">Включи брояча, когато искаш да следиш учебна сесия. Всяка сесия започва след кратка проверка на лицето на това устройство. Можеш да учиш и без него.</p>
+    <p id="focusOff" class="hint" data-i18n="focus.offHint">Включи брояча, когато искаш да следиш учебна сесия. Можеш да започнеш със или без камера. Можеш да учиш и без брояча.</p>
     <div class="focus-safety" aria-label="Camera privacy" data-i18n-aria-label="focus.safetyAria">
       <p><span class="focus-safety-check" aria-hidden="true">✓</span><span data-i18n="focus.cameraLocal">Camera processing stays on this device.</span></p>
       <p><span class="focus-safety-check" aria-hidden="true">✓</span><span data-i18n="focus.cameraNotStored">Camera frames are not uploaded or saved.</span></p>
@@ -1489,10 +1598,7 @@
      папки се трият (4.10.0 вече връща 404, тоест скенерът мълчаливо остана без opencv),
      а и адресът не дава CORS заглавие, без което integrity изобщо не може да се сложи.
      Пакетът @techstark/opencv-js е същата сглобка на OpenCV 4.10.0, само публикувана в npm. -->
-<script async id="opencvScript"
-        src="https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js"
-        integrity="sha384-XsTfGA62I8LzqS3D7IcgiSOCrJuECWLcg4s1M0AnrkDCcJ8lXX+j+qdg+o6t7KZa"
-        crossorigin="anonymous"></script>
+<!-- It loads on demand now, from lazy.js (UI-03): the welcome screen no longer waits for 2.4 MB. -->
 <!-- marked превръща Markdown отговора в четимо форматиране, DOMPurify чисти получения HTML
      (AI отговорът не е доверен вход). Двата стоят при нас, а не на CDN: през тях минава
      всеки отговор на AI учителя, а в училищна мрежа jsdelivr често е спрян — тогава
@@ -1506,7 +1612,7 @@
 <script src="vendor/katex/katex.min.js"></script>
 <script src="vendor/katex/auto-render.min.js"></script>
 <!-- face-api.js разпознава дали има лице в кадъра — изцяло в браузъра, снимката никога не напуска устройството -->
-<script defer src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js" integrity="sha384-M5nePoB6/w/a9JhtegEibSLGiJy/+QMZZMfvcxjWVCQW/HPwrQ7i21V/Px/8AyVA" crossorigin="anonymous"></script>
+<!-- (loaded by lazy.js when the focus camera opens) -->
 
 <!-- скрити работни canvas-и, ползвани от scanner.js -->
 <canvas id="capture" class="hidden"></canvas>
@@ -1518,7 +1624,7 @@
   <span class="climbai-mark climbai-mark--color" aria-hidden="true"></span>
 </button>
 <!-- The chat the corner circle opens: ClimbAI from any screen, no photo needed. -->
-<div id="chatPanel" class="chat-panel hidden" role="dialog" aria-label="ClimbAI">
+<div id="chatPanel" class="chat-panel hidden" role="complementary" aria-label="ClimbAI">
   <!-- drag the corner to make the chat bigger; double-click it to go back -->
   <button id="chatGrip" class="chat-grip" type="button" data-i18n-aria="chat.resize" aria-label="Resize the chat" title="Drag to resize · double-click to reset"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M3 8l5-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
   <div class="chat-head">
@@ -1527,10 +1633,10 @@
       <strong>ClimbAI</strong>
       <span data-i18n="chat.sub">Питай каквото и да е</span>
     </div>
-    <button id="chatThreadsBtn" class="chat-icon" type="button" data-i18n-aria="chat.threads" aria-label="Your chats" aria-expanded="false" aria-controls="chatThreads">
+    <button id="chatThreadsBtn" data-ai-only class="chat-icon" type="button" data-i18n-aria="chat.threads" aria-label="Your chats" aria-expanded="false" aria-controls="chatThreads">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h11a2 2 0 0 1 2 2V13a2 2 0 0 1-2 2H9l-4 3.5V15H4a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2z"/><path d="M19.5 9.5H20a2 2 0 0 1 2 2V17h-1v3l-3.5-3H13"/></svg>
     </button>
-    <button id="chatNew" class="chat-icon" type="button" data-i18n-aria="chat.new" aria-label="Нов разговор" title="Нов разговор">
+    <button id="chatNew" data-ai-only class="chat-icon" type="button" data-i18n-aria="chat.new" aria-label="Нов разговор" title="Нов разговор">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
     </button>
     <button id="chatExpand" class="chat-icon" type="button" data-i18n-aria="chat.expand" aria-label="Make bigger" aria-pressed="false">
@@ -1545,13 +1651,13 @@
     <p class="chat-threads-title" data-i18n="chat.threads">Your chats</p>
     <div id="chatThreadList" class="chat-thread-list"></div>
   </div>
-  <div id="chatLog" class="chat-log" aria-live="polite">
+  <div id="chatLog" class="chat-log" aria-live="polite" data-ai-only>
   </div>
-  <div class="chat-memory-bar">
+  <div class="chat-memory-bar" data-ai-only>
     <span id="chatMemoryStatus" class="chat-memory-status" data-i18n="memory.chatOff">Memory is off. Choose what ClimbAI can use in Settings.</span>
     <button id="chatMemoryManage" class="chat-memory-manage" type="button" data-i18n="memory.manage">Manage</button>
   </div>
-  <div id="chatEmpty" class="chat-empty">
+  <div id="chatEmpty" class="chat-empty" data-ai-only>
     <p data-i18n="chat.empty">Ask anything — a problem, a word, a rule. I answer step by step.</p>
     <!-- A blank box with a blinking cursor is a blank page, and blank pages stop
          children. Three questions to press instead of compose. -->
@@ -1563,7 +1669,10 @@
     </div>
     <p id="chatSees" class="chat-sees hidden" data-i18n="chat.sees">ClimbAI only uses the app details you selected in Settings.</p>
   </div>
-  <div class="chat-input-row">
+  <div class="ai-signin chat-signin">
+    <button class="btn-ai ai-signin-btn" type="button" data-ai-signin data-i18n="ai.signIn">Sign in or sign up</button>
+  </div>
+  <div class="chat-input-row" data-ai-only>
     <textarea id="chatInput" data-i18n-aria-label="chat.placeholder" aria-label="Write a question" rows="1" data-i18n-placeholder="chat.placeholder" placeholder="Напиши въпрос…"></textarea>
     <button id="chatSend" class="btn-ai chat-send" type="button" data-i18n-aria="chat.send" aria-label="Изпрати">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
@@ -1571,6 +1680,8 @@
   </div>
 </div>
 <script src="config.js"></script>
+<script src="errors.js"></script>
+<script src="lazy.js"></script>
 <script src="prefs.js"></script>
 <script src="i18n.js"></script>
 <script src="memory.js"></script>
@@ -1600,6 +1711,7 @@
 <script src="copy.js"></script>
 <script src="tutor.js"></script>
 <script src="auth.js"></script>
+<script src="agegate.js"></script>
 <script src="password-eye.js"></script>
 <script src="checklist.js"></script>
 <script src="subjects.js"></script>
@@ -1616,6 +1728,7 @@
 <script src="mirror.js"></script>
 <script src="family.js"></script>
 <script src="whosees.js"></script>
+<script src="support.js"></script>
 <script src="classes.js"></script>
 <script src="welcome.js"></script>
 <script src="onboarding.js"></script>
@@ -1626,15 +1739,6 @@
   document.getElementById('uploadBtn').addEventListener('click', () => {
     document.getElementById('uploadInput').click();
   });
-
-  // opencv.js се зарежда асинхронно и по-рано известяваше скенера през onload="onCvReady()".
-  // Същата причина: атрибутът отпада. Проверява се и дали библиотеката вече е дошла —
-  // scanner.js се зарежда след нея, така че редът на пристигане не е гарантиран.
-  (() => {
-    const notify = () => { if (window.onCvReady) window.onCvReady(); };
-    if (window.cv) notify();
-    else document.getElementById('opencvScript').addEventListener('load', notify);
-  })();
 </script>
 
 <script>

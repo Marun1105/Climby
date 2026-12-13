@@ -154,7 +154,12 @@ const Papers = (() => {
   async function getDoc(paper) {
     if (docCache[paper.id]) return docCache[paper.id];
     const lib = await loadPdfJs();
-    const doc = await lib.getDocument({ url: BACKEND + '/papers/' + paper.id + '.pdf' }).promise;
+    // isEvalSupported: false closes CVE-2024-4367 in pdf.js 3.x: a crafted font
+    // in a PDF could otherwise run script inside app://climby.
+    const doc = await lib.getDocument({
+      url: BACKEND + '/papers/' + paper.id + '.pdf',
+      isEvalSupported: false,
+    }).promise;
     docCache[paper.id] = doc;
     return doc;
   }

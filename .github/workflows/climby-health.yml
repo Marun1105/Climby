@@ -32,11 +32,16 @@ on:
     - cron: '*/15 * * * *'
   workflow_dispatch:        # и на ръка, от раздела Actions
 
+# It only reads the repository and calls /healthz: the token gets nothing more
+# (SEC-24). Without this line it got the repository's default, which can be write.
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # fetch-depth: 0 — с по подразбиране 1 единственият commit е без родител и
           # `git log -1 -- <path>` връща HEAD за всеки път, така че всяка
@@ -74,6 +79,47 @@ jobs:
 
           echo "❌ сървърът не отговори след три опита"
           exit 1
+
+      # SEC-16: without JWT_SECRET every worker makes up its own key and
+      # children are signed out at random. /healthz names a missing setting
+      # (never its value); a server too old to say anything is let through.
+      - name: Are the server's settings complete
+        run: |
+          URL="https://my-project-0gyk.onrender.com/healthz"
+          if ! curl -sS --fail --compressed --max-time 90 "$URL" -o config.json; then
+            echo "⚠️ /healthz did not answer; liveness was checked above"
+            exit 0
+          fi
+          CONFIG=$(python3 -c "import json;print(json.load(open('config.json')).get('config') or '')" 2>/dev/null || echo "")
+          if [ -z "$CONFIG" ] || [ "$CONFIG" = "ok" ]; then
+            echo "✅ config: ${CONFIG:-not reported yet}"
+            exit 0
+          fi
+          echo "❌ $CONFIG. Render → Environment → set it, then restart the service."
+          exit 1
+
+      - name: The day's numbers (private)
+        # /healthz is public and shows health only (SEC-21). Spend, sign-ups and
+        # mail delivery come from /admin/stats with ADMIN_STATS_KEY, the same
+        # value as on Render. Without the secret this step just says so.
+        env:
+          ADMIN_STATS_KEY: ${{ secrets.ADMIN_STATS_KEY }}
+        run: |
+          if [ -z "$ADMIN_STATS_KEY" ]; then
+            echo "ℹ️ ADMIN_STATS_KEY is not set in GitHub secrets; skipping"
+            exit 0
+          fi
+          code=$(curl -s -o stats.json -w '%{http_code}' --compressed --max-time 90 \
+                   -H "X-Admin-Key: $ADMIN_STATS_KEY" \
+                   "https://my-project-0gyk.onrender.com/admin/stats" || echo 000)
+          if [ "$code" != "200" ]; then
+            echo "⚠️ /admin/stats answered $code: is ADMIN_STATS_KEY the same on Render and GitHub?"
+            exit 0
+          fi
+          python3 -m json.tool stats.json
+          if grep -q '"email"[[:space:]]*:[[:space:]]*"failing"' stats.json; then
+            echo "::warning::Email delivery is failing (see Render logs)."
+          fi
 
       - name: А върви ли вътре това, което е в main
         run: |

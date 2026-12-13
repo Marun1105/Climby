@@ -1,4 +1,4 @@
-# crew.py — Crew: friends on one mountain, and the holds that put them there.
+# crew.py — Crew (Friends in the app): friends side by side, and the points they earn.
 #
 # The rules the owner chose (docs/plan-2026-10-social.md):
 #   - Crew is for students. It is set up once: month and year of birth (the
@@ -11,22 +11,25 @@
 #     session is running — never tasks, questions or anything else.
 import base64
 import binascii
+import json
 import re
 from datetime import date, datetime, timedelta, timezone
-from typing import Optional
+from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import holds
-from family import require_real_parent
+import support
+from family import require_parent_role, require_real_parent
 import rate_limit
 from auth import get_current_user
 from db import get_db
-from models import Block, FamilyLink, FriendRequest, Friendship, SocialProfile, User
+from models import (Block, FamilyLink, FriendRequest, Friendship, HoldEntry, ParentCheck, SafetySignal,
+                    SocialProfile, User, UserReport)
 from schemas import image_media_type
 
 router = APIRouter(prefix="/crew", tags=["crew"])
@@ -50,6 +53,13 @@ USERNAME = re.compile(r"^[a-z0-9](?:[a-z0-9._]{1,18})[a-z0-9]$")
 from schemas import RESERVED_USERNAMES as RESERVED  # one list, shared with sign-up
 MAX_FRIENDS = 200
 
+# Warnings on a friend request (solutions Design 1). They inform; they never
+# block. Anyone may add anyone, and the person asked decides with these in view.
+NEW_ACCOUNT_DAYS = 7          # "New account, 2 days old"
+BIG_GAP = 3                   # grades apart, or years apart when a grade is missing
+REPORTED_BY = 2               # different people, so one grudge is not a label
+REPORTS_COUNT_FOR = timedelta(days=180)
+
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
@@ -66,13 +76,26 @@ def age_of(profile: SocialProfile, today: Optional[date] = None) -> int:
     return today.year - profile.birth_year - (1 if today.month < profile.birth_month else 0)
 
 
+def allowed_by_email(db: Session, student_id: str) -> bool:
+    """A parent said yes through the emailed link and code (parent_check.py)
+    and has not switched it off since."""
+    return db.query(ParentCheck.id).filter(
+        ParentCheck.student_id == student_id, ParentCheck.purpose == "friends",
+        ParentCheck.confirmed_at.isnot(None), ParentCheck.withdrawn_at.is_(None)).first() is not None
+
+
 def _approved(db: Session, profile: SocialProfile) -> bool:
-    """A parent's yes counts only while that parent is still linked."""
+    """A parent's yes: by email (decision 1), or from a linked parent account,
+    which counts only while that parent is still linked."""
+    if allowed_by_email(db, profile.user_id):
+        return True
     if not profile.parent_approved_at or not profile.parent_approved_by:
         return False
-    return db.query(FamilyLink.id).filter(
+    # ...and only while the one who said yes is still a parent account (SEC-18).
+    return db.query(FamilyLink.id).join(User, User.id == FamilyLink.parent_user_id).filter(
         FamilyLink.parent_user_id == profile.parent_approved_by,
-        FamilyLink.student_user_id == profile.user_id).first() is not None
+        FamilyLink.student_user_id == profile.user_id,
+        User.role == "parent").first() is not None
 
 
 def state(db: Session, user: User, profile: Optional[SocialProfile] = None) -> str:
@@ -137,13 +160,14 @@ def _person(u: User, p: SocialProfile, h: dict, mutual: int = 0, own: bool = Fal
     live_until = _as_utc(p.live_until)
     show_live = own or bool(p.share_live)
     show_points = own or bool(p.share_points)
+    show_photo = own or bool(p.share_photo)
     live = bool(show_live and live_until and live_until > now)
     since = _as_utc(p.live_since)
     out = {
         "username": u.username,
         "name": u.display_name,
         "grade": u.grade,
-        "avatar": p.avatar,
+        "avatar": p.avatar if show_photo else None,
         "holds_week": h.get("week", 0) if show_points else 0,
         "holds_total": h.get("total", 0) if show_points else 0,
         "streak": h.get("streak", 0) if show_points else 0,
@@ -155,6 +179,7 @@ def _person(u: User, p: SocialProfile, h: dict, mutual: int = 0, own: bool = Fal
     if own:
         out["share_live"] = bool(p.share_live)
         out["share_points"] = bool(p.share_points)
+        out["share_photo"] = bool(p.share_photo)
     return out
 
 
@@ -184,6 +209,48 @@ def _friend_map(db: Session, ids) -> dict:
     return out
 
 
+def _reported_counts(db: Session, ids, besides: str) -> dict:
+    """{id: how many different people reported them lately}, not counting
+    `besides` (the person looking: their own report is not news to them)."""
+    ids = list({i for i in ids if i})
+    if not ids:
+        return {}
+    since = _now() - REPORTS_COUNT_FOR
+    rows = (db.query(UserReport.reported_id, func.count(func.distinct(UserReport.reporter_id)))
+            .filter(UserReport.reported_id.in_(ids), UserReport.reporter_id != besides,
+                    UserReport.created_at >= since, UserReport.status != "dismissed")
+            .group_by(UserReport.reported_id).all())
+    return dict(rows)
+
+
+def _warnings(me: User, my_profile: SocialProfile, other: User, their_profile: SocialProfile,
+              mutual: int, reported: int) -> list:
+    """What someone asked to be friends should know about the person asking.
+    Only facts they could mostly see anyway, put into words: never the other
+    person's age, only how far apart the two are."""
+    out = []
+    if not mutual:
+        out.append({"kind": "no_mutual"})
+    created = _as_utc(other.created_at)
+    if created is not None:
+        days = max(0, (_now() - created).days)
+        if days < NEW_ACCOUNT_DAYS:
+            out.append({"kind": "new_account", "days": days})
+    if me.grade and other.grade:
+        if abs(me.grade - other.grade) >= BIG_GAP:
+            out.append({"kind": "grade_gap", "grade": other.grade, "mine": me.grade})
+    elif abs(age_of(my_profile) - age_of(their_profile)) >= BIG_GAP:
+        out.append({"kind": "age_gap"})
+    if reported >= REPORTED_BY:
+        out.append({"kind": "reported"})
+    return out
+
+
+def _signal(db: Session, user_id: str, kind: str, other_id: Optional[str] = None, **detail) -> None:
+    db.add(SafetySignal(user_id=user_id, other_id=other_id, kind=kind,
+                        detail=json.dumps(detail, separators=(",", ":"))))
+
+
 def _me(db: Session, user: User) -> SocialProfile:
     """The caller's own profile, or 403 with the state that is missing."""
     profile = db.get(SocialProfile, user.id)
@@ -194,7 +261,7 @@ def _me(db: Session, user: User) -> SocialProfile:
 
 
 # ---------------------------------------------------------------------------
-# the mountain
+# the Friends screen
 # ---------------------------------------------------------------------------
 
 @router.get("")
@@ -204,7 +271,9 @@ def crew(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if s != "ok":
         out = {"needs": s, "username": user.username, "grade": user.grade}
         if s == "parent":
+            import parent_check  # here, not at the top: it imports this module
             out["has_parent"] = db.query(FamilyLink.id).filter(FamilyLink.student_user_id == user.id).first() is not None
+            out["check"] = parent_check.status_for(db, user.id)
         return out
 
     blocked = _blocked_ids(db, user.id)
@@ -231,6 +300,13 @@ def crew(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     def mutual(uid: str) -> int:
         return len(their_friends.get(uid, set()) & friend_ids)
 
+    reported = _reported_counts(db, [i for i in incoming_ids if i in others], user.id)
+
+    def asking(uid: str) -> dict:
+        u, p = others[uid]
+        m = mutual(uid)
+        return {**_stranger(u, m), "warnings": _warnings(user, profile, u, p, m, reported.get(uid, 0))}
+
     me = _person(user, profile, h.get(user.id, {}), own=True)
     return {
         "needs": None,
@@ -238,7 +314,7 @@ def crew(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
         # By name, never by points: a list of friends is not a league table.
         "friends": [_person(u, p, h.get(uid, {}), mutual(uid)) for uid, (u, p) in
                     sorted(friends.items(), key=lambda kv: ((kv[1][0].display_name or "").lower(), kv[1][0].username or ""))],
-        "incoming": [_stranger(others[i][0], mutual(i)) for i in incoming_ids if i in others],
+        "incoming": [asking(i) for i in incoming_ids if i in others],
         "outgoing": [u.username for u in db.query(User).filter(User.id.in_(list(outgoing_ids)))] if outgoing_ids else [],
         # Nobody is suggested. A friend is someone whose username you were told,
         # not someone the app thought you might like to add.
@@ -260,8 +336,10 @@ def my_holds(user: User = Depends(get_current_user), db: Session = Depends(get_d
 # ---------------------------------------------------------------------------
 
 class ProfileIn(BaseModel):
-    birth_year: int = Field(ge=1990, le=2100)
-    birth_month: int = Field(ge=1, le=12)
+    # Optional since PRI-03: the account holds the age now, and when it does
+    # these are ignored. An older app still sends them.
+    birth_year: Optional[int] = Field(default=None, ge=1990, le=2100)
+    birth_month: Optional[int] = Field(default=None, ge=1, le=12)
     username: str = Field(min_length=3, max_length=20)
 
 
@@ -285,16 +363,31 @@ def set_up(body: ProfileIn, request: Request,
     if taken:
         raise HTTPException(409, "That username is taken.")
 
+    # One source of truth: the account's month and year (PRI-03). The copy on
+    # the Friends profile is written from it and never on its own.
+    if user.birth_year and user.birth_month:
+        year, month = user.birth_year, user.birth_month
+    elif body.birth_year and body.birth_month:
+        year, month = body.birth_year, body.birth_month
+    else:
+        raise HTTPException(400, "Choose your month and year of birth.")
+
     profile = db.get(SocialProfile, user.id)
     if profile is None:
-        candidate = SocialProfile(user_id=user.id, birth_year=body.birth_year, birth_month=body.birth_month)
+        candidate = SocialProfile(user_id=user.id, birth_year=year, birth_month=month)
         if not MIN_AGE <= age_of(candidate) <= MAX_AGE:
             raise HTTPException(400, "Check the year of birth.")
         db.add(candidate)
         profile = candidate
-    elif (profile.birth_year, profile.birth_month) != (body.birth_year, body.birth_month):
+        if not user.birth_year:
+            user.birth_year, user.birth_month = year, month
+        # Grade 1 starts the year a child turns 7. Three years off either way
+        # is worth a look from the console (Design 3, Signals), not a refusal.
+        if user.grade and abs(age_of(candidate) - (user.grade + 6)) >= BIG_GAP:
+            _signal(db, user.id, "age_grade_mismatch", age=age_of(candidate), grade=user.grade)
+    elif (profile.birth_year, profile.birth_month) != (year, month):
         # Set once. Otherwise the age rules are one click from meaning nothing.
-        raise HTTPException(409, "The date of birth is already set. To correct it, write to support.")
+        raise HTTPException(409, "The date of birth is already set. To correct it, write to us from Settings › Help & contact.")
 
     user.username = name
     try:
@@ -320,6 +413,9 @@ def set_avatar(body: AvatarIn, request: Request,
     profile = db.get(SocialProfile, user.id)
     if profile is None:
         raise HTTPException(403, {"needs": "setup"})
+    # Nothing is uploaded until the student has chosen to show it (PRI-02).
+    if not profile.share_photo:
+        raise HTTPException(409, "Turn on \"Show my photo to friends\" first.")
     m = re.match(r"^data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$", body.data or "")
     if not m:
         raise HTTPException(400, "That is not a picture.")
@@ -351,30 +447,47 @@ def remove_avatar(request: Request, user: User = Depends(get_current_user), db: 
 
 @router.get("/search")
 def search(q: str, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    rate_limit.enforce(request, "crew-search", max_calls=120, window_seconds=3600,
+    rate_limit.enforce(request, "crew-search", max_calls=60, window_seconds=3600,
                        message="Too many searches. Please wait a moment.", user=user)
-    _me(db, user)
-    name = q.strip().lstrip("@").lower()
-    if len(name) < 3 or not re.match(r"^[a-z0-9._]+$", name):
+    profile = _me(db, user)
+    name = " ".join(q.strip().lstrip("@").lower().split())
+    if len(name) < 3 or len(name) > 40 or not re.match(r"^[\w .'-]+$", name):
         return []
-    # The whole username, exactly. Matching on the first letters let anyone
-    # page through the students of the app three letters at a time; a friend is
-    # someone who told you their username.
+    # By the first letters of a username or of any word in a name, from three
+    # letters (the owner's choice, solutions Design 1, 10 Dec 2026). This lets
+    # people find classmates without being told an exact username. The cost is
+    # that strangers can browse; what keeps that in check: only students set up
+    # in Friends show, never anyone blocked, at most 8 at a time, a stranger
+    # sees no photo and no numbers, every request to someone arrives with
+    # warnings, and the rate limit above.
+    like = name.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     hits = (db.query(User.id)
             .join(SocialProfile, SocialProfile.user_id == User.id)
-            .filter(func.lower(User.username) == name, User.id != user.id,
-                    func.coalesce(User.role, "student") == "student")
-            .limit(1).all())
+            .filter(User.id != user.id, func.coalesce(User.role, "student") == "student",
+                    or_(func.lower(User.username).like(like + "%", escape="\\"),
+                        func.lower(User.display_name).like(like + "%", escape="\\"),
+                        func.lower(User.display_name).like("% " + like + "%", escape="\\")))
+            # more than shown: some will be hidden (not allowed in Friends yet, blocked)
+            .limit(60).all())
     blocked = _blocked_ids(db, user.id)
     friends = _friend_ids(db, user.id)
     found = _visible(db, [i for (i,) in hits if i not in blocked and i not in friends])
     outgoing = {r.to_user_id for r in db.query(FriendRequest).filter(FriendRequest.from_user_id == user.id)}
     incoming = {r.from_user_id for r in db.query(FriendRequest).filter(FriendRequest.to_user_id == user.id)}
     their_friends = _friend_map(db, found.keys())
+    reported = _reported_counts(db, [i for i in found if i in incoming], user.id)
     out = []
-    for uid, (u, p) in sorted(found.items(), key=lambda kv: len(kv[1][0].username or "")):
-        person = _stranger(u, len(their_friends.get(uid, set()) & friends))
+    def order(kv):
+        u = kv[1][0]
+        uname = (u.username or "").lower()
+        return (uname != name, -len(their_friends.get(kv[0], set()) & friends), len(uname), uname)
+
+    for uid, (u, p) in sorted(found.items(), key=order):
+        m = len(their_friends.get(uid, set()) & friends)
+        person = _stranger(u, m)
         person["request"] = "sent" if uid in outgoing else "incoming" if uid in incoming else None
+        if person["request"] == "incoming":
+            person["warnings"] = _warnings(user, profile, u, p, m, reported.get(uid, 0))
         out.append(person)
     return out[:8]
 
@@ -403,7 +516,7 @@ def send_request(body: UsernameIn, request: Request,
                  user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     rate_limit.enforce(request, "crew-request", max_calls=40, window_seconds=3600,
                        message="Too many requests. Please wait a moment.", user=user)
-    _me(db, user)
+    my_profile = _me(db, user)
     other = _by_username(db, user, body.username)
     if other.id in _friend_ids(db, user.id):
         return {"status": "friends"}
@@ -418,8 +531,26 @@ def send_request(body: UsernameIn, request: Request,
     if not db.query(FriendRequest.id).filter(FriendRequest.from_user_id == user.id,
                                              FriendRequest.to_user_id == other.id).first():
         db.add(FriendRequest(from_user_id=user.id, to_user_id=other.id))
+        _record_request_signals(db, user, my_profile, other)
         _commit(db)
     return {"status": "sent"}
+
+
+def _record_request_signals(db: Session, sender: User, sender_profile: SocialProfile, to: User) -> None:
+    """The warnings the person asked will see, kept for the dev console, plus
+    the one the console cares most about: someone much older asking someone
+    younger. They are seen from the side of the person asked."""
+    their_profile = db.get(SocialProfile, to.id)
+    if their_profile is None:
+        return
+    mutual = len(_friend_ids(db, to.id) & _friend_ids(db, sender.id))
+    reported = _reported_counts(db, [sender.id], to.id).get(sender.id, 0)
+    for w in _warnings(to, their_profile, sender, sender_profile, mutual, reported):
+        kind = w.pop("kind")
+        _signal(db, sender.id, "request_" + kind, to.id, **w)
+    gap = age_of(sender_profile) - age_of(their_profile)
+    if gap >= BIG_GAP:
+        _signal(db, sender.id, "request_to_younger", to.id, years=gap)
 
 
 @router.post("/requests/accept")
@@ -485,6 +616,12 @@ def block(body: UsernameIn, request: Request,
     # way to test which usernames are real. Only people in Crew can be blocked.
     if other is None or other.id == user.id or db.get(SocialProfile, other.id) is None:
         return {"status": "ok"}
+    _apply_block(db, user, other)
+    _commit(db)
+    return {"status": "ok"}
+
+
+def _apply_block(db: Session, user: User, other: User) -> None:
     if not db.query(Block.id).filter(Block.blocker_id == user.id, Block.blocked_id == other.id).first():
         db.add(Block(blocker_id=user.id, blocked_id=other.id))
     x, y = _pair(user.id, other.id)
@@ -493,8 +630,157 @@ def block(body: UsernameIn, request: Request,
         (FriendRequest.from_user_id == other.id) & (FriendRequest.to_user_id == user.id),
         (FriendRequest.from_user_id == user.id) & (FriendRequest.to_user_id == other.id),
     )).delete(synchronize_session=False)
-    _commit(db)
+
+
+@router.get("/blocked")
+def blocked(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The people you blocked, newest first, so a block can be undone (GAP-01).
+
+    Only your own blocks: whether someone blocked you is never shown. Works
+    without a Friends profile in good standing too, because the way out of
+    a block should not depend on a parent's switch."""
+    rows = (db.query(User.username, User.display_name, Block.created_at)
+            .join(Block, Block.blocked_id == User.id)
+            .filter(Block.blocker_id == user.id)
+            .order_by(Block.created_at.desc()).all())
+    return [{"username": u, "name": n, "since": _as_utc(at).isoformat() if at else None} for u, n, at in rows]
+
+
+@router.post("/unblock")
+def unblock(body: UsernameIn, request: Request,
+            user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Lifts your block. It does not make you friends again, and a block the
+    other person placed on you stays. The same answer whatever the name."""
+    rate_limit.enforce(request, "crew-block", max_calls=30, window_seconds=3600,
+                       message="Too many attempts. Please wait a moment.", user=user)
+    name = body.username.strip().lstrip("@").lower()
+    other = db.query(User).filter(func.lower(User.username) == name).first()
+    if other is not None:
+        db.query(Block).filter(Block.blocker_id == user.id, Block.blocked_id == other.id) \
+            .delete(synchronize_session=False)
+        _commit(db)
     return {"status": "ok"}
+
+
+# ---------------------------------------------------------------------------
+# reporting (GAP-01, solutions Design 2)
+# ---------------------------------------------------------------------------
+# No form. The tap files the report with what a moderator needs, blocks the
+# person unless the child switches that off, and only then asks, optionally,
+# what happened. The reported person is never told, and never sees it in
+# their data download.
+
+REPORT_MERGE = timedelta(days=1)
+REPORT_REASONS = ("mean", "personal", "pretending", "other")
+
+
+class ReportIn(BaseModel):
+    username: str = Field(min_length=1, max_length=40)
+    screen: str = Field(default="friends", max_length=40, pattern=r"^[\w-]+$")
+    app_version: Optional[str] = Field(default=None, max_length=40, pattern=r"^[\w .,:/()+-]*$")
+    block: bool = True
+
+
+class ReportReasonIn(BaseModel):
+    reason: Optional[Literal["mean", "personal", "pretending", "other"]] = None
+
+
+def _relation(db: Session, me: str, other: str) -> str:
+    if other in _friend_ids(db, me):
+        return "friend"
+    pending = db.query(FriendRequest.from_user_id).filter(or_(
+        (FriendRequest.from_user_id == other) & (FriendRequest.to_user_id == me),
+        (FriendRequest.from_user_id == me) & (FriendRequest.to_user_id == other))).first()
+    if pending:
+        return "request_in" if pending[0] == other else "request_out"
+    return "stranger"
+
+
+def _interactions(db: Session, me: str, other: str) -> list:
+    """The last ten requests, friendships and cheers between the two, newest first."""
+    events = []
+    for f, t_, at in db.query(FriendRequest.from_user_id, FriendRequest.to_user_id, FriendRequest.created_at).filter(or_(
+            (FriendRequest.from_user_id == other) & (FriendRequest.to_user_id == me),
+            (FriendRequest.from_user_id == me) & (FriendRequest.to_user_id == other))):
+        events.append(("request", "them" if f == other else "reporter", at))
+    x, y = _pair(me, other)
+    for (at,) in db.query(Friendship.created_at).filter(Friendship.user_a == x, Friendship.user_b == y):
+        events.append(("became_friends", "both", at))
+    for uid, ref, at in db.query(HoldEntry.user_id, HoldEntry.ref, HoldEntry.created_at).filter(
+            HoldEntry.reason == "cheer",
+            or_((HoldEntry.user_id == me) & HoldEntry.ref.like(other + ":%"),
+                (HoldEntry.user_id == other) & HoldEntry.ref.like(me + ":%"))):
+        events.append(("cheer", "them" if uid == me else "reporter", at))
+    events.sort(key=lambda e: _as_utc(e[2]) or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+    return [{"what": w, "by": b, "at": _as_utc(at).isoformat() if at else None} for w, b, at in events[:10]]
+
+
+def _snapshot(db: Session, other: User, relation: str) -> dict:
+    """What the reporter could see of them at that moment: the photo only if
+    they were friends and it was shared with friends."""
+    profile = db.get(SocialProfile, other.id)
+    photo = profile.avatar if (profile and relation == "friend" and profile.share_photo) else None
+    return {"name": other.display_name, "username": other.username, "grade": other.grade, "photo": photo}
+
+
+@router.post("/report")
+def report(body: ReportIn, request: Request, background: BackgroundTasks,
+           user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rate_limit.enforce(request, "crew-report", max_calls=20, window_seconds=3600,
+                       message="Thanks, we already have your reports. Please wait a moment.", user=user)
+    name = body.username.strip().lstrip("@").lower()
+    other = db.query(User).filter(func.lower(User.username) == name).first()
+    # The same answer whether the name exists or not, as for a block.
+    if other is None or other.id == user.id or db.get(SocialProfile, other.id) is None:
+        return {"status": "ok", "id": None, "blocked": False}
+
+    since = _now() - REPORT_MERGE
+    existing = (db.query(UserReport)
+                .filter(UserReport.reporter_id == user.id, UserReport.reported_id == other.id,
+                        UserReport.created_at >= since)
+                .order_by(UserReport.created_at.desc()).first())
+    if existing is not None:
+        existing.taps = (existing.taps or 1) + 1
+        existing.updated_at = _now()
+        row, new = existing, False
+    else:
+        relation = _relation(db, user.id, other.id)
+        row = UserReport(reporter_id=user.id, reported_id=other.id, screen=body.screen, relation=relation,
+                         snapshot=json.dumps(_snapshot(db, other, relation)),
+                         interactions=json.dumps(_interactions(db, user.id, other.id)),
+                         app_version=body.app_version)
+        db.add(row)
+        new = True
+    if body.block:
+        _apply_block(db, user, other)
+    _commit(db)
+    if new:
+        background.add_task(support._notify, row.id, "Climby: someone was reported in Friends", [
+            f"Reported: @{other.username} ({other.display_name}), account {other.id}",
+            f"By: @{user.username or '-'}, account {user.id}",
+            f"How they were connected: {row.relation}; screen: {row.screen}",
+            f"Blocked as well: {'yes' if body.block else 'no'}",
+            f"Recent requests and cheers: {len(json.loads(row.interactions))}",
+        ])
+    return {"status": "ok", "id": row.id, "blocked": body.block}
+
+
+@router.patch("/report/{report_id}")
+def report_reason(report_id: str, body: ReportReasonIn, request: Request, background: BackgroundTasks,
+                  user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rate_limit.enforce(request, "crew-report-reason", max_calls=40, window_seconds=3600,
+                       message="Too many changes at once. Please wait a moment.", user=user)
+    row = db.get(UserReport, report_id)
+    if row is None or row.reporter_id != user.id:
+        raise HTTPException(404, "That report was not found.")
+    if _now() - _as_utc(row.created_at) > REPORT_MERGE:
+        raise HTTPException(409, "That report is closed. Please send a new one.")
+    row.reason = body.reason
+    row.updated_at = _now()
+    _commit(db)
+    if body.reason:
+        background.add_task(support._notify, row.id, "Climby: report reason", [f"Reason: {body.reason}"])
+    return {"status": "ok", "reason": row.reason}
 
 
 # ---------------------------------------------------------------------------
@@ -547,11 +833,12 @@ def live(body: LiveIn, request: Request, user: User = Depends(get_current_user),
 class SharingIn(BaseModel):
     live: Optional[bool] = None
     points: Optional[bool] = None
+    photo: Optional[bool] = None
 
 
 @router.post("/sharing")
 def sharing(body: SharingIn, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """What friends may see of you. Both start off; each is its own switch."""
+    """What friends may see of you. All three start off; each is its own switch."""
     rate_limit.enforce(request, "crew-sharing", max_calls=60, window_seconds=3600,
                        message="That's a lot of changes at once. Please wait a moment.", user=user)
     profile = _me(db, user)
@@ -561,8 +848,13 @@ def sharing(body: SharingIn, request: Request, user: User = Depends(get_current_
             profile.live_since = profile.live_until = None
     if body.points is not None:
         profile.share_points = body.points
+    if body.photo is not None:
+        profile.share_photo = body.photo
+        if not body.photo:                     # off means no copy on the server, not a hidden one
+            profile.avatar = None
     db.commit()
-    return {"share_live": bool(profile.share_live), "share_points": bool(profile.share_points)}
+    return {"share_live": bool(profile.share_live), "share_points": bool(profile.share_points),
+            "share_photo": bool(profile.share_photo)}
 
 
 @router.post("/break")
@@ -581,6 +873,7 @@ def took_break(request: Request, user: User = Depends(get_current_user), db: Ses
 @router.get("/approvals")
 def approvals(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """For a parent: each linked child, and whether Crew waits for their yes."""
+    require_parent_role(user)
     links = db.query(FamilyLink).filter(FamilyLink.parent_user_id == user.id).all()
     out = []
     for link in links:

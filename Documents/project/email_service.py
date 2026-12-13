@@ -8,9 +8,12 @@
 #
 # The layout is table-based for the same reason. Flexbox and grid simply do not
 # exist in half of the mail clients in use.
+import logging
 import os
 
 import resend
+
+log = logging.getLogger("climby.email")
 
 RESEND_API_KEY = os.environ.get("RESEND_API_KEY")
 
@@ -30,11 +33,11 @@ _LINE = "#e4e4e7"
 _ACCENT = "#7c3aed"
 
 
-def _shell(title: str, intro: str, middle: str, footer: str) -> str:
+def _shell(title: str, intro: str, middle: str, footer: str, lang: str = "en") -> str:
     """The shared frame. `middle` is ready-made HTML — a code block, or nothing."""
     return f"""\
 <!doctype html>
-<html lang="en">
+<html lang="{lang}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;padding:0;background:#f4f4f6;">
   <!-- The preview line shown in the inbox list, before the message is opened. -->
@@ -60,7 +63,7 @@ def _shell(title: str, intro: str, middle: str, footer: str) -> str:
         </td></tr>
       </table>
       <p style="margin:16px 0 0;font:400 12px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;
-                color:#9a9aa4;">Climby — climb your way to success</p>
+                color:#9a9aa4;">Climby — your way.</p>
     </td></tr>
   </table>
 </body>
@@ -127,7 +130,7 @@ def send_email(to: str, subject: str, html: str, text: str = "") -> None:
         # On a real server (DATABASE_URL is set) the body is a sign-in code and
         # the address is a child's: neither belongs in the hosting logs.
         if os.environ.get("DATABASE_URL"):
-            print(f"[email] RESEND_API_KEY is not set — nothing was sent ({subject!r} to {_mask(to)})", flush=True)
+            log.warning(f"RESEND_API_KEY is not set — nothing was sent ({subject!r} to {_mask(to)})")
         else:
             print(f"[email:dev] to {to}: {subject}\n{text or html}")
         return
@@ -148,9 +151,8 @@ def send_email(to: str, subject: str, html: str, text: str = "") -> None:
         _delivery["failed"] += 1
         _delivery["last_error"] = repr(err)[:300]
         if _looks_like_the_sandbox_wall(err):
-            print("[email] " + _SANDBOX_HINT.format(sender=FROM_EMAIL), flush=True)
-        print(f"[email] delivery to {_mask(to)} FAILED "
-              f"({_delivery['failed']} so far): {err!r}", flush=True)
+            log.error(_SANDBOX_HINT.format(sender=FROM_EMAIL))
+        log.error(f"delivery to {_mask(to)} FAILED ({_delivery['failed']} so far): {err!r}")
 
 
 def send_verification_email(to: str, code: str) -> None:
@@ -208,3 +210,117 @@ def send_reset_email(to: str, code: str) -> None:
         "password is unchanged."
     )
     send_email(to, "Reset your Climby password", html, text)
+
+
+def send_sign_in_code_email(to: str, code: str) -> None:
+    """SEC-05: someone typed many wrong passwords for this account in a row.
+    The right password now also needs this code, so a guessed password alone
+    is not enough."""
+    html = _shell(
+        "Your sign-in code",
+        "There were many wrong passwords for your account in a row, so signing in "
+        "now also needs this code:",
+        _code_block(code),
+        "The code is valid for 15 minutes. If that was not you, someone may be "
+        "guessing your password: it was not enough on its own, and you may want "
+        "to change it in Settings.",
+    )
+    text = (
+        f"Your Climby sign-in code: {code}\n\n"
+        "There were many wrong passwords for your account in a row. The code is "
+        "valid for 15 minutes. If that was not you, consider changing your password."
+    )
+    send_email(to, "Your Climby sign-in code", html, text)
+
+
+# The parent check (parent_check.py). Written for a parent who may never have
+# heard of Climby, in the language the child uses the app in. The child's name
+# is typed by a child, so it is escaped before it goes anywhere near the HTML.
+_PARENT = {
+    "bg": {
+        "ask_subject": "{name} иска разрешение за Приятели в Climby",
+        "ask_title": "{name} иска да ползва Приятели в Climby",
+        "ask_intro": "Climby е приложение за учене. В Приятели учениците си показват колко учат, без чат. "
+                     "Под 14 години е нужно разрешение от родител.",
+        "ask_btn": "Прегледай и разреши",
+        "ask_foot": "Ще ви трябва 4‑цифреният код от екрана на {name}, затова отворете връзката, когато сте заедно. "
+                    "Връзката важи 48 часа. Ако не познавате {name}, изтрийте това писмо. Нищо няма да се случи.",
+        "ok_subject": "Приятели е разрешено за {name}",
+        "ok_title": "Приятели е отворено за {name}",
+        "ok_intro": "Благодарим ви. Можете да изключите Приятели по всяко време от бутона по-долу.",
+        "ok_btn": "Изключи Приятели",
+        "ok_foot": "Пазим адреса ви и датата на разрешението, докато акаунтът на {name} съществува.",
+    },
+    "en": {
+        "ask_subject": "{name} asks to use Friends in Climby",
+        "ask_title": "{name} asks to use Friends in Climby",
+        "ask_intro": "Climby is a study app. In Friends, students see how much each other study. There is no chat. "
+                     "Under 14, a parent has to allow it.",
+        "ask_btn": "Review and allow",
+        "ask_foot": "You will need the 4‑digit code on {name}'s screen, so open the link when you are together. "
+                    "The link works for 48 hours. If you do not know {name}, delete this email. Nothing will happen.",
+        "ok_subject": "Friends is allowed for {name}",
+        "ok_title": "Friends is open for {name}",
+        "ok_intro": "Thank you. You can switch Friends off at any time with the button below.",
+        "ok_btn": "Switch off Friends",
+        "ok_foot": "We keep your address and the date you allowed it for as long as {name}'s account exists.",
+    },
+}
+
+
+# The account check (PRI-03): only the words that differ from Friends.
+_PARENT_ACCOUNT = {
+    "bg": {
+        "ask_subject": "{name} иска разрешение да ползва Climby",
+        "ask_title": "{name} иска да ползва Climby",
+        "ask_intro": "Climby е приложение за учене с асистент с изкуствен интелект, който обяснява домашните "
+                     "стъпка по стъпка. Под 14 години е нужно разрешение от родител.",
+        "ok_subject": "Climby е разрешено за {name}",
+        "ok_title": "Climby е отворено за {name}",
+        "ok_intro": "Благодарим ви. Можете да оттеглите разрешението по всяко време от бутона по-долу.",
+        "ok_btn": "Оттегли разрешението",
+    },
+    "en": {
+        "ask_subject": "{name} asks for permission to use Climby",
+        "ask_title": "{name} asks to use Climby",
+        "ask_intro": "Climby is a study app with an AI tutor that explains homework step by step. "
+                     "Under 14, a parent has to allow it.",
+        "ok_subject": "Climby is allowed for {name}",
+        "ok_title": "Climby is open for {name}",
+        "ok_intro": "Thank you. You can withdraw permission at any time with the button below.",
+        "ok_btn": "Withdraw permission",
+    },
+}
+
+
+def _button(href: str, label: str) -> str:
+    return f"""\
+        <tr><td style="padding:22px 30px 6px;">
+          <a href="{href}" style="display:inline-block;padding:14px 22px;border-radius:12px;background:{_INK};color:#ffffff;
+             text-decoration:none;font:600 15px/1 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">{label}</a>
+        </td></tr>"""
+
+
+def _parent_mail(to: str, lang: str, child: str, link: str, kind: str, purpose: str = "friends") -> None:
+    import html as _html
+    words = _PARENT.get(lang, _PARENT["bg"])
+    if purpose == "account":
+        words = {**words, **_PARENT_ACCOUNT.get(lang, _PARENT_ACCOUNT["bg"])}
+    name = _html.escape((child or "").strip()[:60] or "—")
+    raw_name = (child or "").strip()[:60] or "—"
+    w = {k: v.format(name=name) for k, v in words.items()}
+    href = _html.escape(link, quote=True)
+    page = _shell(w[f"{kind}_title"], w[f"{kind}_intro"], _button(href, w[f"{kind}_btn"]), w[f"{kind}_foot"],
+                  lang if lang in _PARENT else "bg")
+    text = "\n\n".join([words[f"{kind}_title"].format(name=raw_name), words[f"{kind}_intro"],
+                        f"{words[f'{kind}_btn']}: {link}", words[f"{kind}_foot"].format(name=raw_name)])
+    # The subject is plain text in every client; it is not HTML-escaped, only kept short.
+    send_email(to, words[f"{kind}_subject"].format(name=raw_name), page, text)
+
+
+def send_parent_check_email(to: str, lang: str, child: str, link: str, purpose: str = "friends") -> None:
+    _parent_mail(to, lang, child, link, "ask", purpose)
+
+
+def send_parent_allowed_email(to: str, lang: str, child: str, off_link: str, purpose: str = "friends") -> None:
+    _parent_mail(to, lang, child, off_link, "ok", purpose)

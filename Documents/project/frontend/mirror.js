@@ -60,6 +60,17 @@ const Mirror = (() => {
     return n;
   }
 
+  // The one streak (GAP-07). Home and Focus mode used to count separately, and
+  // could disagree: Focus counted focus sessions only and forgave no missed
+  // day. Both now ask this, over every kind of effort /activity returns.
+  // restToday: today is a planned day off with nothing done yet, so the run is
+  // resting, not at risk; the screens say so instead of going quiet.
+  function streakFromEvents(events) {
+    const active = new Set((events || []).map(e => dayOf(e.at)));
+    const streak = streakOf(active);
+    return { streak, restToday: streak > 0 && isRest(0) && !active.has(daysAgo(0)) };
+  }
+
   // The longest run of days in what the server sent (one missed day forgiven,
   // as above). Counted over calendar days, oldest to newest.
   function bestRun(activeDays) {
@@ -216,7 +227,7 @@ const Mirror = (() => {
     const dueToday = data.due_today || 0;
 
     const active = new Set(events.map(e => dayOf(e.at)));
-    const streak = streakOf(active);
+    const { streak, restToday } = streakFromEvents(events);
 
     const sentences = [];
     if (today.length) sentences.push(t('mirror.today', { parts: today.join(', ') }));
@@ -230,6 +241,7 @@ const Mirror = (() => {
     const best = bestRun(active);
     const total = active.size;
     const tail = !showStreak ? null
+      : restToday && streak >= 2 ? t('mirror.restDay', { n: streak })
       : streak >= 2 ? t('mirror.streak', { n: streak })
       : total >= 3 ? t('mirror.daysSoFar', { n: total, best })
       : null;
@@ -276,7 +288,7 @@ const Mirror = (() => {
   }
 
   document.addEventListener('DOMContentLoaded', init);
-  return { render, streakOf };
+  return { render, streakOf, streakFromEvents };
 })();
 
 window.Mirror = Mirror;

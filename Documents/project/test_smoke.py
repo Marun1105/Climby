@@ -2,6 +2,7 @@
 # Не викат Anthropic API: всичко, което би струвало пари, е подменено (monkeypatch).
 #
 # Пускане:  python -m pytest test_smoke.py -q
+from datetime import date  # noqa: E402
 import os
 import tempfile
 
@@ -20,8 +21,17 @@ import email_service  # noqa: E402
 import planner  # noqa: E402
 import rate_limit  # noqa: E402
 import server  # noqa: E402
+from conftest import admin_stats  # noqa: E402
 
 client = TestClient(server.app)
+
+
+@pytest.fixture(autouse=True)
+def _signed_in_by_default(request):
+    """ClimbAI answers only signed-in students (decision 8). A guest is a
+    request with headers={"Authorization": ""}."""
+    from conftest import ask_as_a_student
+    yield from ask_as_a_student(client, request)
 
 
 @pytest.fixture(autouse=True)
@@ -55,6 +65,8 @@ def _register_and_login(email="smoke@example.com", password="testpass123", role=
     db = SessionLocal()
     user = db.query(User).filter(User.email == email).first()
     user.is_email_verified = True
+    # PRI-03: a student of 16, who needs no parent's yes for ClimbAI
+    user.birth_year, user.birth_month = date.today().year - 16, 1
     user.is_phone_verified = phone_verified
     if role:
         user.role = role
@@ -120,7 +132,7 @@ def test_tasks_crud_and_isolation():
 
 def test_protected_endpoints_require_auth():
     for method, path in [("get", "/tasks"), ("get", "/scans"), ("get", "/focus")]:
-        assert getattr(client, method)(path).status_code == 401
+        assert getattr(client, method)(path, headers={"Authorization": ""}).status_code == 401
 
 
 def test_focus_session_roundtrip_and_short_filter():
@@ -180,12 +192,16 @@ def _stub_anthropic(monkeypatch, text="Отговор."):
     monkeypatch.setattr(server.client.beta.messages, "create", lambda **kwargs: _Resp())
 
 
-def test_ask_as_guest_is_not_saved(monkeypatch):
+def test_a_guest_gets_no_answer_and_nothing_is_saved(monkeypatch):
+    """Decision 8: guests have no ClimbAI. The app shows them a sign-in button;
+    the server refuses before anything reaches the model."""
     _stub_anthropic(monkeypatch, "Отговор за гост.")
-    res = client.post("/ask", json={"images": [], "question": "Гост въпрос", "lang": "bg"})
-    assert res.status_code == 200
-    # същината на теста: гост няма история, а не просто "върна 200"
+    res = client.post("/ask", json={"images": [], "question": "Гост въпрос", "lang": "bg"}, headers={"Authorization": ""})
+    assert res.status_code == 401
     assert _scan_count("Гост въпрос") == 0
+    for path, body in (("/read", {"images": ["x"], "question": "q"}), ("/plan/split", {"text": "Read ch. 4"}),
+                       ("/plan", {"tasks": [{"text": "Maths"}]})):
+        assert client.post(path, json=body, headers={"Authorization": ""}).status_code in (401, 422), path
 
 
 def test_ask_while_logged_in_is_saved(monkeypatch):
@@ -416,6 +432,7 @@ def test_family_invite_link_and_progress():
     assert s["tasks_done"] == 1 and s["tasks_pending"] == 1
     assert s["focus_minutes_7d"] == 30
     assert s["focus_streak_days"] == 1
+    assert s["focus_days_7d"] == 1
 
     # ученикът вижда кой го следи и може да прекъсне връзката
     parents = client.get("/family/parents", headers=student).json()
@@ -472,9 +489,10 @@ def test_only_a_parent_with_a_verified_phone_can_link():
 
 
 def test_family_endpoints_require_auth():
-    assert client.post("/family/invite").status_code == 401
-    assert client.get("/family/students").status_code == 401
-    assert client.post("/family/link", json={"code": "ABC123"}).status_code == 401
+    guest = {"Authorization": ""}
+    assert client.post("/family/invite", headers=guest).status_code == 401
+    assert client.get("/family/students", headers=guest).status_code == 401
+    assert client.post("/family/link", json={"code": "ABC123"}, headers=guest).status_code == 401
 
 
 def test_password_minimum_length():
@@ -536,7 +554,7 @@ def test_a_failing_mailer_is_visible_from_outside(monkeypatch):
     """/healthz has to show it, or a silent mail outage looks like a healthy app."""
     monkeypatch.setattr(email_service, "_delivery",
                         {"sent": 0, "failed": 3, "last_error": "boom"})
-    assert client.get("/healthz").json()["email"] == "failing"
+    assert admin_stats(client)["email"] == "failing"
     # ...but email alone must not mark the service unhealthy: waking someone at
     # night for it teaches them to ignore the alarm that matters.
     assert client.get("/healthz").status_code == 200
@@ -654,9 +672,71 @@ def test_a_session_cannot_be_longer_than_the_time_that_passed():
 
 def test_healthz_counts_where_new_accounts_stop():
     """Four counts for the last week, and no way to tell an account from them."""
-    data = client.get("/healthz").json()
+    data = admin_stats(client)
     funnel = data["funnel_7d"]
     assert set(funnel) == {"signed_up", "verified", "onboarded", "asked"}
     assert all(isinstance(v, int) for v in funnel.values())
     assert funnel["signed_up"] >= funnel["verified"] >= 0
     assert funnel["signed_up"] >= funnel["asked"]
+
+
+def test_the_health_check_names_a_missing_setting_but_never_a_value(monkeypatch):
+    """SEC-16: the monitor learns that JWT_SECRET is missing; nobody learns the key."""
+    monkeypatch.setattr(server.security, "JWT_SECRET_FROM_ENV", True)
+    assert client.get("/healthz").json()["config"] == "ok"
+    monkeypatch.setattr(server.security, "JWT_SECRET_FROM_ENV", False)
+    body = client.get("/healthz")
+    assert body.status_code == 200 and body.json()["config"] == "missing: JWT_SECRET"
+    assert server.security.JWT_SECRET not in body.text
+
+
+def test_a_real_server_without_jwt_secret_refuses_to_start():
+    """SEC-16: with DATABASE_URL set, a missing JWT_SECRET is fatal, not a warning."""
+    import subprocess, sys
+    env = {k: v for k, v in os.environ.items() if k != "JWT_SECRET"}
+    env["DATABASE_URL"] = "sqlite:///./never-created.db"
+    run = subprocess.run([sys.executable, "-c", "import security"], cwd=os.path.dirname(__file__) or ".",
+                         env=env, capture_output=True, text=True)
+    assert run.returncode != 0 and "JWT_SECRET is missing" in run.stderr
+    # on someone's own machine (no DATABASE_URL) it still starts, with a warning
+    env.pop("DATABASE_URL")
+    assert subprocess.run([sys.executable, "-c", "import security"], cwd=os.path.dirname(__file__) or ".",
+                          env=env, capture_output=True, text=True).returncode == 0
+
+
+def test_the_public_health_check_shows_health_not_business_numbers():
+    """SEC-21: spend, sign-ups and mail delivery are not for anyone with the address."""
+    body = client.get("/healthz").json()
+    assert set(body) == {"status", "db", "commit", "config"}
+
+
+def test_admin_stats_needs_the_key(monkeypatch):
+    assert client.get("/admin/stats").status_code == 404
+    assert client.get("/admin/stats", headers={"X-Admin-Key": "wrong"}).status_code == 404
+    assert set(admin_stats(client)) == {"ai_today", "funnel_7d", "email"}
+    # a short key on the server switches the route off rather than inviting guesses
+    monkeypatch.setenv("ADMIN_STATS_KEY", "short")
+    assert client.get("/admin/stats", headers={"X-Admin-Key": "short"}).status_code == 404
+    monkeypatch.delenv("ADMIN_STATS_KEY")
+    assert client.get("/admin/stats", headers={"X-Admin-Key": ""}).status_code == 404
+
+
+def test_days_studied_this_week_counts_distinct_days_in_the_last_seven():
+    """UI-16: the parent's and teacher's homes say "on 3 days this week". Two
+    sessions on one day are one day; a session eight days ago is not this week,
+    though it still counts towards the streak's window."""
+    from datetime import datetime, timedelta, timezone
+    from db import SessionLocal
+    from models import FocusSession, User
+    import family
+    _register_and_login("weekdays@example.com")
+    db = SessionLocal()
+    uid = db.query(User).filter(User.email == "weekdays@example.com").one().id
+    noon = datetime.now(family.APP_TZ).replace(hour=12, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    for days_ago in (0, 0, 2, 5, 8):
+        db.add(FocusSession(user_id=uid, duration_seconds=1200, presence_pct=90,
+                            created_at=noon - timedelta(days=days_ago)))
+    db.commit()
+    numbers = family._progress_by_student(db, [uid])[uid]
+    db.close()
+    assert numbers["focus_days_7d"] == 3

@@ -38,6 +38,9 @@ def _verify(text: str, hashed: str) -> bool:
 # акаунт. Вместо това вдигаме случаен ключ за текущия процес — сесиите изтичат при
 # рестарт (малко неудобство), но никой не може да ги подправи.
 JWT_SECRET = os.environ.get("JWT_SECRET")
+# Read by /healthz as "config" (SEC-16): whether the key came from the
+# environment, never the key. On a real server a missing key is fatal (below).
+JWT_SECRET_FROM_ENV = bool(JWT_SECRET)
 if not JWT_SECRET:
     JWT_SECRET = secrets.token_urlsafe(48)
     print(
@@ -66,15 +69,17 @@ if not JWT_SECRET:
             "",
         ):
             print(_line, file=sys.stderr)
-        # Нарочно предупреждение, а не спиране: никой още не е потвърдил, че
-        # променливата е зададена на живата услуга, а спиране при стартиране би
-        # свалило приложението на следващото качване — за истински хора, заради
-        # настройка, която може вече да е наред. След като собственикът потвърди,
-        # че JWT_SECRET съществува в Render, редът по-долу се разкоментира и
-        # липсващият ключ става грешка още при стартиране:
-        # raise RuntimeError("JWT_SECRET липсва — задай го в Render → Environment.")
+        # The owner confirmed on 10 Dec 2026 that JWT_SECRET is set on Render
+        # (SEC-16). So a missing key now stops the server at start-up: a failed
+        # deploy that keeps the old build running is far better than a server
+        # that signs children out at random.
+        raise RuntimeError("JWT_SECRET is missing. Set it in Render → Environment.")
 JWT_ALGORITHM = "HS256"
-JWT_EXPIRE_DAYS = 30
+# Seven days that renew while the app is used (SEC-12, Design 7): an open app
+# swaps its token for a fresh one at most once a day, so a person who uses
+# Climby every week never sees the sign-in screen, and a lost laptop goes cold
+# within a week.
+JWT_EXPIRE_DAYS = 7
 
 CODE_TTL_MINUTES = 15
 
@@ -107,6 +112,12 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, password_hash: str) -> bool:
+    # An account made with Google has no hash. Answering at once for it would
+    # tell anyone timing the login which addresses sign in with Google (SEC-14),
+    # so it pays for the same bcrypt round as everyone else, and fails.
+    if not password_hash:
+        _verify(password, DUMMY_PASSWORD_HASH)
+        return False
     return _verify(password, password_hash)
 
 
@@ -145,6 +156,7 @@ def create_access_token(user_id: str, token_version: int = 0) -> str:
     payload = {
         "sub": user_id,
         "tv": int(token_version or 0),
+        "iat": datetime.now(timezone.utc),
         "exp": datetime.now(timezone.utc) + timedelta(days=JWT_EXPIRE_DAYS),
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)

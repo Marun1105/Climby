@@ -117,8 +117,9 @@ const Crew = (() => {
     live: !!p.live, liveMin: p.live_minutes || 0, mutual: p.mutual || 0,
     // a friend who has not chosen to share their points shows none (not zero)
     sharesPoints: p.shares_points !== false,
-    shareLive: !!p.share_live, sharePoints: !!p.share_points,
+    shareLive: !!p.share_live, sharePoints: !!p.share_points, sharePhoto: !!p.share_photo,
     photo: safePhoto(p.avatar), hue: hueOf(p.username), request: p.request || null,
+    warnings: Array.isArray(p.warnings) ? p.warnings : [],
   });
 
   function fromApi(d) {
@@ -176,9 +177,12 @@ const Crew = (() => {
         <div id="crewBubbles" class="crew-bubbles"></div>
       </div>
       <div class="crew-hud">
-        <h1 id="crewHeadline" class="crew-headline" aria-live="polite"></h1>
-        <div id="crewWeek" class="crew-week">
-          <span class="crew-pill is-dark" id="crewWeekPill"></span>
+        <h1 class="visually-hidden" data-i18n="nav.crew">${esc(t('nav.crew'))}</h1>
+        <div class="crew-top">
+          <p id="crewHeadline" class="crew-headline"></p>
+          <div id="crewWeek" class="crew-week">
+            <span class="crew-pill is-dark" id="crewWeekPill"></span>
+          </div>
         </div>
         <button id="crewWallet" class="crew-wallet" type="button">
           ${holdSvg(3)}<span id="crewWalletCount">0</span><small data-i18n="crew.holds">${esc(t('crew.holds'))}</small>
@@ -211,6 +215,7 @@ const Crew = (() => {
       if (e.key === 'Escape' && $('crewCardWrap').classList.contains('is-open')) { e.stopPropagation(); closeCard(); }
     }, true);
     parallax(root);
+    watchHeadlineHold(root);
     built = true;
   }
 
@@ -296,8 +301,8 @@ const Crew = (() => {
       if (p.id === 'me') b.id = 'crewMe';
     });
 
-    // the groups, as clusters beside the mountain
-    // On a wide screen the groups float beside the mountain; on a phone there
+    // the groups, as clusters beside the stage
+    // On a wide screen the groups float beside the stage; on a phone there
     // is no beside, so they sit in the row under the headline instead.
     const narrow = stage.width < 700;
     const row = $('crewWeek');
@@ -358,12 +363,33 @@ const Crew = (() => {
     return out;
   }
 
+  // Two lines, never more (UI-02): a long name shrinks the type until each
+  // line fits beside the points counter. Only past the smallest size does a
+  // line wrap, and then it wraps evenly. The slant pushes the top line right
+  // by about a sixth of the headline's height, so that is kept free too.
+  const HEADLINE_SMALLEST = 0.55;
+  function fitHeadline() {
+    const h = $('crewHeadline');
+    if (!h) return;
+    h.style.removeProperty('--hl-fit');
+    h.classList.remove('is-wrapping');
+    const lines = [...h.querySelectorAll('.crew-headline-line')];
+    if (!lines.length || !h.clientWidth) return;
+    const widest = Math.max(...lines.map(l => l.scrollWidth));
+    const room = h.clientWidth - 0.16 * h.offsetHeight;
+    if (widest <= room) return;
+    const fit = room / widest;
+    h.style.setProperty('--hl-fit', Math.max(HEADLINE_SMALLEST, fit).toFixed(3));
+    if (fit < HEADLINE_SMALLEST) h.classList.add('is-wrapping');
+  }
+
   function showHeadline(i, animate) {
     const h = $('crewHeadline');
     const list = headlines();
     const [a, b] = list[i % list.length];
     const put = () => {
       h.innerHTML = `<span class="crew-headline-line">${esc(a)}</span><span class="crew-headline-line crew-hl-accent">${esc(b)}</span>`;
+      fitHeadline();
       h.classList.remove('is-swapping');
       h.classList.remove('is-in'); void h.offsetWidth; h.classList.add('is-in');
     };
@@ -372,13 +398,42 @@ const Crew = (() => {
     setTimeout(put, 320);
   }
 
+  // The slogan under the static H1 changes every few seconds (A11Y-01). It is
+  // a plain paragraph, never a live region, and it holds still while someone
+  // is reading it (pointer over it), working on this screen with the keyboard
+  // (focus inside), or has asked for less motion. WCAG 2.2.2.
+  let headlineHeld = false;
   function startHeadlines() {
     stopHeadlines();
     headlineIndex = 0;
     showHeadline(0, false);
-    headlineTimer = setInterval(() => showHeadline(++headlineIndex, true), 5200);
+    if (calm()) return;
+    headlineTimer = setInterval(() => {
+      if (!headlineHeld) showHeadline(++headlineIndex, true);
+    }, 5200);
   }
   function stopHeadlines() { if (headlineTimer) clearInterval(headlineTimer); headlineTimer = null; }
+  function watchHeadlineHold(stage) {
+    let pointerOver = false, focusInside = false;
+    const update = () => { headlineHeld = pointerOver || focusInside; };
+    // The headline lets clicks through to the bubbles under it, so it cannot
+    // hear the pointer itself; the stage asks where the pointer is instead.
+    stage.addEventListener('pointermove', e => {
+      const r = $('crewHeadline').getBoundingClientRect();
+      pointerOver = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      update();
+    });
+    stage.addEventListener('pointerleave', () => { pointerOver = false; update(); });
+    // Keyboard focus only: a mouse click on a bubble should not freeze it.
+    stage.addEventListener('focusin', e => {
+      focusInside = !!(e.target.matches && e.target.matches(':focus-visible'));
+      update();
+    });
+    stage.addEventListener('focusout', e => {
+      focusInside = !!(e.relatedTarget && stage.contains(e.relatedTarget));
+      update();
+    });
+  }
 
   // ---------------------------------------------------------------- earning
   // The first visit plays what earning looks like: three holds fly from your
@@ -408,7 +463,7 @@ const Crew = (() => {
       anim.onfinish = () => {
         el.remove();
         landed++;
-        // the counter climbs a share with each hold that lands, and each lands
+        // the counter rises a share with each hold that lands, and each lands
         // a note higher than the last
         if (typeof finalTotal === 'number') {
           const start = Number(count.dataset.from || 0);
@@ -471,7 +526,11 @@ const Crew = (() => {
     const wrap = $('crewCardWrap');
     wrap.classList.remove('is-open');
     wrap.setAttribute('aria-hidden', 'true');
-    if (cameFrom && cameFrom.focus) cameFrom.focus();
+    // The opener can be gone by now (a blocked or reported friend leaves the
+    // stage, a disabled button hands focus to the page); then focus goes to
+    // your own bubble rather than nowhere.
+    const back = cameFrom && cameFrom !== document.body && cameFrom.isConnected ? cameFrom : $('crewMe');
+    if (back && back.focus) back.focus();
   }
 
   function openPerson(p) {
@@ -500,6 +559,7 @@ const Crew = (() => {
         <p class="crew-sharing-title">${esc(t('crew.sharingTitle'))}</p>
         <label class="crew-share-row"><input type="checkbox" data-share="live"${p.shareLive ? ' checked' : ''}><span>${esc(t('crew.shareLive'))}</span></label>
         <label class="crew-share-row"><input type="checkbox" data-share="points"${p.sharePoints ? ' checked' : ''}><span>${esc(t('crew.sharePoints'))}</span></label>
+        <label class="crew-share-row"><input type="checkbox" data-share="photo"${p.sharePhoto ? ' checked' : ''}><span>${esc(t('crew.sharePhoto'))}</span></label>
         <p class="crew-sharing-note">${esc(t('crew.sharingNote'))}</p>
       </div>` : ''}
       ${!isMe && p.mutual ? `<div class="crew-mutual"><span class="crew-mutual-faces">${mutual.map(m => `<span class="crew-mini" style='--avatar-bg:${grad(m.hue)}'>${esc(initial(m))}</span>`).join('')}</span>${esc(t('crew.mutual', { n: p.mutual }))}</div>` : ''}
@@ -511,6 +571,7 @@ const Crew = (() => {
           : `<button class="crew-cheer" type="button" data-act="cheer">${holdSvg(5, '#fff')}${esc(t('crew.cheer'))}</button>`}
       </div>
       ${!isMe && mode === 'live' ? `<div class="crew-more">
+        <button class="crew-link is-danger" type="button" data-act="report">${esc(t('crew.report'))}</button>
         <button class="crew-link" type="button" data-act="unfriend">${esc(t('crew.unfriend'))}</button>
         <button class="crew-link is-danger" type="button" data-act="block">${esc(t('crew.block'))}</button>
       </div>` : ''}
@@ -548,11 +609,19 @@ const Crew = (() => {
         load();
       });
     });
+    const reportBtn = card.querySelector('[data-act="report"]');
+    if (reportBtn) reportBtn.addEventListener('click', () => reportPerson(p, 'crew-card', reportBtn, card));
     card.querySelectorAll('[data-share]').forEach(box => box.addEventListener('change', async () => {
       const r = await api('/crew/sharing', { method: 'POST', body: JSON.stringify({ [box.dataset.share]: box.checked }) });
       if (!r.ok) { box.checked = !box.checked; say(card, detail(r)); return; }
       if (box.dataset.share === 'live') { p.shareLive = box.checked; data.me.shareLive = box.checked; }
-      else { p.sharePoints = box.checked; data.me.sharePoints = box.checked; }
+      else if (box.dataset.share === 'points') { p.sharePoints = box.checked; data.me.sharePoints = box.checked; }
+      else {
+        // On: the photo from Settings goes up now. Off: the server has
+        // already deleted its copy.
+        p.sharePhoto = box.checked; data.me.sharePhoto = box.checked; photoShared = box.checked;
+        if (box.checked) await uploadPhoto();
+      }
       say(card, t('crew.sharingSaved'));
     }));
     const edit = card.querySelector('[data-act="edit"]');
@@ -579,12 +648,39 @@ const Crew = (() => {
     }));
   }
 
-  function personRow(p, action) {
+  function personRow(p, action, after = '') {
     const sub = p.mutual ? t('crew.mutual', { n: p.mutual }) : p.grade ? t('crew.grade', { g: p.grade }) : '';
-    return `<div class="crew-result" role="listitem">${avatarHtml(p)}
+    return `<div class="crew-result${after ? ' has-warn' : ''}" role="listitem">${avatarHtml(p)}
       <div class="crew-result-text"><strong>${esc(p.name)}</strong><span>@${esc(p.username)}${sub ? ' · ' + esc(sub) : ''}</span></div>
-      ${action}</div>`;
+      ${action}${after}</div>`;
   }
+
+  // Warnings on a request (Design 1): what the person asked should know before
+  // saying yes. They never block. Each one says what it means in a line, and
+  // Accept is described by the whole box, so a screen reader hears it too.
+  const WARN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.4v.1"/></svg>';
+  const warnId = p => `crew-warn-${p.username.replace(/[^a-z0-9_-]/gi, '-')}`;
+  function warnLine(w) {
+    switch (w.kind) {
+      case 'no_mutual': return [t('crew.warnNoMutual'), t('crew.warnNoMutualWhy')];
+      case 'new_account': {
+        const n = Number(w.days) || 0;
+        return [n === 0 ? t('crew.warnNewToday') : n === 1 ? t('crew.warnNewOne') : t('crew.warnNew', { n }), t('crew.warnNewWhy')];
+      }
+      case 'grade_gap': return [t('crew.warnGrade'), t('crew.warnGradeWhy', { g: Number(w.grade), mine: Number(w.mine) })];
+      case 'age_gap': return [t('crew.warnGrade'), t('crew.warnAgeWhy')];
+      case 'reported': return [t('crew.warnReported'), t('crew.warnReportedWhy')];
+      default: return null;
+    }
+  }
+  function warningsHtml(p) {
+    const lines = (p.warnings || []).map(warnLine).filter(Boolean);
+    if (!lines.length) return '';
+    return `<div class="crew-warn" id="${warnId(p)}" role="group" aria-label="${esc(t('crew.warnAria'))}">
+      <ul>${lines.map(([label, why]) => `<li><span class="crew-warn-chip">${WARN}${esc(label)}</span><span class="crew-warn-why">${esc(why)}</span></li>`).join('')}</ul>
+      <p class="crew-warn-only">${esc(t('crew.warnOnly'))}</p></div>`;
+  }
+  const describedBy = p => (p.warnings && p.warnings.some(warnLine) ? ` aria-describedby="${warnId(p)}"` : '');
 
   function openSearch() {
     const card = openCard(`
@@ -592,7 +688,7 @@ const Crew = (() => {
       <p class="crew-card-sub">${esc(t('crew.findSub'))}</p>
       <div class="crew-search-field">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
-        <input class="crew-search-input" type="search" autocomplete="off" spellcheck="false" maxlength="21" placeholder="${esc(t('crew.findPlaceholder'))}" aria-label="${esc(t('crew.findPlaceholder'))}">
+        <input class="crew-search-input" type="search" autocomplete="off" spellcheck="false" maxlength="40" placeholder="${esc(t('crew.findPlaceholder'))}" aria-label="${esc(t('crew.findPlaceholder'))}">
       </div>
       <div class="crew-results" role="list"></div>
       <p class="crew-card-msg" role="status"></p>`, '.crew-search-input');
@@ -605,7 +701,7 @@ const Crew = (() => {
 
     const addBtn = p => {
       if (nowFriends.has(p.username)) return `<button class="crew-add is-sent" type="button" disabled>${esc(t('crew.nowFriends'))}</button>`;
-      if (p.request === 'incoming') return `<button class="crew-add" type="button" data-accept="${esc(p.username)}">${esc(t('crew.accept'))}</button>`;
+      if (p.request === 'incoming') return `<button class="crew-add" type="button" data-accept="${esc(p.username)}"${describedBy(p)}>${esc(t('crew.accept'))}</button>`;
       const isSent = sent.has(p.username) || p.request === 'sent';
       return `<button class="crew-add${isSent ? ' is-sent' : ''}" type="button" data-add="${esc(p.username)}"${isSent ? ' disabled' : ''}>${esc(t(isSent ? 'crew.sent' : 'crew.add'))}</button>`;
     };
@@ -620,8 +716,10 @@ const Crew = (() => {
         const waiting = data.incoming.filter(p => !nowFriends.has(p.username));
         if (waiting.length) {
           html += `<p class="crew-results-title">${esc(t('crew.wantsYou'))}</p>` + waiting.map(p => personRow(p,
-            `<span class="crew-pair"><button class="crew-add" type="button" data-accept="${esc(p.username)}">${esc(t('crew.accept'))}</button>
-             <button class="crew-x" type="button" data-decline="${esc(p.username)}" aria-label="${esc(t('crew.decline'))}">${CLOSE}</button></span>`)).join('');
+            `<span class="crew-pair"><button class="crew-add" type="button" data-accept="${esc(p.username)}"${describedBy(p)}>${esc(t('crew.accept'))}</button>
+             <button class="crew-x" type="button" data-decline="${esc(p.username)}" aria-label="${esc(t('crew.decline'))}">${CLOSE}</button>
+             <button class="crew-x crew-flag" type="button" data-report="${esc(p.username)}" aria-label="${esc(t('crew.reportAria', { name: p.name }))}">${FLAG}</button></span>`,
+            warningsHtml(p))).join('');
         }
         if (data.suggested.length) {
           html += `<p class="crew-results-title">${esc(t('crew.mayKnow'))}</p>` + data.suggested.map(p => personRow(p, addBtn(p))).join('');
@@ -632,12 +730,16 @@ const Crew = (() => {
       } else if (results === null) {
         html = `<p class="crew-card-sub">${esc(t('crew.searching'))}</p>`;
       } else {
-        html = results.map(p => personRow(p, addBtn(p))).join('');
+        html = results.map(p => personRow(p, addBtn(p), p.request === 'incoming' && !nowFriends.has(p.username) ? warningsHtml(p) : '')).join('');
       }
       list.innerHTML = html || `<p class="crew-card-sub">${esc(t('crew.noOne'))}</p>`;
       list.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => add(b)));
       list.querySelectorAll('[data-accept]').forEach(b => b.addEventListener('click', () => accept(b)));
       list.querySelectorAll('[data-decline]').forEach(b => b.addEventListener('click', () => decline(b)));
+      list.querySelectorAll('[data-report]').forEach(b => b.addEventListener('click', () => {
+        const p = data.incoming.find(x => x.username === b.dataset.report);
+        if (p) reportPerson(p, 'crew-request', b, card);
+      }));
     };
 
     async function add(b) {
@@ -691,6 +793,75 @@ const Crew = (() => {
     draw();
   }
 
+  // ---------------------------------------------------------------- reporting
+  // One tap files it (GAP-01, solutions Design 2): no form, and the block is
+  // already on. The sheet that follows thanks first, then asks — optionally —
+  // what happened. Closing it at any point is fine: the report exists.
+  const FLAG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4.5h12l-2.5 4 2.5 4H5"/></svg>';
+  const REASONS = [['mean', 'crew.reasonMean'], ['personal', 'crew.reasonPersonal'],
+                   ['pretending', 'crew.reasonPretending'], ['other', 'crew.reasonOther']];
+
+  async function reportPerson(p, screen, btn, card) {
+    if (mode !== 'live') return;
+    if (btn) btn.disabled = true;
+    const version = window.Support ? await Support.version() : 'web';
+    const r = await api('/crew/report', {
+      method: 'POST',
+      body: JSON.stringify({ username: p.username, screen, app_version: version, block: true }),
+    });
+    if (!r.ok) {
+      if (btn) btn.disabled = false;
+      if (card) say(card, detail(r));
+      return;
+    }
+    load();
+    reportSheet(p, r.data.id);
+  }
+
+  function reportSheet(p, id) {
+    const card = openCard(`
+      <div class="crew-report-mark" aria-hidden="true">✓</div>
+      <h2 id="crewCardTitle" class="crew-card-name" tabindex="-1">${esc(t('crew.reportThanks'))}</h2>
+      <p class="crew-card-sub">${esc(t('crew.reportSub', { name: p.name }))}</p>
+      <p class="crew-report-q" id="crewReportQ">${esc(t('crew.reportWhat'))}</p>
+      <div class="crew-report-chips" role="group" aria-labelledby="crewReportQ">
+        ${REASONS.map(([v, k]) => `<button type="button" class="crew-report-chip" data-reason="${v}" aria-pressed="false">${esc(t(k))}</button>`).join('')}
+      </div>
+      <label class="crew-share-row crew-report-block"><input type="checkbox" role="switch" data-report-block checked><span>${esc(t('crew.reportBlock', { name: p.name }))}</span></label>
+      <p class="crew-report-safe">${esc(t('crew.reportSafe'))}</p>
+      <div class="crew-actions"><button class="crew-cheer" type="button" data-act="done">${esc(t('crew.reportDone'))}</button></div>
+      <p class="crew-card-msg" role="status"></p>`, '#crewCardTitle');
+    card.querySelector('[data-act="done"]').addEventListener('click', closeCard);
+
+    const chips = [...card.querySelectorAll('[data-reason]')];
+    chips.forEach(chip => chip.addEventListener('click', async () => {
+      const on = chip.getAttribute('aria-pressed') !== 'true';
+      const before = chips.map(c => c.getAttribute('aria-pressed'));
+      chips.forEach(c => c.setAttribute('aria-pressed', String(on && c === chip)));
+      if (!id) return;
+      const r = await api('/crew/report/' + encodeURIComponent(id), {
+        method: 'PATCH', body: JSON.stringify({ reason: on ? chip.dataset.reason : null }),
+      });
+      if (!r.ok) {
+        chips.forEach((c, i) => c.setAttribute('aria-pressed', before[i]));
+        say(card, detail(r));
+        return;
+      }
+      say(card, '');
+    }));
+
+    const blockBox = card.querySelector('[data-report-block]');
+    blockBox.addEventListener('change', async () => {
+      blockBox.disabled = true;
+      const r = await api(blockBox.checked ? '/crew/block' : '/crew/unblock', {
+        method: 'POST', body: JSON.stringify({ username: p.username }),
+      });
+      blockBox.disabled = false;
+      if (!r.ok) { blockBox.checked = !blockBox.checked; say(card, detail(r)); return; }
+      load();
+    });
+  }
+
   function say(card, text) {
     const el = card.querySelector('.crew-card-msg');
     if (el) el.textContent = text || '';
@@ -720,7 +891,7 @@ const Crew = (() => {
     }
   }
 
-  // The real mountain. Called on showing the screen and after anything that
+  // The real screen. Called on showing it and after anything that
   // changes it (a new friend, a block); the holds earned since this device last
   // looked fly into the counter.
   async function load() {
@@ -736,6 +907,7 @@ const Crew = (() => {
     if (r.data.needs) { gate(r.data.needs, r); return; }
     mode = 'live';
     closeGate();
+    photoShared = !!(r.data.me && r.data.me.share_photo);
     const d = fromApi(r.data);
     const before = seen();
     const total = d.me.holdsTotal;
@@ -750,10 +922,10 @@ const Crew = (() => {
   }
 
   // ---------------------------------------------------------------- the gates
-  // Before the mountain: set up (username, month and year of birth), wait for
-  // a parent, or this is not a student account. The mountain stays behind the
+  // Before Friends opens: set up (username, month and year of birth), wait for
+  // a parent, or this is not a student account. The stage stays behind the
   // card, empty, so the screen already looks like what it will become.
-  function emptyMountain() {
+  function emptyStage() {
     const u = (window.Auth && Auth.getUser()) || {};
     const photo = window.ProfilePhoto ? safePhoto(ProfilePhoto.get()) : null;
     mode = 'gate';
@@ -762,13 +934,15 @@ const Crew = (() => {
              friends: [], incoming: [], suggested: [], groups: [], outgoing: new Set() });
   }
 
+  let parentPoll = 0;
   function closeGate() {
+    clearInterval(parentPoll);
     const g = $('crewGate');
     if (g) g.remove();
   }
 
   function gate(kind, r) {
-    emptyMountain();
+    emptyStage();
     closeGate();
     const box = document.createElement('div');
     box.id = 'crewGate';
@@ -786,6 +960,8 @@ const Crew = (() => {
       const years = [];
       for (let y = year - 6; y >= year - 20; y--) years.push(y);
       const months = Array.from({ length: 12 }, (_, i) => new Date(2000, i, 1).toLocaleString(window.I18n && I18n.get() === 'bg' ? 'bg-BG' : 'en-GB', { month: 'long' }));
+      // The account already holds the month and year (PRI-03); Friends uses it.
+      const known = !!(u.birth_year && u.birth_month);
       const suggestion = (r.data.username || u.username || (u.display_name || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '')).slice(0, 20);
       card.innerHTML = `
         <h2 id="crewGateTitle" class="crew-card-name">${esc(t('crew.setupTitle'))}</h2>
@@ -794,7 +970,7 @@ const Crew = (() => {
           <label class="crew-field"><span>${esc(t('crew.setupUsername'))}</span>
             <span class="crew-at"><b>@</b><input name="username" maxlength="20" autocomplete="off" autocapitalize="none" spellcheck="false" value="${esc(suggestion)}"${r.data.username ? ' readonly' : ''} required></span>
             <small>${esc(t(r.data.username ? 'crew.setupUsernameKept' : 'crew.setupUsernameHint'))}</small></label>
-          <div class="crew-field"><span>${esc(t('crew.setupBirth'))}</span>
+          <div class="crew-field"${known ? ' hidden' : ''}><span>${esc(t('crew.setupBirth'))}</span>
             <span class="crew-row">
               <select name="month" aria-label="${esc(t('crew.setupMonth'))}"><option value="">${esc(t('crew.setupMonth'))}</option>${months.map((m, i) => `<option value="${i + 1}">${esc(m)}</option>`).join('')}</select>
               <select name="year" aria-label="${esc(t('crew.setupYear'))}"><option value="">${esc(t('crew.setupYear'))}</option>${years.map(y => `<option value="${y}">${y}</option>`).join('')}</select>
@@ -810,29 +986,21 @@ const Crew = (() => {
         const month = Number(form.month.value), yearV = Number(form.year.value);
         // an account that has a username keeps it (it may be how they sign in)
         if (!r.data.username && (!/^[a-z0-9][a-z0-9._]{1,18}[a-z0-9]$/.test(username) || username.includes('..'))) { say(card, t('crew.setupBadName')); return; }
-        if (!month || !yearV) { say(card, t('crew.setupNeedBirth')); return; }
+        if (!known && (!month || !yearV)) { say(card, t('crew.setupNeedBirth')); return; }
         const go = form.querySelector('.crew-go');
         go.disabled = true;
-        const res = await api('/crew/profile', { method: 'POST', body: JSON.stringify({ username, birth_month: month, birth_year: yearV }) });
+        const body = known ? { username } : { username, birth_month: month, birth_year: yearV };
+        const res = await api('/crew/profile', { method: 'POST', body: JSON.stringify(body) });
         go.disabled = false;
         if (!res.ok) { say(card, detail(res)); return; }
         if (window.Auth && Auth.updateUser) Auth.updateUser({ ...(Auth.getUser() || {}), username });
         burst(go);
-        uploadPhoto();
         closeGate();
         load();
       });
       setTimeout(() => (r.data.username ? form.month : form.username).focus(), 80);
     } else if (kind === 'parent') {
-      card.innerHTML = `
-        <h2 id="crewGateTitle" class="crew-card-name">${esc(t('crew.parentTitle'))}</h2>
-        <p class="crew-card-sub">${esc(t(r.data.has_parent ? 'crew.parentAsk' : 'crew.parentLink'))}</p>
-        <div class="crew-actions">
-          ${r.data.has_parent ? '' : `<button class="crew-cheer" type="button" data-act="family">${esc(t('crew.parentLinkBtn'))}</button>`}
-          <button class="crew-chat" type="button" data-act="again">${esc(t('crew.checkAgain'))}</button>
-        </div>`;
-      card.querySelector('[data-act="family"]')?.addEventListener('click', () => window.AccountUI && AccountUI.open('setFamily'));
-      card.querySelector('[data-act="again"]').addEventListener('click', () => load());
+      parentGate(card, r.data);
     } else if (kind === 'role') {
       card.innerHTML = `
         <h2 id="crewGateTitle" class="crew-card-name">${esc(t('crew.roleTitle'))}</h2>
@@ -846,13 +1014,95 @@ const Crew = (() => {
     }
   }
 
+  // Under 14, Friends waits for a parent (decision 1). The child types a
+  // parent's email; the parent gets a link; this card shows the code they type
+  // there. The card checks every few seconds and opens Friends on its own the
+  // moment the parent says yes. A linked parent with Climby can still allow it
+  // from Family, so that way stays one tap away.
+  function parentGate(card, info) {
+    clearInterval(parentPoll);
+    const check = info.check || { status: 'none' };
+    const family = `<button class="crew-link" type="button" data-act="family">${esc(t(info.has_parent ? 'crew.parentInApp' : 'crew.parentHasClimby'))}</button>`;
+    if (check.status === 'pending') {
+      const digits = String(check.code || '').split('').map(d => `<span>${esc(d)}</span>`).join('');
+      card.innerHTML = `
+        <h2 id="crewGateTitle" class="crew-card-name">${esc(t('crew.parentCodeTitle'))}</h2>
+        <p class="crew-card-sub">${esc(t('crew.parentCodeSub', { email: check.email || '' }))}</p>
+        <p class="crew-code" role="img" aria-label="${esc(t('crew.parentCodeAria', { code: String(check.code || '').split('').join(' ') }))}">${digits}</p>
+        <p class="crew-wait" role="status"><span class="crew-wait-dot" aria-hidden="true"></span>${esc(t('crew.parentWaiting'))}</p>
+        <div class="crew-more">
+          <button class="crew-link" type="button" data-act="other">${esc(t('crew.parentOther'))}</button>
+          ${family}
+        </div>`;
+      card.querySelector('[data-act="other"]').addEventListener('click', async e => {
+        e.currentTarget.disabled = true;
+        await api('/parent-check', { method: 'DELETE' });
+        parentGate(card, { ...info, check: { status: 'none' } });
+      });
+      parentPoll = setInterval(async () => {
+        if (!card.isConnected) { clearInterval(parentPoll); return; }
+        if (document.visibilityState !== 'visible') return;
+        const r = await api('/parent-check');
+        if (!r.ok || !card.isConnected) return;
+        if (r.data.status === 'allowed') { clearInterval(parentPoll); load(); }
+        else if (r.data.status === 'none') parentGate(card, { ...info, check: r.data });
+      }, 5000);
+      setTimeout(() => card.querySelector('[data-act="other"]').focus(), 80);
+    } else {
+      card.innerHTML = `
+        <h2 id="crewGateTitle" class="crew-card-name">${esc(t('crew.parentTitle'))}</h2>
+        <p class="crew-card-sub">${esc(t('crew.parentEmailSub'))}</p>
+        <form class="crew-setup" novalidate>
+          <label class="crew-field"><span>${esc(t('crew.parentEmailLabel'))}</span>
+            <input class="crew-input" name="email" type="email" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" required>
+            <small>${esc(t('crew.parentEmailHint'))}</small></label>
+          <button class="crew-cheer crew-go" type="submit">${esc(t('crew.parentSend'))}</button>
+          <p class="crew-card-msg" role="alert"></p>
+        </form>
+        <div class="crew-more">${family}</div>`;
+      const form = card.querySelector('form');
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        const email = form.email.value.trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          form.email.setAttribute('aria-invalid', 'true');
+          say(card, t('crew.parentBadEmail'));
+          form.email.focus();
+          return;
+        }
+        form.email.removeAttribute('aria-invalid');
+        const go = form.querySelector('.crew-go');
+        go.disabled = true;
+        const lang = (window.I18n && I18n.get()) || 'bg';
+        const res = await api('/parent-check', { method: 'POST', body: JSON.stringify({ email, lang }) });
+        go.disabled = false;
+        if (!res.ok) { say(card, detail(res)); form.email.focus(); return; }
+        if (res.data.status === 'allowed') { load(); return; }
+        burst(go);
+        parentGate(card, { ...info, check: res.data });
+      });
+      setTimeout(() => form.email.focus(), 80);
+    }
+    card.querySelector('[data-act="family"]').addEventListener('click', () => window.AccountUI && AccountUI.open('setFamily'));
+  }
+
   // ---------------------------------------------------------------- the rest of the app
-  // The photo from Settings is the one friends see.
+  // The photo from Settings is the one friends see — but only once the
+  // student has switched on "Show my photo to friends" (PRI-02). Until then it
+  // never leaves the device. null: not known yet for this account.
+  let photoShared = null;
+  async function photoIsShared() {
+    if (photoShared === null) {
+      const r = await api('/crew');
+      photoShared = !!(r.ok && r.data && r.data.me && r.data.me.share_photo);
+    }
+    return photoShared;
+  }
   async function uploadPhoto() {
     if (!window.Auth || !Auth.isLoggedIn() || !window.ProfilePhoto) return;
     const photo = safePhoto(ProfilePhoto.get());
-    if (photo) await api('/crew/avatar', { method: 'POST', body: JSON.stringify({ data: photo }) });
-    else await api('/crew/avatar', { method: 'DELETE' });
+    if (!photo) { await api('/crew/avatar', { method: 'DELETE' }); return; }
+    if (await photoIsShared()) await api('/crew/avatar', { method: 'POST', body: JSON.stringify({ data: photo }) });
   }
 
   // A focus session running: friends see it glow. A heartbeat every minute;
@@ -892,7 +1142,7 @@ const Crew = (() => {
       else { stopHeadlines(); if ($('crewCardWrap')) closeCard(); }
     });
     window.addEventListener('climby:lang-changed', () => { if (visible()) shown(); });
-    window.addEventListener('climby:auth-changed', () => { if (visible()) shown(); });
+    window.addEventListener('climby:auth-changed', () => { photoShared = null; if (visible()) shown(); });
     window.addEventListener('climby:photo-changed', () => {
       uploadPhoto().then(() => { if (visible()) shown(); });
     });
@@ -905,7 +1155,7 @@ const Crew = (() => {
     let resizeTimer = 0;
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => { if (visible() && data) render(data); }, 250);
+      resizeTimer = setTimeout(() => { if (visible() && data) { render(data); fitHeadline(); } }, 250);
     });
     if (!$('view-crew').classList.contains('hidden')) shown();
   }

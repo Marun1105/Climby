@@ -158,6 +158,11 @@ const Classes = (() => {
 
     const ident = _el('div', 'cls-student-ident');
     ident.appendChild(_el('span', 'cls-student-name', student.display_name));
+    // UI-16: "studied this week" at a glance, down a list of thirty names
+    if ((student.focus_days_7d || 0) > 0) {
+      const week = _el('span', 'cls-week', t('classes.studiedWeek'));
+      ident.appendChild(week);
+    }
     if (student.tasks_overdue > 0) {
       ident.appendChild(_el('span', 'cls-flag',
         _plural(student.tasks_overdue, 'classes.overdueOne', 'classes.overdueMany')));
@@ -479,6 +484,8 @@ const Classes = (() => {
     });
     $('classesLoginBtn').addEventListener('click', () => { AccountUI.close(); Auth.openEntryGate(); });
     window.addEventListener('climby:auth-changed', updateGate);
+    // the teacher's home (UI-16) reads fresh numbers each time it is opened
+    window.addEventListener('climby:view-shown', e => { if (e.detail && e.detail.view === 'myclasses') updateGate(); });
     window.addEventListener('climby:settings-opened', () => {
       if (document.getElementById('setClass')?.classList.contains('hidden')) return;
       updateGate();

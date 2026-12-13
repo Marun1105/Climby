@@ -5,15 +5,20 @@ const Scanner = (() => {
   const $ = id => document.getElementById(id);
   let cvReady = false;
 
-  // opencv.js вика тази функция, когато е готово (виж <script onload> в index.html)
+  // OpenCV arrives on demand (lazy.js, UI-03): asked for when the camera
+  // opens or a picture comes in. Until it is ready the scanner still works,
+  // with the whole frame as the page; cvArrived settles once it is.
+  let markCvReady;
+  const cvArrived = new Promise(resolve => { markCvReady = resolve; });
   function onCvReady() {
-    if (window.cv && cv.getBuildInformation) {
-      cvReady = true;
-    } else if (window.cv) {
-      cv['onRuntimeInitialized'] = () => { cvReady = true; };
-    }
+    const ready = () => { cvReady = true; markCvReady(); };
+    if (window.cv && cv.getBuildInformation) ready();
+    else if (window.cv) cv['onRuntimeInitialized'] = ready;
   }
-  window.onCvReady = onCvReady;
+  function needCv() {
+    if (cvReady || !window.Lazy) return;
+    Lazy.load('opencv').then(onCvReady).catch(() => { /* whole-frame crop it is */ });
+  }
 
   // ---------- състояние ----------
   const pages = []; // { dataUrl } за всяка потвърдена страница, в реда на добавяне
@@ -70,20 +75,27 @@ const Scanner = (() => {
   let starting = null;        // висящото искане, докато трае
   let wantCamera = false;     // дали визьорът още иска потока, когато той най-сетне пристигне
 
-  // Копчето за камерата казва само, че тук камера няма — вместо да отваря цял
-  // екран със същите три възможности, които вече се виждат отзад.
+  // Without a camera (none, or access refused) the camera card does not go
+  // grey and dead: it becomes the way in that does work here, a photo from
+  // this computer (UI-08, A11Y-07). Paste and drop still work too.
   function markCameraUnavailable() {
     const btn = document.getElementById('entryCameraBtn');
     if (!btn) return;
-    btn.disabled = true;
-    btn.classList.add('entry-choice-off');
-    const hint = btn.querySelector('.entry-choice-hint');
-    if (hint) {
+    btn.dataset.mode = 'file';
+    const swap = (sel, key) => {
+      const el = btn.querySelector(sel);
+      if (!el) return;
       // Ключът се СМЕНЯ, а не се маха: махнеш ли го, надписът застива на езика,
       // на който е бил в този миг, и смяната на езика после го подминава.
-      hint.setAttribute('data-i18n', 'entry.cameraNone');
-      hint.textContent = window.t ? t('entry.cameraNone') : 'Тук няма камера.';
-    }
+      el.setAttribute('data-i18n', key);
+      el.textContent = window.t ? t(key) : el.textContent;
+    };
+    // On a phone the big "Photograph your homework" stays: there the file
+    // chooser itself offers the camera, so the promise still holds.
+    swap('.entry-choice-title:not(.entry-touch-only)', 'entry.fileTitle');
+    swap('.entry-choice-hint:not(.entry-touch-only)', 'entry.fileHint');
+    const icon = btn.querySelector('.entry-choice-icon');
+    if (icon) icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m4 17.5 4.4-4.4a2 2 0 0 1 2.8 0l2.8 2.8"/><path d="m13.4 14.8 1.8-1.8a2 2 0 0 1 2.8 0L20.5 15.5"/></svg>';
   }
 
   function showStage(id) {
@@ -139,6 +151,7 @@ const Scanner = (() => {
   // ---------- камера ----------
   async function start() {
     wantCamera = true;
+    needCv();
     if (stream) return;              // вече върви
     if (starting) return starting;   // камерата вече е поискана — чакаме същия отговор
     starting = openCamera();
@@ -421,6 +434,7 @@ const Scanner = (() => {
   // филтрите трябва да важат и за трите пътя, а два екземпляра се разминават тихо.
   function loadIntoAdjust(dataUrl) {
     cameFrom = 'entryStage';
+    needCv();
     // A picture that did not come from the camera does not need it. Pasted or
     // dropped while the viewfinder was open, the camera used to stay on behind
     // the crop screen, light and all.
@@ -467,6 +481,8 @@ const Scanner = (() => {
     const tag = (e.target && e.target.tagName) || '';
     if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
     const items = (e.clipboardData && e.clipboardData.files) || [];
+    // decision 8: a picture from a guest goes nowhere; offer the sign-in instead
+    if (items.length && window.Auth && !Auth.isLoggedIn()) { e.preventDefault(); Auth.openEntryGate(); return; }
     for (const file of items) {
       if (acceptImageFile(file)) { e.preventDefault(); return; }
     }
@@ -474,6 +490,11 @@ const Scanner = (() => {
 
   function handleDrop(e) {
     const files = (e.dataTransfer && e.dataTransfer.files) || [];
+    if (window.Auth && !Auth.isLoggedIn()) {
+      document.body.classList.remove('is-dragging-file');
+      Auth.openEntryGate();
+      return;
+    }
     for (const file of files) {
       if (acceptImageFile(file)) { e.preventDefault(); break; }
     }
@@ -587,11 +608,25 @@ const Scanner = (() => {
     $('adjustImg').src = rawCanvas.toDataURL('image/jpeg', PREVIEW_QUALITY);
     showStage('adjustStage');
 
+    cornersTouched = false;
+    const shown = ++adjustShown;
     requestAnimationFrame(() => {
       dispRect = computeDispRect();
       setCorners(detectCorners(rawCanvas));
     });
+    // OpenCV still on its way: the whole frame stands in, and the moment it
+    // arrives the page is found, unless the person has already moved a corner.
+    if (!cvReady) {
+      cvArrived.then(() => {
+        if (shown === adjustShown && stage === 'adjustStage' && !cornersTouched) {
+          dispRect = computeDispRect();
+          setCorners(detectCorners(rawCanvas));
+        }
+      });
+    }
   }
+  let adjustShown = 0;
+  let cornersTouched = false;
 
   function setCorners(naturalCorners) {
     screenCorners = {
@@ -619,6 +654,7 @@ const Scanner = (() => {
     const handle = $(handleId);
     handle.addEventListener('pointerdown', e => {
       e.preventDefault();
+      cornersTouched = true;
       handle.setPointerCapture(e.pointerId);
       const wrap = $('adjustWrap');
       const startPt = { ...screenCorners[key] }; // откъде тръгна ъгълът, ако жестът бъде прекъснат
@@ -650,6 +686,38 @@ const Scanner = (() => {
       handle.addEventListener('pointermove', onMove);
       handle.addEventListener('pointerup', onEnd);
       handle.addEventListener('pointercancel', onEnd);
+    });
+  }
+
+  // Dragging was the only way to move a corner (A11Y-06). Each corner is a
+  // button with its own name; arrow keys move it 1 % of the photo, Shift+arrow
+  // 5 %, and a screen reader hears where it ended up.
+  let saidTimer = null;
+  function makeNudgeable(handleId, key) {
+    const handle = $(handleId);
+    const STEP = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    handle.addEventListener('keydown', e => {
+      const dir = STEP[e.key];
+      if (!dir) return;
+      e.preventDefault();
+      cornersTouched = true;
+      const rect = $('adjustWrap').getBoundingClientRect();
+      const pct = e.shiftKey ? 0.05 : 0.01;
+      const pt = screenCorners[key];
+      screenCorners[key] = {
+        x: Math.max(0, Math.min(rect.width, pt.x + dir[0] * pct * rect.width)),
+        y: Math.max(0, Math.min(rect.height, pt.y + dir[1] * pct * rect.height)),
+      };
+      renderAdjustOverlay();
+      clearTimeout(saidTimer);
+      saidTimer = setTimeout(() => {
+        const now = screenCorners[key];
+        $('adjustSaid').textContent = t('scanner.cornerAt', {
+          corner: handle.getAttribute('aria-label'),
+          x: Math.round(100 * now.x / rect.width),
+          y: Math.round(100 * now.y / rect.height),
+        });
+      }, 250);
     });
   }
 
@@ -850,6 +918,13 @@ const Scanner = (() => {
     makeDraggable('cornerTR', 'tr');
     makeDraggable('cornerBR', 'br');
     makeDraggable('cornerBL', 'bl');
+    ['TL', 'TR', 'BR', 'BL'].forEach(k => makeNudgeable(`corner${k}`, k.toLowerCase()));
+    $('adjustWholeBtn').addEventListener('click', () => {
+      const rect = $('adjustWrap').getBoundingClientRect();
+      screenCorners = { tl: { x: 0, y: 0 }, tr: { x: rect.width, y: 0 },
+                        br: { x: rect.width, y: rect.height }, bl: { x: 0, y: rect.height } };
+      renderAdjustOverlay();
+    });
     $('adjustAutoBtn').addEventListener('click', () => setCorners(detectCorners($('capture'))));
     $('adjustConfirmBtn').addEventListener('click', confirmAdjust);
     $('adjustRetakeBtn').addEventListener('click', backToCamera);
@@ -867,10 +942,12 @@ const Scanner = (() => {
     // пак, но само ако сме на визьора — иначе бихме изхвърлили започнато изрязване.
     // Трите пътя до снимка. Камерата се отваря чак тук, при натиснато копче —
     // не при отваряне на раздела, както беше досега.
-    $('entryCameraBtn').addEventListener('click', () => {
+    $('entryCameraBtn').addEventListener('click', e => {
+      if (e.currentTarget.dataset.mode === 'file') { $('uploadInput').click(); return; }
       showStage('cameraStage');
       start();
     });
+    $('entryChooseFile').addEventListener('click', () => $('uploadInput').click());
     $('entryPhoneBtn').addEventListener('click', () => {
       // Картата Е копчето за свързване — затова вика направо самото действие,
       // вместо да натиска второ копче някъде по-долу на екрана.

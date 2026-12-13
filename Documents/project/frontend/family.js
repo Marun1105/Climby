@@ -102,15 +102,32 @@ const Family = (() => {
       t('family.confirmUnlinkWhy'),
       () => api(`/family/students/${s.student_id}`, { method: 'DELETE' }).then(render, render));
 
+    // One sentence first (UI-16): what the week looked like, in words a
+    // parent can bring to dinner. Numbers below it for whoever wants them.
+    const line = document.createElement('p');
+    line.className = 'family-week-line';
+    const days = s.focus_days_7d || 0;
+    if (s.focus_minutes_7d > 0 && days > 0) {
+      line.textContent = t(days === 1 ? 'family.weekLineOneDay' : 'family.weekLine',
+        { name: s.display_name, min: s.focus_minutes_7d, days });
+    } else if (s.tasks_done > 0) {
+      line.textContent = t('family.weekDoneOnly', { name: s.display_name, n: s.tasks_done });
+    } else {
+      line.textContent = t('family.weekQuiet');
+    }
+
     const stats = document.createElement('div');
     stats.className = 'family-stats';
     stats.appendChild(statCell(t('family.tasksDone'), s.tasks_done));
     stats.appendChild(statCell(t('family.tasksPending'), s.tasks_pending));
-    stats.appendChild(statCell(t('family.tasksOverdue'), s.tasks_overdue, s.tasks_overdue > 0 ? 'warn' : ''));
+    // Overdue in the same grey as the rest (UI-16): red read as a verdict,
+    // and a verdict invites punishment, not a conversation.
+    stats.appendChild(statCell(t('family.tasksOverdue'), s.tasks_overdue));
     stats.appendChild(statCell(t('family.focusWeek'), t('family.minutesShort', { n: s.focus_minutes_7d })));
     stats.appendChild(statCell(t('family.streak'), s.focus_streak_days));
 
     card.appendChild(head);
+    card.appendChild(line);
     card.appendChild(stats);
     return card;
   }
@@ -337,7 +354,15 @@ const Family = (() => {
     const phone = $('familyPhoneInput').value.trim();
     if (!phone) return;
     try {
-      await api('/auth/phone', { method: 'POST', body: JSON.stringify({ phone }) });
+      const data = await api('/auth/phone', { method: 'POST', body: JSON.stringify({ phone }) });
+      // The number is already the verified one: no SMS went out, so there is
+      // no code to type.
+      if (data && data.already_verified) {
+        $('familyPhoneForm').classList.add('hidden');
+        $('familyPhoneCodeForm').classList.add('hidden');
+        phoneMsg(t('family.phoneDone'));
+        return;
+      }
       $('familyPhoneCodeForm').classList.remove('hidden');
       $('familyPhoneCode').focus();
       phoneMsg(t('family.phoneSent'));
@@ -400,6 +425,8 @@ const Family = (() => {
     // A double click made two codes, and the first one shown was already dead.
     $('familyInviteBtn').addEventListener('click', () => Net.guardClick($('familyInviteBtn'), handleInvite));
     window.addEventListener('climby:auth-changed', updateGate);
+    // the parent's home (UI-16) reads fresh numbers each time it is opened
+    window.addEventListener('climby:view-shown', e => { if (e.detail && e.detail.view === 'week') updateGate(); });
     window.addEventListener('climby:lang-changed', () => { if (Auth.isLoggedIn()) render(); });
     window.addEventListener('climby:settings-opened', () => {
       if (document.getElementById('setFamily')?.classList.contains('hidden')) return;

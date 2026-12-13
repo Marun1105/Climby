@@ -2,9 +2,9 @@
 
 > The code lives in [`Documents/project/`](Documents/project/).
 
-**Climb your way to success.**
+**Your way.**
 
-Climby is a study app for students aged 12 to 18, and for anyone who finds it
+Climby is a study app for students in grades 1 to 12, and for anyone who finds it
 hard to stay with their homework. Photograph a problem from the textbook and
 ClimbAI works through it with you, step by step, until it makes sense. Around it
 sit the things a study evening actually needs: a list of what is due, a quiet
@@ -40,13 +40,13 @@ The app is in Bulgarian and English and installs on Windows.
 ## How ClimbAI answers a photographed page
 
 A page of handwritten Bulgarian geometry is hard to read and harder to solve.
-The fast model that carries the conversation could do neither; the strongest
-model could do both, but is too slow and too expensive to run on every reply.
-So the two are split:
+The model that carries the conversation is quick but reads a photo less
+carefully; the strongest model reads it well, but is too slow and too expensive
+to run on every reply. So the two are split:
 
 ```
-photos ──▶ Opus 5 reads the page, once ──▶ stored as a "brief" ──▶ Haiku 4.5 tutors from it
-typed  ──▶ Haiku 4.5, with Opus on call as an advisor, at most once per message
+photos ──▶ Opus 5 reads the page, once ──▶ stored as a "brief" ──▶ Sonnet 5.5 tutors from it
+typed  ──▶ Sonnet 5.5, with Opus on call as an advisor, at most once per message
 ```
 
 1. **The first question** sends the photographs. Opus 5 writes down everything on
@@ -84,7 +84,7 @@ in [`docs/superpowers/specs/2026-09-29-study-relay-design.md`](Documents/project
 - **Your phone.** Show a QR code to the phone once, confirm that both screens
   show the same code, and from then on every photo taken on the phone appears
   on the computer by itself. The phone's key can upload a photo and nothing else.
-- **Past exam papers.** The national exams (НВО, матура) from past years, already
+- **Past exam papers.** The grade-7 НВО maths papers from 2016 to 2026, already
   photographed. Pick the year and the page; name the problem; ask.
 
 Or paste a screenshot (Ctrl+V), or drop an image on the screen.
@@ -126,7 +126,8 @@ This is an app for young people, so the lines are drawn deliberately and in one 
 - **One exception, for seconds:** a photo from a linked phone sits in the database
   until the computer collects it — usually a second or two, ten minutes at most.
 - **The presence camera uploads nothing.** "Is there a face in front of the
-  screen" is decided entirely in the browser. It counts attention, not emotion.
+  screen" is decided entirely in the browser. It checks only whether someone is
+  at the desk, never attention or emotion.
 - **Parents and teachers see numbers, not content.** How many tasks, how many
   minutes, how many days in a row. Never what a problem said or what was asked.
 - **No trackers, no advertising.** The only things stored in the browser are the
@@ -145,8 +146,9 @@ whole point.
 - **Backend:** FastAPI + SQLAlchemy. Postgres (Neon) in production, SQLite locally.
 - **Frontend:** plain HTML, CSS and JavaScript — no framework, no build step.
 - **Desktop:** Electron + electron-builder, updates through GitHub Releases.
-- **AI:** Anthropic Claude — Opus 5 reads photographed pages and advises; Haiku 4.5
-  tutors, plans and splits tasks. See `relay.py`.
+- **AI:** Anthropic Claude — Opus 5 reads photographed pages and advises; Sonnet 5.5
+  tutors (`TUTOR_MODEL` overrides it); Haiku 4.5 plans and splits tasks. See
+  `relay.py` and `planner.py`.
 
 ### Running locally
 
@@ -163,7 +165,9 @@ Environment variables: `ANTHROPIC_API_KEY` and `JWT_SECRET` are required.
 Optional: `DATABASE_URL` (otherwise SQLite), `RESEND_API_KEY` and `RESEND_FROM`
 (email), `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (Google sign-in),
 `TWILIO_*` (SMS), `PAPERS_CACHE_DIR`, `AI_DAILY_TOKEN_CAP` (the whole app's daily
-AI budget in tokens; default 3,000,000, 0 for none).
+AI budget in tokens; default 3,000,000, 0 for none), `SUPPORT_INBOX` (where problem
+reports go), `ADMIN_STATS_KEY` (24+ characters; turns on `/admin/stats`),
+`CORS_EXTRA_ORIGINS` (a web address allowed to call the API besides the desktop app).
 
 `python seed_demo_accounts.py` makes a student, a parent and a teacher account on
 the local database, so every screen can be opened without registering.
@@ -195,7 +199,9 @@ worker caching every local script, and the backend address pointing at productio
 **Pushing to `main` deploys the backend** through the GitHub Action in
 `.github/workflows/deploy-backend.yml`. A build can take several minutes; the old
 version keeps serving until the new one is ready. Unfinished work belongs on a
-branch. `/healthz` reports the database and the day's AI usage.
+branch. `/healthz` publicly reports only that the server and database are up, the build
+and whether a setting is missing; the day's AI usage, sign-ups and mail delivery
+are at `/admin/stats` with the `X-Admin-Key` header.
 
 The desktop app is a separate step — see [`desktop/RELEASE.md`](Documents/project/desktop/RELEASE.md):
 bump the version in `desktop/package.json`, build, confirm `latest.yml` describes

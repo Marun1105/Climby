@@ -125,12 +125,14 @@ const Theme = (() => {
     return '#' + a.map((c, i) => Math.round(c + (b[i] - c) * amount).toString(16).padStart(2, '0')).join('');
   }
   // A swatch is one colour; on a light page it needs to be dark enough to read
-  // as text and on a dark page light enough. Nudge it until it holds 4.5:1.
+  // as text and on a dark page light enough. Nudge it until it holds 4.5:1,
+  // on the page and on its own soft tint, where the subject pills sit.
   function accentVars(hex, base) {
     const page = base === 'dark' ? '#0c0c10' : '#ffffff';
     const toward = base === 'dark' ? '#ffffff' : '#000000';
+    const reads = c => contrast(c, page) >= 4.5 && contrast(c, mix(page, c, base === 'dark' ? 0.16 : 0.12)) >= 4.5;
     let accent = hex;
-    for (let i = 1; i <= 10 && contrast(accent, page) < 4.5; i++) accent = mix(hex, toward, i * 0.08);
+    for (let i = 1; i <= 12 && !reads(accent); i++) accent = mix(hex, toward, i * 0.08);
     const on = contrast(accent, '#0d0d10') >= contrast(accent, '#ffffff') ? '#0d0d10' : '#ffffff';
     const [r, g, b] = rgb(accent);
     return {
