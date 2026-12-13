@@ -935,6 +935,17 @@ const Crew = (() => {
   }
 
   let parentPoll = 0;
+  // The Friends gate is drawn when its data arrives, which can be while
+  // Settings (or another dialog) is open over it: focusing then pulled the
+  // keyboard out of the dialog. Only the screen the student is on takes focus.
+  function gateFocus(el) {
+    if (!el || !el.isConnected) return;
+    if (document.querySelector('.settings-overlay:not(.hidden), #ageGate:not(.hidden), #onboarding:not(.hidden)')) return;
+    const view = el.closest('.view');
+    if (view && view.classList.contains('hidden')) return;
+    el.focus();
+  }
+
   function closeGate() {
     clearInterval(parentPoll);
     const g = $('crewGate');
@@ -998,7 +1009,7 @@ const Crew = (() => {
         closeGate();
         load();
       });
-      setTimeout(() => (r.data.username ? (form.month || form.querySelector('.crew-go')) : form.username).focus(), 80);
+      setTimeout(() => gateFocus(r.data.username ? (form.month || form.querySelector('.crew-go')) : form.username), 80);
     } else if (kind === 'parent') {
       parentGate(card, r.data);
     } else if (kind === 'role') {
@@ -1047,7 +1058,7 @@ const Crew = (() => {
         if (r.data.status === 'allowed') { clearInterval(parentPoll); load(); }
         else if (r.data.status === 'none') parentGate(card, { ...info, check: r.data });
       }, 5000);
-      setTimeout(() => card.querySelector('[data-act="other"]').focus(), 80);
+      setTimeout(() => gateFocus(card.querySelector('[data-act="other"]')), 80);
     } else {
       card.innerHTML = `
         <h2 id="crewGateTitle" class="crew-card-name">${esc(t('crew.parentTitle'))}</h2>
@@ -1081,7 +1092,7 @@ const Crew = (() => {
         burst(go);
         parentGate(card, { ...info, check: res.data });
       });
-      setTimeout(() => form.email.focus(), 80);
+      setTimeout(() => gateFocus(form.email), 80);
     }
     card.querySelector('[data-act="family"]').addEventListener('click', () => window.AccountUI && AccountUI.open('setFamily'));
   }
