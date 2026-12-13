@@ -1,7 +1,7 @@
 {
   "name": "climby",
   "productName": "Climby",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Climby — your way",
   "author": "Martin Hristov",
   "license": "UNLICENSED",
@@ -42,7 +42,7 @@
       {
         "provider": "github",
         "owner": "Marun1105",
-        "repo": "my-project",
+        "repo": "Climby",
         "releaseType": "release"
       }
     ],

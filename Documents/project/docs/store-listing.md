@@ -10,8 +10,8 @@ pages, in the order it asks. Screenshots are in `docs/store/` once captured
 |---|---|
 | Category | Education |
 | Subcategory | Tools & reference |
-| Privacy policy URL | https://marun1105.github.io/my-project/privacy.html |
-| Website | https://marun1105.github.io/my-project/ |
+| Privacy policy URL | https://marun1105.github.io/Climby/privacy.html |
+| Website | https://marun1105.github.io/Climby/ |
 | Support contact | martin.hr.original11@gmail.com |
 | Pricing | Free |
 | Markets | Bulgaria first; then all markets (the app is in English) |

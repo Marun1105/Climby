@@ -965,17 +965,17 @@ const Crew = (() => {
       const suggestion = (r.data.username || u.username || (u.display_name || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '')).slice(0, 20);
       card.innerHTML = `
         <h2 id="crewGateTitle" class="crew-card-name">${esc(t('crew.setupTitle'))}</h2>
-        <p class="crew-card-sub">${esc(t('crew.setupSub'))}</p>
+        <p class="crew-card-sub">${esc(t(known ? 'crew.setupSubName' : 'crew.setupSub'))}</p>
         <form class="crew-setup" novalidate>
           <label class="crew-field"><span>${esc(t('crew.setupUsername'))}</span>
             <span class="crew-at"><b>@</b><input name="username" maxlength="20" autocomplete="off" autocapitalize="none" spellcheck="false" value="${esc(suggestion)}"${r.data.username ? ' readonly' : ''} required></span>
             <small>${esc(t(r.data.username ? 'crew.setupUsernameKept' : 'crew.setupUsernameHint'))}</small></label>
-          <div class="crew-field"${known ? ' hidden' : ''}><span>${esc(t('crew.setupBirth'))}</span>
+          ${known ? '' : `<div class="crew-field"><span>${esc(t('crew.setupBirth'))}</span>
             <span class="crew-row">
               <select name="month" aria-label="${esc(t('crew.setupMonth'))}"><option value="">${esc(t('crew.setupMonth'))}</option>${months.map((m, i) => `<option value="${i + 1}">${esc(m)}</option>`).join('')}</select>
               <select name="year" aria-label="${esc(t('crew.setupYear'))}"><option value="">${esc(t('crew.setupYear'))}</option>${years.map(y => `<option value="${y}">${y}</option>`).join('')}</select>
             </span>
-            <small>${esc(t('crew.setupBirthHint'))}</small></div>
+            <small>${esc(t('crew.setupBirthHint'))}</small></div>`}
           <button class="crew-cheer crew-go" type="submit">${esc(t('crew.setupGo'))}</button>
           <p class="crew-card-msg" role="alert"></p>
         </form>`;
@@ -983,7 +983,7 @@ const Crew = (() => {
       form.addEventListener('submit', async e => {
         e.preventDefault();
         const username = form.username.value.trim().replace(/^@/, '').toLowerCase();
-        const month = Number(form.month.value), yearV = Number(form.year.value);
+        const month = known ? 0 : Number(form.month.value), yearV = known ? 0 : Number(form.year.value);
         // an account that has a username keeps it (it may be how they sign in)
         if (!r.data.username && (!/^[a-z0-9][a-z0-9._]{1,18}[a-z0-9]$/.test(username) || username.includes('..'))) { say(card, t('crew.setupBadName')); return; }
         if (!known && (!month || !yearV)) { say(card, t('crew.setupNeedBirth')); return; }
@@ -998,7 +998,7 @@ const Crew = (() => {
         closeGate();
         load();
       });
-      setTimeout(() => (r.data.username ? form.month : form.username).focus(), 80);
+      setTimeout(() => (r.data.username ? (form.month || form.querySelector('.crew-go')) : form.username).focus(), 80);
     } else if (kind === 'parent') {
       parentGate(card, r.data);
     } else if (kind === 'role') {
