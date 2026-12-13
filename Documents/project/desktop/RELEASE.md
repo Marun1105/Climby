@@ -94,7 +94,7 @@ This builds and uploads everything by itself, tagged `vX.Y.Z`.
 
 ### Option B — by hand
 
-1. Open https://github.com/Marun1105/my-project/releases → **Draft a new release**.
+1. Open https://github.com/Marun1105/Climby/releases → **Draft a new release**.
 2. **Tag:** `vX.Y.Z` (the letter `v` + the number from `package.json`).
 3. Drag in **all of** these: `Climby-Setup-X.Y.Z.exe`,
    `Climby-Setup-X.Y.Z.exe.blockmap`, `latest.yml`, and — if you built Linux —
@@ -165,7 +165,7 @@ three values into `package.json` → `build.appx`:
 | Package/Properties/PublisherDisplayName | `publisherDisplayName` |
 
 They must match character for character or the upload is rejected. The Store
-also needs a privacy policy URL: https://marun1105.github.io/my-project/privacy.html.
+also needs a privacy policy URL: https://marun1105.github.io/Climby/privacy.html.
 
 **Each release:** `npm run dist:store`, then upload
 `dist/Climby-X.Y.Z-store.appx` in Partner Center → Packages. The package is
@@ -252,7 +252,7 @@ tables, restores, and prints the rows per table and the time taken. Compare
 
 > Hi! There's a new version of Climby. This once you have to install it by
 > hand — only this once. Download `Climby-Setup-X.Y.Z.exe` from
-> https://github.com/Marun1105/my-project/releases
+> https://github.com/Marun1105/Climby/releases
 > and run it. It installs over the old one; nothing is lost.
 >
 > Windows may show a blue "Windows protected your PC" screen — that's because

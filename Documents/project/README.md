@@ -103,7 +103,7 @@ everything Climby keeps about you, and deleting the account for good.
 
 ## Installing
 
-1. Download `Climby-Setup-X.Y.Z.exe` from [Releases](https://github.com/Marun1105/my-project/releases).
+1. Download `Climby-Setup-X.Y.Z.exe` from [Releases](https://github.com/Marun1105/Climby/releases).
 2. Run it.
 
 Windows may show a blue **"Windows protected your PC"** screen — the app has no
