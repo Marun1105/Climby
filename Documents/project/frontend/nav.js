@@ -13,8 +13,9 @@ const Nav = (() => {
   function activate(view, record = 'push') {
     if (record !== 'none') {
       const at = history.state && history.state.view;
-      if (record === 'replace' || at === view) history.replaceState({ view }, '', '#' + view);
-      else history.pushState({ view }, '', '#' + view);
+      const depth = (history.state && history.state.depth) || 0;
+      if (record === 'replace' || at === view) history.replaceState({ view, depth }, '', '#' + view);
+      else history.pushState({ view, depth: depth + 1 }, '', '#' + view);
     }
     document.querySelectorAll('.view').forEach(el => {
       el.classList.toggle('hidden', el.id !== `view-${view}`);
@@ -25,6 +26,7 @@ const Nav = (() => {
     document.querySelectorAll('.nav-group').forEach(group => {
       group.classList.toggle('expanded', !!group.querySelector(`.nav-link[data-view="${view}"]`));
     });
+    document.querySelectorAll('[data-nav-back]').forEach(b => b.classList.toggle('hidden', view === home()));
     announce(view, record === 'push');
     window.dispatchEvent(new CustomEvent('climby:view-shown', { detail: { view } }));
   }
@@ -63,6 +65,32 @@ const Nav = (() => {
   function skipToContent() {
     const target = heading(currentView());
     if (target) { target.focus(); target.scrollIntoView({ block: 'start' }); }
+  }
+
+  // The Back button. With a screen of ours behind this one it is the same as the
+  // browser's own back; opened straight on this screen, it goes home instead of
+  // leaving the app.
+  function back() {
+    if (history.state && history.state.depth > 0) history.back();
+    else activate(home(), 'replace');
+  }
+
+  // Hiding the menu on a wide window; remembered on this device. On a phone the
+  // menu is a drawer and has its own button.
+  const HIDDEN_KEY = 'climby-menu-hidden';
+  function hideMenu(hidden) {
+    document.documentElement.classList.toggle('menu-hidden', hidden);
+    try { localStorage.setItem(HIDDEN_KEY, hidden ? '1' : '0'); } catch { /* not remembered */ }
+    labelMenuButton();
+  }
+  function labelMenuButton() {
+    const btn = document.getElementById('menuHide');
+    if (!btn) return;
+    const hidden = document.documentElement.classList.contains('menu-hidden');
+    const label = t(hidden ? 'menu.show' : 'menu.hide');
+    btn.setAttribute('aria-expanded', hidden ? 'false' : 'true');
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
   }
 
   function openSidebar() {
@@ -130,15 +158,15 @@ const Nav = (() => {
   function initHistory() {
     const fromUrl = (location.hash || '').replace(/^#/, '');
     const start = knownView(fromUrl) ? fromUrl : home();
-    history.replaceState({ view: start }, '', '#' + start);
-    if (start !== currentView()) activate(start, 'none');
+    history.replaceState({ view: start, depth: (history.state && history.state.depth) || 0 }, '', '#' + start);
+    activate(start, 'none');
 
     window.addEventListener('popstate', e => {
       // Отвореното странично меню е "над" екрана: назад първо затваря него.
       const sidebar = document.getElementById('sidebar');
       if (sidebar && sidebar.classList.contains('open')) {
         closeSidebar();
-        history.pushState({ view: currentView() }, '', '#' + currentView());
+        history.pushState({ view: currentView(), depth: ((history.state && history.state.depth) || 0) + 1 }, '', '#' + currentView());
         return;
       }
       const view = (e.state && e.state.view) || home();
@@ -151,7 +179,7 @@ const Nav = (() => {
     initHistory();
     announce(currentView(), false);
     window.addEventListener('climby:auth-changed', applyRole);
-    window.addEventListener('climby:lang-changed', () => { document.title = title(currentView()); });
+    window.addEventListener('climby:lang-changed', () => { document.title = title(currentView()); labelMenuButton(); });
     const skip = document.getElementById('skipToContent');
     if (skip) skip.addEventListener('click', skipToContent);
 
@@ -199,6 +227,14 @@ const Nav = (() => {
       window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
     }
 
+    document.querySelectorAll('[data-nav-back]').forEach(btn => btn.addEventListener('click', back));
+    let menuHidden = false;
+    try { menuHidden = localStorage.getItem(HIDDEN_KEY) === '1'; } catch { /* shown */ }
+    if (menuHidden) document.documentElement.classList.add('menu-hidden');
+    labelMenuButton();
+    const menuHide = document.getElementById('menuHide');
+    if (menuHide) menuHide.addEventListener('click', () => hideMenu(!document.documentElement.classList.contains('menu-hidden')));
+
     const menuToggle = document.getElementById('menuToggle');
     if (menuToggle) menuToggle.addEventListener('click', openSidebar);
 
@@ -222,7 +258,7 @@ const Nav = (() => {
 
   document.addEventListener('DOMContentLoaded', init);
 
-  return { activate, openSidebar, closeSidebar, currentView };
+  return { activate, back, openSidebar, closeSidebar, currentView };
 })();
 
 window.Nav = Nav;

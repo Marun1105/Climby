@@ -1,0 +1,279 @@
+/* stage.css — the lit stage: the opening, the welcome, sign-in, and the light
+   that carries on into the app.
+
+   One idea holds it together: the logo is folded paper, and it unfolds into a
+   bird (media/climby-unfold.webm, cut from ClimbAI's own loop). The clip is on
+   black and is laid over the light with "screen", so only the paper shows.
+   The stage is always night, in every theme: the paper needs the dark. */
+
+.intro, .entry-gate {
+  --bg: #0a0618;
+  --bg-elevated: #150d2b;
+  --bg-sunken: #070412;
+  --border: rgba(196, 181, 253, 0.2);
+  --edge-light: rgba(255, 255, 255, 0.08);
+  --text: #f7f4ff;
+  --text-dim: #c3b9dc;
+  --text-faint: #a99fc6;
+  --accent: #8b4df0;
+  --accent-strong: #c4a1ff;
+  --accent-fg: #c9a8ff;
+  --accent-soft: rgba(139, 77, 240, 0.18);
+  --on-accent: #ffffff;
+  --danger: #ff8a8f;
+  --danger-soft: rgba(248, 81, 73, 0.14);
+  --success: #5fd98a;
+  --success-soft: rgba(46, 160, 67, 0.16);
+  --stage-violet: #7c3aed;
+  --stage-orchid: #d946ef;
+  --stage-blue: #2563eb;
+  color: var(--text);
+  color-scheme: dark;
+}
+
+/* ---------- the light ---------- */
+.intro, .entry-gate { background: var(--bg); }
+.stage-light { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+.stage-light i {
+  position: absolute;
+  width: 72vmax; height: 72vmax;
+  border-radius: 50%;
+  opacity: 0.5;
+  animation: stage-drift 22s ease-in-out infinite alternate;
+}
+.stage-light i:nth-child(1) { right: -14vmax; top: -22vmax; background: radial-gradient(closest-side, var(--stage-violet), transparent); }
+.stage-light i:nth-child(2) { right: 4vmax; bottom: -44vmax; background: radial-gradient(closest-side, var(--stage-orchid), transparent); opacity: 0.34; animation-duration: 28s; animation-direction: alternate-reverse; }
+.stage-light i:nth-child(3) { left: -34vmax; bottom: -30vmax; background: radial-gradient(closest-side, var(--stage-blue), transparent); opacity: 0.4; animation-duration: 34s; }
+@keyframes stage-drift { from { transform: translate3d(-4vmax, 2vmax, 0) scale(0.94); } to { transform: translate3d(5vmax, -3vmax, 0) scale(1.08); } }
+
+/* ---------- the paper bird ---------- */
+.paper-bird { position: relative; display: block; aspect-ratio: 1; mix-blend-mode: screen; }
+.paper-bird video, .paper-bird img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.paper-bird video { opacity: 0; transition: opacity 0.3s ease; }
+.paper-bird.is-playing video { opacity: 1; }
+.paper-bird.is-playing img { opacity: 0; }
+
+/* ---------- opening ---------- */
+.intro { display: none; }
+.intro-on .intro {
+  position: fixed; inset: 0; z-index: 3000;
+  display: grid; place-content: center; justify-items: center;
+  cursor: pointer;
+  /* if the script ever fails to take it away, it still leaves by itself */
+  animation: intro-failsafe 0.4s ease 6s forwards;
+}
+.intro-leaving .intro { opacity: 0; transition: opacity 0.5s ease; pointer-events: none; }
+.intro-leaving .intro .paper-bird { transform: scale(1.5); transition: transform 0.55s cubic-bezier(0.5, 0, 0.9, 0.4); }
+.intro .paper-bird { width: min(66vh, 86vw); margin-bottom: calc(min(66vh, 86vw) * -0.2); }
+.intro .paper-bird video { opacity: 1; }
+.intro-name {
+  font: 800 clamp(44px, 8vw, 84px)/1 var(--font-display);
+  letter-spacing: -0.03em;
+  text-shadow: 0 0 60px rgba(217, 70, 239, 0.75), 0 0 14px rgba(201, 168, 255, 0.45);
+  animation: intro-name 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) 1.15s both;
+}
+.intro-tag { margin-top: 12px; font-size: 17px; color: var(--text-dim); animation: intro-name 0.7s ease 1.5s both; }
+@keyframes intro-name { from { opacity: 0; transform: translateY(18px); filter: blur(10px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes intro-failsafe { to { opacity: 0; visibility: hidden; pointer-events: none; } }
+
+/* ---------- welcome ---------- */
+.entry-gate > :not(.stage-light):not(.welcome) { z-index: 2; }
+/* .welcome must not become a layer of its own (no z-index, transform or opacity
+   on it), or "screen" has nothing to blend with and the clip shows its black box. */
+.welcome {
+  position: relative;
+  max-width: 1160px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 24px;
+  align-items: center;
+  text-align: left;
+}
+.welcome-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; position: relative; z-index: 1; }
+.welcome-title { margin: 0; font-size: clamp(38px, 4.9vw, 66px); line-height: 1.03; letter-spacing: -0.03em; text-wrap: balance; }
+.welcome-sub { max-width: 30em; font-size: 18px; }
+.welcome-points { flex-direction: column; justify-content: flex-start; gap: 10px; margin: 2px 0 6px; }
+.welcome-points li { padding: 0; border: 0; background: none; font-size: 15px; gap: 11px; }
+.welcome-points svg { width: 20px; height: 20px; color: var(--accent-fg); }
+.welcome-cta {
+  margin-top: 4px;
+  color: #fff;
+  background: linear-gradient(100deg, #6d28d9, #8b3df0 45%, #b52bd1);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16) inset, 0 14px 50px -6px rgba(192, 60, 240, 0.7);
+}
+.welcome-cta:hover { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.24) inset, 0 18px 64px -4px rgba(217, 70, 239, 0.85); }
+.welcome-small { margin: -8px 0 0; font-size: 13px; }
+.welcome-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; }
+.welcome .auth-switch { margin: 0; }
+.welcome-guest { padding: 6px 0; }
+.welcome-art { display: grid; place-items: center; position: relative; mix-blend-mode: screen; pointer-events: none; }
+.welcome-art .paper-bird { width: min(50vw, 640px); margin: -40px -30px; animation: stage-float 9s ease-in-out infinite; }
+@keyframes stage-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -14px; } }
+
+/* First visit: the bird opens in the middle of the window, then glides to its
+   side and the words arrive. */
+.welcome.is-opening .welcome-art { animation: welcome-glide 2.7s both; }
+@keyframes welcome-glide {
+  0% { transform: translateX(calc(-50% - 12px)) scale(0.9); opacity: 0; animation-timing-function: ease-out; }
+  14% { opacity: 1; }
+  66% { transform: translateX(calc(-50% - 12px)) scale(1.12); animation-timing-function: cubic-bezier(0.6, 0, 0.15, 1); }
+  100% { transform: none; opacity: 1; }
+}
+.welcome.is-opening { --hold: 2000ms; }
+.welcome.is-in .welcome-word { animation-delay: calc(var(--hold, 0ms) + var(--i) * 80ms + 100ms); }
+.welcome-links { opacity: 0; --step: 4; }
+.welcome .welcome-links > * { opacity: 1; animation: none; }
+.welcome.is-in :is(.welcome-sub, .welcome-points, .welcome-cta, .welcome-small, .welcome-links) {
+  animation: welcome-rise 0.5s ease forwards;
+  animation-delay: calc(var(--hold, 0ms) + var(--words, 5) * 80ms + 200ms + var(--step, 0) * 90ms);
+}
+
+@media (max-width: 860px) {
+  .welcome { grid-template-columns: minmax(0, 1fr); text-align: center; max-width: 480px; }
+  .welcome-art { order: -1; }
+  .welcome-art .paper-bird { width: min(84vw, 42vh); margin: -8px 0 -28px; }
+  .welcome-copy { align-items: center; gap: 14px; }
+  .welcome-title { font-size: clamp(32px, 9vw, 44px); }
+  .welcome-sub { font-size: 16px; }
+  .welcome-points { align-items: flex-start; gap: 8px; }
+  .welcome-cta { width: 100%; }
+  .welcome-links { justify-content: center; flex-direction: column; }
+  @keyframes welcome-glide {
+    0% { transform: translateY(22vh) scale(0.95); opacity: 0; animation-timing-function: ease-out; }
+    14% { opacity: 1; }
+    66% { transform: translateY(22vh) scale(1.2); animation-timing-function: cubic-bezier(0.6, 0, 0.15, 1); }
+    100% { transform: none; opacity: 1; }
+  }
+}
+
+/* ---------- sign-in on the same stage ---------- */
+.entry-gate-card.auth-card {
+  position: relative;
+  background: rgba(21, 13, 43, 0.86);
+  border-color: rgba(201, 168, 255, 0.26);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04) inset, 0 30px 90px -20px rgba(0, 0, 0, 0.7), 0 0 110px -20px rgba(168, 60, 240, 0.6);
+  margin: 56px 0 32px;
+}
+.entry-gate-card .btn-primary { background: linear-gradient(100deg, #6d28d9, #8b3df0 55%, #a62fd6); color: #fff; }
+.entry-gate-back {
+  position: fixed;
+  top: max(18px, env(safe-area-inset-top));
+  left: max(18px, env(safe-area-inset-left));
+  display: inline-flex; align-items: center; gap: 8px;
+  width: auto; min-height: 44px;
+  padding: 0 18px 0 13px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(21, 13, 43, 0.86);
+  color: var(--text);
+  font: inherit; font-size: 14px; font-weight: 600;
+  cursor: pointer;
+}
+.entry-gate-back svg { width: 18px; height: 18px; }
+.entry-gate-back:hover { border-color: var(--accent-fg); }
+.entry-gate-back.hidden { display: none; }
+
+/* ---------- moving around: hide the menu, go back ---------- */
+.shell-btn {
+  display: grid; place-items: center;
+  width: 40px; height: 40px; flex: none;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, box-shadow 0.2s ease;
+}
+.shell-btn svg { width: 20px; height: 20px; }
+.shell-btn:hover { color: var(--accent-fg); border-color: var(--accent-fg); box-shadow: 0 0 22px -6px var(--ai-glow); }
+.shell-btn.hidden { display: none; }
+.shell-controls { display: none; }
+@media (min-width: 861px) {
+  .main-area > .shell-controls {
+    position: sticky; top: 0; z-index: 20;
+    align-self: flex-start;
+    display: flex; gap: 8px;
+    height: 0;               /* floats over the margin; takes no room */
+    padding: 0 0 0 16px;
+  }
+  .shell-controls .shell-btn { margin-top: 16px; }
+  .sidebar { transition: margin-left 0.24s ease, visibility 0s; }
+  .menu-hidden .sidebar { margin-left: -256px; visibility: hidden; transition: margin-left 0.24s ease, visibility 0s linear 0.24s; }
+}
+/* between the drawer and a wide window there is no margin to float in */
+@media (min-width: 861px) and (max-width: 1199px) { .view { padding-top: 76px; } }
+.mobile-bar .shell-btn { width: var(--tap); height: var(--tap); }
+
+/* ---------- light in the app ---------- */
+/* The two original themes had their light switched off (transparent). */
+:root { --ambient-a: rgba(124, 58, 237, 0.34); --ambient-b: rgba(217, 70, 239, 0.2); --ai-glow: rgba(168, 85, 247, 0.45); }
+[data-theme="light"] { --ambient-a: rgba(139, 92, 246, 0.17); --ambient-b: rgba(217, 70, 239, 0.1); --ai-glow: rgba(147, 51, 234, 0.3); }
+
+:root:is([data-bg="glow"], [data-bg="aurora"]) .sidebar { background-image: linear-gradient(180deg, color-mix(in srgb, var(--tint) 20%, transparent), transparent 46%); }
+:root:is([data-bg="glow"], [data-bg="aurora"]) .main-area .btn-primary { box-shadow: 0 12px 32px -12px var(--ai-glow); }
+/* The logo is dark paper: lit up on the night stage, and a little on white. */
+.entry-gate .sidebar-logo img { filter: brightness(1.5) saturate(1.2) drop-shadow(0 4px 16px rgba(168, 85, 247, 0.6)); }
+[data-theme="light"] .sidebar .sidebar-logo img { filter: brightness(1.35) saturate(1.45); }
+:root:is([data-bg="glow"], [data-bg="aurora"]) :is(.entry-choice, .home-start-item):hover { border-color: var(--accent-fg); box-shadow: 0 16px 44px -16px var(--ai-glow); }
+.entry-choice-icon {
+  display: grid; place-items: center;
+  width: 48px; height: 48px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  color: #fff;
+  background: var(--tile);
+  box-shadow: 0 8px 26px -8px var(--tile-glow);
+}
+.entry-choice .entry-choice-icon, .entry-choice-ai .entry-choice-icon { color: #fff; }
+.entry-choice .entry-choice-icon svg { width: 26px; height: 26px; }
+#entryCameraBtn { --tile: linear-gradient(140deg, #2563eb, #6d4bf0); --tile-glow: #3b6ff5; }
+#entryPhoneBtn { --tile: linear-gradient(140deg, #7c3aed, #c026d3); --tile-glow: #b03ae0; }
+#entryPaperBtn { --tile: linear-gradient(140deg, #be185d, #d9480f); --tile-glow: #d6336c; }
+
+/* ClimbAI's star keeps its own colours wherever it sits on a quiet surface. */
+:is(.ai-badge, .task-item, .answer, .ai-activity, .btn-ai:not(.chat-send)) .climbai-mark,
+.btn-ai .spark.climbai-mark,
+.climbai-mark.spark-icon {
+  -webkit-mask: none; mask: none;
+  background: url('climbai-mark.png?v=17') center / contain no-repeat;
+}
+.ai-badge .climbai-mark, .btn-ai .spark.climbai-mark { width: 20px; height: 20px; }
+
+/* ---------- chat before the first message ---------- */
+/* An empty log used to push the greeting to the bottom under a blank hole. */
+.chat-panel:has(#chatEmpty:not(.hidden)) .chat-log:not(:has(*)) { display: none; }
+.chat-empty::before {
+  content: ""; display: block; width: 64px; height: 64px; margin: 0 auto 14px;
+  background: url('climbai-mark.png?v=17') center / contain no-repeat;
+  filter: drop-shadow(0 0 22px var(--ai-glow));
+}
+.chat-panel:has(#chatEmpty:not(.hidden)) .chat-memory-bar { order: 1; }
+.chat-panel:has(#chatEmpty:not(.hidden)) .chat-input-row { order: 2; }
+
+/* ---------- focus: the first card needs room for its sentences ---------- */
+@media (min-width: 1280px) {
+  .focus-layout:has(> .session-history:not(.hidden)) { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- animations off ---------- */
+:root:is([data-motion="off"], [data-motion="calm"]) :is(.stage-light i, .welcome-art, .paper-bird) { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .stage-light i, .welcome-art, .welcome-art .paper-bird, .welcome.is-opening .welcome-art { animation: none; }
+  .welcome-links { opacity: 1; }
+  .welcome.is-in :is(.welcome-sub, .welcome-points, .welcome-cta, .welcome-small, .welcome-links) { animation: none; }
+  .sidebar { transition: none !important; }
+}
+
+/* ---------- small repairs that came with the light ---------- */
+.entry-gate { --blue: #c9a8ff; --purple: #c9a8ff; --pink: #c9a8ff; }
+/* Friends fills the window: its headline starts under the two buttons. */
+@media (min-width: 861px) {
+  #view-crew { padding-top: 0; }
+  .crew-hud > .crew-top { padding-top: 64px; }
+}
+/* First-run questions: air between the count and the picture. */
+.onboarding-count { margin-bottom: 18px; line-height: 1.45; }
+/* High contrast stays flat on purpose. */
+:root[data-palette="contrast"] .sidebar { background-image: none !important; }

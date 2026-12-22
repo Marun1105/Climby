@@ -152,6 +152,11 @@ const Auth = (() => {
   let pendingPhoneEmail = null;
   let pendingResetEmail = null;
 
+  // Where "Back" leads from each step. The role question has none: it has to be
+  // answered, and there is nothing behind it.
+  const BACK_TO = { login: 'welcome', register: 'welcome', verify: 'register', verifyPhone: 'login', forgot: 'login', reset: 'forgot' };
+  let current = null;
+
   function showForm(name) {
     // 'role' belongs here even though nothing calls showForm('role'): without it
     // the role screen is only ever closed by answering it, so dismissing the gate
@@ -165,10 +170,10 @@ const Auth = (() => {
     $('welcomePanel').classList.toggle('hidden', !welcome);
     $('entryGateCard').classList.toggle('hidden', welcome);
     if (welcome && window.Welcome) Welcome.reveal();
-    // Sign-up is kept short: the "why" box and the long security note belong
-    // to the sign-in form. Sign-up has its own one-line promise by the checkbox.
+    // Sign-up is kept short: the "why" box belongs to the sign-in form. Sign-up has its own one-line promise by the checkbox.
     $('authIntro').classList.toggle('hidden', name !== 'login');
-    $('authSecurityNote').classList.toggle('hidden', name !== 'login');
+    current = name;
+    $('entryGateBack').classList.toggle('hidden', !BACK_TO[name]);
     clearError();
   }
 
@@ -610,6 +615,7 @@ const Auth = (() => {
     setInterval(renewIfOld, 6 * 60 * 60 * 1000);   // a window left open for days
 
     $('entryGateClose').addEventListener('click', skipEntryGate);
+    $('entryGateBack').addEventListener('click', () => { if (BACK_TO[current]) showForm(BACK_TO[current]); });
     // Typing into a field marked invalid takes the mark off it; the message
     // stays until the next attempt.
     $('entryGate').addEventListener('input', e => {
@@ -766,6 +772,7 @@ const Auth = (() => {
     if ($('roleForm')) $('roleForm').classList.remove('hidden');
     // the role question lives in the card, which the welcome screen hides
     $('welcomePanel').classList.add('hidden');
+    $('entryGateBack').classList.add('hidden');
     $('entryGateCard').classList.remove('hidden');
     // The gate has to be re-opened, not merely left alone. _setSession fires
     // climby:auth-changed, whose listener sees a signed-in user and closes the

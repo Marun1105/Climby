@@ -17,7 +17,7 @@
 // ТРЯБВА да се вдигне — инак хората продължават да виждат старата, а на диска
 // стои новата. Точно това се случи при смяната на знака на ClimbAI: файлът беше
 // нов, екранът показваше стария и нищо не подсказваше защо.
-const CACHE = 'climby-shell-v75';
+const CACHE = 'climby-shell-v76';
 
 // Файлове, чието съдържание не се променя под същото име. Само за тях кешът изпреварва
 // мрежата; всичко останало от нашия произход тръгва по мрежата.
@@ -101,6 +101,8 @@ const SHELL = [
   './mirror.js',
   './family.js',
   './welcome.js',
+  './intro.js',
+  './stage.css',
   './onboarding.js',
   './tour.js',
   // marked и DOMPurify стоят при нас, а не на CDN — в кеша са, за да работи AI
@@ -111,6 +113,8 @@ const SHELL = [
   './logo-128.webp',
   './logo-256.webp',
   './climbai-mark.png',
+  './media/climby-unfold.webm',
+  './media/climby-unfold-poster.webp',
   './media/climbai-thinking.webm',
   './media/climbai-thinking-poster.jpg',
   './media/climbai-reading.webm',

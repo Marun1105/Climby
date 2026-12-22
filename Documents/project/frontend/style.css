@@ -5277,7 +5277,7 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
   #settingsOverlay .settings-main {
     max-width: none;
     margin: 0;
-    padding: 4px 28px 40px;
+    padding: 22px 28px 40px;
     overflow-y: auto;
     overscroll-behavior: contain;
     scroll-padding-top: 12px;

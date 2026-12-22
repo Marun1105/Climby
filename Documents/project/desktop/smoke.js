@@ -125,10 +125,23 @@ async function main() {
     }
   }
 
-  // The chat opens and closes.
-  await page.locator('#aiFab').click({ force: true }); await page.waitForTimeout(400);
-  if (!(await page.locator('#chatPanel').isVisible())) note('chat', 'panel did not open');
-  await page.locator('#chatClose').click({ force: true }); await page.waitForTimeout(300);
+  // The way around: Back returns to the previous screen, the menu hides and shows.
+  await page.locator('.nav-link[data-view="tutor"]').first().click({ force: true });
+  await page.locator('.nav-link[data-view="checklist"]').first().click({ force: true });
+  await page.locator('.shell-controls [data-nav-back]').click(); await page.waitForTimeout(400);
+  if (!(await page.locator('#view-tutor').isVisible())) note('nav', 'Back did not return to the previous screen');
+  await page.locator('#menuHide').click(); await page.waitForTimeout(400);
+  if (await page.locator('#sidebar').isVisible()) note('nav', 'the menu did not hide');
+  await page.locator('#menuHide').click(); await page.waitForTimeout(400);
+  if (!(await page.locator('#sidebar').isVisible())) note('nav', 'the menu did not come back');
+
+  // The chat opens and closes. A guest has no ClimbAI, so no button either.
+  const fab = page.locator('#aiFab');
+  if (email && password) {
+    await fab.click({ force: true }); await page.waitForTimeout(400);
+    if (!(await page.locator('#chatPanel').isVisible())) note('chat', 'panel did not open');
+    await page.locator('#chatClose').click({ force: true }); await page.waitForTimeout(300);
+  } else if (await fab.isVisible()) note('chat', 'a guest sees the ClimbAI button');
 
   // Settings opens, shows the version, closes.
   await page.locator('#accountAvatar').click({ force: true }); await page.waitForTimeout(300);

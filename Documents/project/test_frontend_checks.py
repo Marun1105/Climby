@@ -680,7 +680,7 @@ def test_back_goes_to_the_previous_screen():
     """Every view leaves a history entry, and popstate puts the one behind it
     back — otherwise the back button/gesture drops out of the app entirely."""
     js = _read("nav.js")
-    assert "history.pushState({ view }" in js
+    assert "history.pushState({ view, depth: depth + 1 }" in js
     assert "'popstate'" in js
     # a view that no longer exists must not open a blank screen
     assert "knownView(view)" in js
@@ -1886,3 +1886,34 @@ def test_heavy_libraries_wait_until_they_are_needed():
     assert "Lazy.load('opencv')" in _read("scanner.js")
     assert "Lazy.load('faceapi')" in _read("focus.js")
     assert "'./lazy.js'" in _read("sw.js")
+
+
+def test_the_opening_never_stands_in_the_way():
+    """The intro plays once per window, can be skipped, respects "animations
+    off", and leaves by itself even if its script fails."""
+    html, js, css = _read("index.html"), _read("intro.js"), _read("stage.css")
+    assert html.index('id="intro"') < html.index('src="intro.js"') < html.index('id="entryGate"')
+    assert "sessionStorage" in js and "prefers-reduced-motion" in js
+    assert "'pointerdown', end" in js and "'keydown', end" in js
+    assert "'climby-look'" in js and "KEY_LOOK = 'climby-look'" in _read("theme.js")
+    assert "intro-failsafe" in css
+    sw = _read("sw.js")
+    for name in ("intro.js", "stage.css", "media/climby-unfold.webm", "media/climby-unfold-poster.webp"):
+        assert f"'./{name}'" in sw
+        assert os.path.exists(os.path.join(FRONTEND, name))
+
+
+def test_every_screen_has_a_way_back():
+    """Sign-in steps lead back to the welcome, app screens lead back home, and
+    the menu can be hidden on a wide window."""
+    html, auth, nav = _read("index.html"), _read("auth.js"), _read("nav.js")
+    assert 'id="entryGateBack"' in html and "BACK_TO[current]" in auth
+    assert html.count("data-nav-back") == 2  # phone bar and wide window
+    assert 'id="menuHide"' in html and "climby-menu-hidden" in nav
+
+
+def test_the_climbai_star_keeps_its_colours():
+    """On quiet buttons and badges the star was a one-colour silhouette."""
+    css = _read("stage.css")
+    block = css[css.index("ClimbAI's star keeps its own colours"):]
+    assert "mask: none" in block and "climbai-mark.png" in block
