@@ -195,7 +195,7 @@ const Tour = (() => {
     document.body.classList.remove('tour-open');
     if (onResize) { window.removeEventListener('resize', onResize); onResize = null; }
     index = -1;
-    if (window.Nav) { Nav.closeSidebar(); Nav.activate('tutor', 'replace'); }
+    if (window.Nav) { Nav.closeSidebar(); Nav.activate(Nav.home(), 'replace'); }
   }
 
   function seen() {

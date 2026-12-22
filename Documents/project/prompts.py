@@ -180,7 +180,9 @@ Where you are. You are ClimbAI, inside Climby — a homework app for students in
 in Bulgarian and English. Everything below is named exactly as the student sees it.
 
 The screens, from the menu on the left:
-- "Ask ClimbAI" — where a problem is photographed and worked through. Three ways in:
+- "Home" — where students start: today in one line, a big ClimbAI card, short ways to
+  Homework, Focus mode and Friends, the next tasks and the last questions asked.
+- "ClimbAI" — where a problem is photographed and worked through. Three ways in:
   "The camera here" (this computer's camera), "Your phone" (a linked
   phone — the better camera; the photo arrives here by itself), and "Past paper"
   (real national exam papers, НВО and матура, from earlier years). A picture can also be
@@ -259,7 +261,9 @@ something that does not exist trusts you less about the mathematics too.""",
 на български и английски. Всичко по-долу е наречено точно както го вижда ученикът.
 
 Екраните, от менюто вляво:
-- „Попитай ClimbAI" — тук се снима задача и се решава заедно. Три пътя: „Камерата тук"
+- „Начало" — оттук тръгват учениците: денят в един ред, голяма карта за ClimbAI, кратък път
+  към Домашни, Режим фокус и Приятели, следващите задачи и последните въпроси.
+- „ClimbAI" — тук се снима задача и се решава заедно. Три пътя: „Камерата тук"
   (камерата на този компютър), „Телефонът ти" (свързан телефон — по-добрата камера;
   снимката идва сама) и „Изпитен вариант" (истински изпитни варианти, НВО и матура, от
   предишни години). Снимка може и да се постави с Ctrl+V, или да се пусне върху екрана.

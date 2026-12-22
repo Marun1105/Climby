@@ -64,7 +64,6 @@ const Papers = (() => {
 
   function open() {
     $('entryStage').classList.add('hidden');
-    const recent = $('homeGrid'); if (recent) recent.classList.add('offstage');
     $('paperPicker').classList.remove('hidden');
     $('paperPages').innerHTML = '';
     $('paperPages').classList.add('hidden');
@@ -82,7 +81,6 @@ const Papers = (() => {
   function close() {
     $('paperPicker').classList.add('hidden');
     $('entryStage').classList.remove('hidden');
-    const recent = $('homeGrid'); if (recent) recent.classList.remove('offstage');
   }
 
   function setStatus(text, loading = false) {

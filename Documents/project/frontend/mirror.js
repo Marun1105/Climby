@@ -1,7 +1,7 @@
 // mirror.js — the first screen knows what you did.
 //
-// ClimbAI's home looked the same on day 1 and day 100: four cards and a lot of
-// nothing. This is one line above the cards that changes every day — what you
+// The home screen would look the same on day 1 and day 100. This is the
+// greeting, and one line under it that changes every day — what you
 // did yesterday (or today so far), what is due today, and how many days in a
 // row you have shown up. People finish what already looks started; that is the
 // whole trick, and it costs one request.
@@ -102,8 +102,7 @@ const Mirror = (() => {
 
   let seq = 0;
 
-  // The last few questions, under the cards. Only when the cards are showing —
-  // once the camera or a paper is open, the screen is that, not this.
+  // The last few questions.
   const RECENT_MAX = 3;
   let recentSeq = 0;
 
@@ -188,14 +187,13 @@ const Mirror = (() => {
     return open.length;
   }
 
-  // Both panels empty — a new account, or a guest — and the space under the
-  // cards gets three ways in instead of nothing. Unknown is not empty: a
-  // server that did not answer does not turn a regular into a beginner.
-  function renderHome() {
-    Promise.all([renderRecent(), renderNext()]).then(([recent, next]) => {
-      const start = $('homeStart');
-      if (start) start.classList.toggle('hidden', !(recent === 0 && next === 0));
-    });
+  // The greeting: by first name when there is one, plain for a guest.
+  function renderHello() {
+    const h1 = $('homeHello');
+    if (!h1) return;
+    const user = (window.Auth && Auth.isLoggedIn() && Auth.getUser()) || {};
+    const name = (user.display_name || '').trim().split(/\s+/)[0];
+    h1.textContent = name ? t('home.hello', { name }) : t('home.helloGuest');
   }
 
   async function render() {
@@ -205,8 +203,10 @@ const Mirror = (() => {
     // message. Fetching for a line that is inside a hidden view is a wasted
     // request; the view-shown handler redraws it the moment it matters. The
     // recent list is on the same screen and waits the same way.
-    if (window.Nav && Nav.currentView && Nav.currentView() !== 'tutor') return;
-    renderHome();
+    if (window.Nav && Nav.currentView && Nav.currentView() !== 'home') return;
+    renderHello();
+    renderRecent();
+    renderNext();
     if (!window.Auth || !Auth.isLoggedIn()) { el.classList.add('hidden'); return; }
     const my = ++seq;
     let data;
@@ -274,9 +274,7 @@ const Mirror = (() => {
   function init() {
     const all = document.querySelector('#recentAsked .recent-asked-all');
     if (all) all.addEventListener('click', () => { if (window.Nav) Nav.activate('history'); });
-    const chat = $('homeStartChat');
-    if (chat) chat.addEventListener('click', () => { if (window.Chat) Chat.open(); });
-    window.addEventListener('climby:view-shown', e => { if (e.detail.view === 'tutor') render(); });
+    window.addEventListener('climby:view-shown', e => { if (e.detail.view === 'home') render(); });
     window.addEventListener('climby:auth-changed', render);
     window.addEventListener('climby:lang-changed', render);
     // Something just happened on another screen — a task ticked, a session

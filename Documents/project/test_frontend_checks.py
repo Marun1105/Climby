@@ -51,7 +51,8 @@ def test_both_languages_define_the_same_keys(i18n):
 def test_sidebar_labels_are_playful_but_clear_in_both_locales(i18n):
     labels = {
         "bg": {
-            "nav.tutor": "Попитай ClimbAI",
+            "nav.home": "Начало",
+            "nav.tutor": "ClimbAI",
             "nav.checklist": "Домашни",
             "nav.history": "Готово и отметнато",
             "nav.focus": "Режим фокус",
@@ -59,7 +60,8 @@ def test_sidebar_labels_are_playful_but_clear_in_both_locales(i18n):
             "nav.classes": "Клас",
         },
         "en": {
-            "nav.tutor": "Ask ClimbAI",
+            "nav.home": "Home",
+            "nav.tutor": "ClimbAI",
             "nav.checklist": "Homework",
             "nav.history": "Done & dusted",
             "nav.focus": "Focus mode",
@@ -824,7 +826,7 @@ def test_both_screens_say_which_one_they_are():
 # is also better for the student, who is then told the exact words on screen.
 _MAP_MUST_NAME = [
     # the screens
-    "nav.tutor", "nav.checklist", "nav.history", "nav.focus", "nav.classes", "nav.family", "nav.crew",
+    "nav.home", "nav.tutor", "nav.checklist", "nav.history", "nav.focus", "nav.classes", "nav.family", "nav.crew",
     "nav.week", "nav.myclasses",
     # the ways into ClimbAI
     "entry.cameraTitle", "entry.phoneTitle", "entry.paperTitle",
@@ -1045,7 +1047,7 @@ def test_family_and_class_are_sections_inside_settings_with_role_visibility():
     assert '<div class="nav-group" data-role="teacher">' in sidebar and 'data-view="myclasses"' in sidebar
     nav = _read("nav.js")
     assert "HOMES = { parent: 'week', teacher: 'myclasses' }" in nav
-    assert "const hide = !r || " in nav, "a guest must not see a role's own screen"
+    assert "role() || 'guest'" in nav, "a guest must not see a role's own screen"
     assert 'data-settings-jump="setFamily"' in html and 'data-settings-jump="setClass"' in html
     # the account comes first
     main = html[html.index('<div class="settings-main">'):]
@@ -1841,7 +1843,7 @@ def test_guests_see_one_sign_in_button_instead_of_climbai():
         assert f'id="{part}"' in html
         tag = html[html.rindex("<", 0, html.index(f'id="{part}"')):html.index(">", html.index(f'id="{part}"'))]
         assert "data-ai-only" in tag, part
-    assert html.count("data-ai-signin") == 2
+    assert html.count("data-ai-signin") == 3  # Home, the ClimbAI page, the chat
     css = read("style.css")
     assert ".is-guest [data-ai-only]" in css and ".is-guest .ai-signin" in css
     assert "is-guest" in read("auth.js")
@@ -1917,3 +1919,22 @@ def test_the_climbai_star_keeps_its_colours():
     css = _read("stage.css")
     block = css[css.index("ClimbAI's star keeps its own colours"):]
     assert "mask: none" in block and "climbai-mark.png" in block
+
+
+def test_home_is_its_own_screen_and_the_menu_is_one_flat_list():
+    """The ClimbAI page used to double as the home screen, and Focus and Done
+    were folded inside other menu rows."""
+    html, nav = _read("index.html"), _read("nav.js")
+    menu = html[html.index('<nav class="side-nav">'):html.index("</nav>", html.index('<nav class="side-nav">'))]
+    assert re.findall(r'data-view="([a-z]+)"', menu) == [
+        "week", "myclasses", "home", "tutor", "checklist", "focus", "history", "crew"]
+    assert "nav-children" not in menu and "nav-chevron" not in menu
+    assert "|| 'home'" in nav
+    home = html[html.index('<main id="view-home"'):html.index('<main id="view-tutor"')]
+    for part in ("mirror", "homeAi", "homeTasks", "routeNext", "recentAsked"):
+        assert f'id="{part}"' in home
+    # a parent's and a teacher's home is their own screen, not this one
+    assert '<div class="nav-group" data-role="guest student">' in menu
+    # a phone photo and a pasted picture still arrive while Home is open
+    assert "view === 'home' || view === 'tutor'" in _read("phone.js")
+    assert "['home', 'tutor'].includes" in _read("scanner.js")

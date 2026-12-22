@@ -99,7 +99,7 @@ async function main() {
     await page.evaluate(t => localStorage.setItem('climby-theme', t), theme);
     await page.reload({ waitUntil: 'load' });
     await page.waitForTimeout(800);
-    for (const view of ['tutor', 'checklist', 'history', 'focus']) {
+    for (const view of ['home', 'tutor', 'checklist', 'history', 'focus']) {
       const link = page.locator(`.nav-link[data-view="${view}"]`).first();
       if (!(await link.count())) { note('nav', `no link for ${view}`); continue; }
       await link.click({ force: true });

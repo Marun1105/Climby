@@ -2,7 +2,7 @@
 const Nav = (() => {
   function currentView() {
     const shown = [...document.querySelectorAll('.view')].find(v => !v.classList.contains('hidden'));
-    return shown ? shown.id.replace(/^view-/, '') : 'tutor';
+    return shown ? shown.id.replace(/^view-/, '') : 'home';
   }
 
   // Назад. Досега бутонът "назад" — на мишката, Alt+←, жестът на телефона —
@@ -22,9 +22,6 @@ const Nav = (() => {
     });
     document.querySelectorAll('.nav-link').forEach(el => {
       el.classList.toggle('active', el.dataset.view === view);
-    });
-    document.querySelectorAll('.nav-group').forEach(group => {
-      group.classList.toggle('expanded', !!group.querySelector(`.nav-link[data-view="${view}"]`));
     });
     document.querySelectorAll('[data-nav-back]').forEach(b => b.classList.toggle('hidden', view === home()));
     announce(view, record === 'push');
@@ -118,8 +115,8 @@ const Nav = (() => {
   // Родителят няма нужда от "Клас", учителят — от "Родител". Скриваме каквото
   // не важи за ролята, вместо да го показваме и да отказваме достъп после.
   // Гост (без вход) вижда всичко: иначе менюто се променя при влизане и обърква.
-  // A group marked with roles is that role's own screen (the parent's week,
-  // the teacher's classes): nobody else sees it, a guest included.
+  // A group marked with roles is only for them: the parent's week, the teacher's
+  // classes, and Home for students and guests ("guest" is nobody signed in).
   function role() {
     return window.Auth && Auth.isLoggedIn() ? Auth.getRole() : null;
   }
@@ -128,19 +125,19 @@ const Nav = (() => {
   // student's photo screen.
   const HOMES = { parent: 'week', teacher: 'myclasses' };
   function home() {
-    return HOMES[role()] || 'tutor';
+    return HOMES[role()] || 'home';
   }
 
   function applyRole(e) {
-    const r = role();
+    const r = role() || 'guest';
     document.querySelectorAll('.nav-group[data-role]').forEach(group => {
-      const hide = !r || !group.dataset.role.split(' ').includes(r);
+      const hide = !group.dataset.role.split(' ').includes(r);
       group.classList.toggle('hidden', hide);
       // ако скриваме групата, в която сме, се връщаме на началния изглед
       if (hide && group.querySelector('.nav-link.active')) activate(home(), 'replace');
     });
-    // Just signed in on the default screen: go to this role's own home.
-    if (e && e.detail && e.detail.loggedIn && currentView() === 'tutor' && home() !== 'tutor') {
+    // A parent or teacher who signed in from the ClimbAI page starts at their own home.
+    if (e && e.detail && e.detail.loggedIn && currentView() === 'tutor' && HOMES[r]) {
       activate(home(), 'replace');
     }
   }
@@ -258,7 +255,7 @@ const Nav = (() => {
 
   document.addEventListener('DOMContentLoaded', init);
 
-  return { activate, back, openSidebar, closeSidebar, currentView };
+  return { activate, back, home, openSidebar, closeSidebar, currentView };
 })();
 
 window.Nav = Nav;
