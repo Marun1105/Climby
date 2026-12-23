@@ -1084,7 +1084,7 @@ const Crew = (() => {
         form.email.removeAttribute('aria-invalid');
         const go = form.querySelector('.crew-go');
         go.disabled = true;
-        const lang = (window.I18n && I18n.get()) || 'bg';
+        const lang = (window.I18n && I18n.get()) || 'en';
         const res = await api('/parent-check', { method: 'POST', body: JSON.stringify({ email, lang }) });
         go.disabled = false;
         if (!res.ok) { say(card, detail(res)); form.email.focus(); return; }

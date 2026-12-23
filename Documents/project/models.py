@@ -561,7 +561,7 @@ class ParentCheck(Base):
     student_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
     purpose = Column(String(20), nullable=False, default="friends")
     parent_email = Column(String, nullable=False)
-    lang = Column(String(5), nullable=False, default="bg")
+    lang = Column(String(5), nullable=False, default="en")
     link_hash = Column(String(64), nullable=False, unique=True)
     withdraw_hash = Column(String(64), nullable=True, unique=True)
     code = Column(String(4), nullable=False)

@@ -157,7 +157,7 @@ const AgeGate = (() => {
   // ---------------------------------------------------------------- month and year
   function birthStep(prefill) {
     clearInterval(poll);
-    const lang = (window.I18n && I18n.get()) || 'bg';
+    const lang = (window.I18n && I18n.get()) || 'en';
     const months = Array.from({ length: 12 }, (_, i) =>
       new Date(2000, i, 1).toLocaleString(lang === 'bg' ? 'bg-BG' : 'en-GB', { month: 'long' }));
     const year = new Date().getFullYear();
@@ -270,7 +270,7 @@ const AgeGate = (() => {
       }
       form.email.removeAttribute('aria-invalid');
       Net.guardSubmit(form, async () => {
-        const lang = (window.I18n && I18n.get()) || 'bg';
+        const lang = (window.I18n && I18n.get()) || 'en';
         const r = await api('/parent-check?purpose=account', { method: 'POST', body: JSON.stringify({ email, lang }) });
         if (!r.ok) { say(c, detail(r)); form.email.focus(); return; }
         if (r.data.status === 'allowed') { setPending(null); doneStep(); return; }

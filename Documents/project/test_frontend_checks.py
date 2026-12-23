@@ -1517,7 +1517,7 @@ def test_the_screen_does_not_promise_more_privacy_than_the_server_keeps():
     A sentence a child reads about their own data has to be the true one, and it
     has to stay true when the storage changes — hence the tie to the model
     rather than to a form of words. Both copies are checked: index.html carries
-    the Bulgarian inline as the pre-i18n default, so it is what a student reads
+    the English inline as the pre-i18n default, so it is what a student reads
     before i18n.js runs, and all a student ever reads if it fails to load."""
     import models
     assert hasattr(models, "ProblemBrief"), (
@@ -1538,7 +1538,7 @@ def test_the_screen_does_not_promise_more_privacy_than_the_server_keeps():
 
     inline = re.search(r'<span data-i18n="tutor\.howBody">(.*?)</span>', _read("index.html"))
     assert inline, "the inline default for tutor.howBody is gone"
-    assert inline.group(1) == bodies[0], (
+    assert inline.group(1) == bodies[1], (
         "index.html and i18n.js disagree about what is kept; the inline copy is "
         "what is on screen until i18n.js runs"
     )
@@ -1955,3 +1955,17 @@ def test_the_empty_halves_of_home_and_climbai_have_something_in_them():
     assert "send()" not in ask
     # a guest sees an example that says it is one
     assert 'data-i18n="demo.tag"' in html and ".is-guest .home-side { display: none; }" in _read("stage.css")
+
+
+def test_the_app_starts_in_english():
+    """English until someone picks Bulgarian, and no Bulgarian in the page
+    itself: it showed for a moment before i18n.js replaced it."""
+    i18n = _read("i18n.js")
+    start = i18n.split("function get() {")[1].split("function t(")[0]
+    assert "return 'en';" in start and "navigator" not in start
+    html = re.sub(r"<!--.*?-->|<(script|style)\b.*?</\1>", "", _read("index.html"), flags=re.S)
+    html = html.replace(">Български</button>", "")      # the language switch names itself
+    # an exam's own name, and the letters on the Bulgarian card
+    html = html.replace("НВО", "").replace(">Аа<", "><")
+    left = re.findall(r"[^<>\n]*[А-Яа-я]+[^<>\n]*", html)
+    assert not left, left[:5]

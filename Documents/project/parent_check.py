@@ -167,7 +167,7 @@ def ask_a_parent(body: AskIn, request: Request, background: BackgroundTasks, pur
                                  ParentCheck.confirmed_at.is_(None)) \
         .update({ParentCheck.expires_at: _now()}, synchronize_session=False)
     token = secrets.token_urlsafe(32)
-    lang = body.lang if body.lang in ("bg", "en") else "bg"
+    lang = body.lang if body.lang in ("bg", "en") else "en"
     row = ParentCheck(student_id=user.id, purpose=purpose, parent_email=email, lang=lang, link_hash=_hash(token),
                       code=f"{secrets.randbelow(10000):04d}", expires_at=_now() + LINK_TTL)
     db.add(row)
@@ -302,9 +302,9 @@ ACCOUNT_TEXT = {
 
 def _t(lang: str, key: str, purpose: str = "friends", **kw) -> str:
     """A sentence with the values escaped: the child's name is typed by a child."""
-    words = TEXT.get(lang, TEXT["bg"])
+    words = TEXT.get(lang, TEXT["en"])
     if purpose == "account":
-        words = {**words, **ACCOUNT_TEXT.get(lang, ACCOUNT_TEXT["bg"])}
+        words = {**words, **ACCOUNT_TEXT.get(lang, ACCOUNT_TEXT["en"])}
     return words[key].format(**{k: html.escape(str(v)) for k, v in kw.items()})
 
 
@@ -377,7 +377,7 @@ def parent_page(token: str, db: Session = Depends(get_db)):
         name = _child_name(db, row)
         return _page(row.lang, _t(row.lang, "done_title", _p(row), name=name), f"<p>{_t(row.lang, 'done', _p(row))}</p>")
     if not _usable(row):
-        lang = row.lang if row else "bg"
+        lang = row.lang if row else "en"
         name = _child_name(db, row) if row else ""
         return _page(lang, "Climby", f"<p>{_t(lang, 'dead', _p(row), name=name or '—')}</p>", status=410)
     name = _child_name(db, row)
@@ -426,7 +426,7 @@ def _by_withdraw(db: Session, token: str) -> Optional[ParentCheck]:
 def withdraw_page(token: str, db: Session = Depends(get_db)):
     row = _by_withdraw(db, token)
     if row is None or row.withdrawn_at is not None:
-        lang = row.lang if row else "bg"
+        lang = row.lang if row else "en"
         return _page(lang, "Climby", f"<p>{_t(lang, 'off_dead', _p(row))}</p>", status=410)
     name = _child_name(db, row)
     return _page(row.lang, _t(row.lang, "off_title", _p(row), name=name),

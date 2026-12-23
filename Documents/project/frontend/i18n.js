@@ -2523,6 +2523,8 @@ const I18n = (() => {
     });
     document.querySelectorAll('[data-i18n-aria]').forEach(el => {
       el.setAttribute('aria-label', t(el.dataset.i18nAria));
+      // a tooltip says the same, in the same language
+      if (el.hasAttribute('title')) el.title = t(el.dataset.i18nAria);
     });
     // the same, under the longer name many of the Settings controls use
     document.querySelectorAll('[data-i18n-aria-label]').forEach(el => {
