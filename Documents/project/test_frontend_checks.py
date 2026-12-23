@@ -475,6 +475,25 @@ def test_the_google_button_starts_hidden():
     assert "/auth/providers" in js, "nothing ever asks whether it is available"
 
 
+def test_the_opening_is_welcome_then_menu_then_a_way_past():
+    """One screen, in this order, for everyone who is signed out, and the way
+    past it is said in words on every step instead of a cross in a corner."""
+    html, js = _read("index.html"), _read("auth.js")
+    gate = html[html.index('id="entryGate"'):html.index('id="settingsOverlay"')]
+    order = [gate.index(f'id="{i}"') for i in ("welcomeTitle", "welcomeStart", "welcomeLogin", "welcomeGoogle", "welcomeGuest")]
+    assert order == sorted(order)
+    assert "entryGateClose" not in html + js
+    assert gate.count("Continue without signing up") == 2      # the welcome, and under the forms
+    for button in ("welcomeGuest", "entrySkip"):
+        assert f"$('{button}').addEventListener('click', skipEntryGate)" in js
+    # signing out, and coming back signed out, lead here and not to a bare form
+    assert "showForm(isKnown()" not in js
+    assert "showForm('welcome')" in js[js.index("function resetFormsOnLogout"):js.index("function init")]
+    # at the role question the person is already signed in: nothing to skip
+    role = js[js.index("function showRoleChoice"):js.index("function chooseRole")]
+    assert "$('entrySkip').classList.add('hidden')" in role
+
+
 def test_the_role_question_is_asked_where_it_can_be_seen():
     """#roleForm lives inside #entryGate, and signing in closes that gate.
 

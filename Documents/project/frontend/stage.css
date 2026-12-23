@@ -6,6 +6,17 @@
    black and is laid over the light with "screen", so only the paper shows.
    The stage is always night, in every theme: the paper needs the dark. */
 
+:root {
+  /* the paper: one sheet of each colour, always written on in dark ink */
+  --ink: #1b0c30;
+  --paper-pink: #ff6fb0;
+  --paper-coral: #ff8a5c;
+  --paper-amber: #ffc24a;
+  --paper-leaf: #56d68f;
+  --paper-sky: #45cdf5;
+  --paper-violet: #a78bfa;
+}
+
 .intro, .entry-gate {
   --bg: #0a0618;
   --bg-elevated: #150d2b;
@@ -44,6 +55,25 @@
 .stage-light i:nth-child(1) { right: -14vmax; top: -22vmax; background: radial-gradient(closest-side, var(--stage-violet), transparent); }
 .stage-light i:nth-child(2) { right: 4vmax; bottom: -44vmax; background: radial-gradient(closest-side, var(--stage-orchid), transparent); opacity: 0.34; animation-duration: 28s; animation-direction: alternate-reverse; }
 .stage-light i:nth-child(3) { left: -34vmax; bottom: -30vmax; background: radial-gradient(closest-side, var(--stage-blue), transparent); opacity: 0.4; animation-duration: 34s; }
+.stage-light i:nth-child(4) { right: -30vmax; bottom: -34vmax; width: 60vmax; height: 60vmax; background: radial-gradient(closest-side, #f4623a, transparent); opacity: 0.42; animation-duration: 26s; }
+.stage-light i:nth-child(5) { left: -26vmax; top: -30vmax; width: 56vmax; height: 56vmax; background: radial-gradient(closest-side, #0e9fb8, transparent); opacity: 0.36; animation-duration: 31s; animation-direction: alternate-reverse; }
+/* Offcuts of the same paper, adrift along the edges, never behind the words. */
+.stage-light b {
+  --c: var(--paper-pink);
+  position: absolute; width: 30px; height: 30px;
+  background: linear-gradient(118deg, var(--c) 50%, color-mix(in srgb, var(--c) 62%, #1b0c30) 50.5%);
+  clip-path: polygon(0 18%, 62% 0, 100% 74%, 30% 100%);
+  animation: scrap-drift 17s ease-in-out infinite alternate;
+}
+.stage-light b:nth-of-type(1) { left: 1.2%; top: 20%; }
+.stage-light b:nth-of-type(2) { left: 2%; bottom: 4%; width: 20px; height: 20px; --c: var(--paper-amber); clip-path: polygon(0 0, 100% 30%, 38% 100%); animation-duration: 21s; animation-direction: alternate-reverse; }
+.stage-light b:nth-of-type(3) { left: 44%; top: 5%; width: 22px; height: 22px; --c: var(--paper-sky); clip-path: polygon(20% 0, 100% 42%, 0 100%); animation-duration: 24s; }
+.stage-light b:nth-of-type(4) { right: 5%; top: 11%; width: 38px; height: 38px; --c: var(--paper-leaf); animation-duration: 19s; animation-direction: alternate-reverse; }
+.stage-light b:nth-of-type(5) { right: 3%; top: 58%; width: 24px; height: 24px; --c: var(--paper-coral); clip-path: polygon(0 40%, 100% 0, 66% 100%); animation-duration: 23s; }
+.stage-light b:nth-of-type(6) { right: 15%; bottom: 6%; width: 28px; height: 28px; --c: var(--paper-violet); animation-duration: 27s; animation-direction: alternate-reverse; }
+.stage-light b:nth-of-type(7) { right: 30%; top: 8%; width: 16px; height: 16px; --c: var(--paper-amber); clip-path: polygon(0 0, 100% 50%, 20% 100%); animation-duration: 20s; }
+.stage-light b:nth-of-type(8) { right: 4%; bottom: 17%; width: 18px; height: 18px; clip-path: polygon(50% 0, 100% 100%, 0 70%); animation-duration: 25s; }
+@keyframes scrap-drift { from { transform: translate(-10px, 14px) rotate(-14deg); } to { transform: translate(16px, -22px) rotate(26deg); } }
 @keyframes stage-drift { from { transform: translate3d(-4vmax, 2vmax, 0) scale(0.94); } to { transform: translate3d(5vmax, -3vmax, 0) scale(1.08); } }
 
 /* ---------- the paper bird ---------- */
@@ -52,6 +82,14 @@
 .paper-bird video { opacity: 0; transition: opacity 0.3s ease; }
 .paper-bird.is-playing video { opacity: 1; }
 .paper-bird.is-playing img { opacity: 0; }
+
+/* Folded from a sheet of every colour. The clip is violet on black: "color"
+   keeps its folds and shadows and only changes the hue, and black stays black. */
+.paper-bird.is-dyed { clip-path: inset(2%); filter: brightness(1.55) contrast(1.06); }
+.paper-bird.is-dyed::after {
+  content: ""; position: absolute; inset: 0; mix-blend-mode: color;
+  background: conic-gradient(from 250deg at 50% 54%, #ff4f9a, #ff7a45 14%, #ffb42e 30%, #41cf86 46%, #2bb8f0 60%, #8b5cf6 78%, #ff4f9a);
+}
 
 /* ---------- opening ---------- */
 .intro { display: none; }
@@ -77,43 +115,90 @@
 @keyframes intro-failsafe { to { opacity: 0; visibility: hidden; pointer-events: none; } }
 
 /* ---------- welcome ---------- */
-.entry-gate > :not(.stage-light):not(.welcome) { z-index: 2; }
-/* .welcome must not become a layer of its own (no z-index, transform or opacity
-   on it), or "screen" has nothing to blend with and the clip shows its black box. */
-.welcome {
+.entry-gate > .entry-gate-back { z-index: 2; }
+/* .gate-stage must not become a layer of its own (no z-index, transform or
+   opacity on it), or "screen" has nothing to blend with and the clip shows its
+   black box. .welcome is only a group: its parts are laid out by the stage. */
+.gate-stage {
   position: relative;
-  max-width: 1160px;
+  width: 100%; max-width: 1160px;
   margin: auto;
+  padding: 28px 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 0 24px;
   align-items: center;
-  text-align: left;
 }
+.welcome { display: contents; }
 .welcome-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; position: relative; z-index: 1; }
 .welcome-title { margin: 0; font-size: clamp(38px, 4.9vw, 66px); line-height: 1.03; letter-spacing: -0.03em; text-wrap: balance; }
-.welcome-sub { max-width: 30em; font-size: 18px; }
-.welcome-points { flex-direction: column; justify-content: flex-start; gap: 10px; margin: 2px 0 6px; }
-.welcome-points li { padding: 0; border: 0; background: none; font-size: 15px; gap: 11px; }
-.welcome-points svg { width: 20px; height: 20px; color: var(--accent-fg); }
-.welcome-cta {
-  margin-top: 4px;
-  color: #fff;
-  background: linear-gradient(100deg, #6d28d9, #8b3df0 45%, #b52bd1);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16) inset, 0 14px 50px -6px rgba(192, 60, 240, 0.7);
+.welcome-sub { max-width: 30em; font-size: 18px; text-wrap: balance; }
+
+/* The sign-in menu: sheets of paper to pick from. The first is the warm, big one. */
+.welcome-menu { width: 100%; max-width: 430px; display: grid; gap: 12px; margin-top: 8px; }
+.pick {
+  --sheet: linear-gradient(112deg, var(--paper-violet) 68px, transparent 69px), linear-gradient(68deg, transparent calc(100% - 44px), #7fe3ff calc(100% - 43px)), var(--paper-sky);
+  display: flex; align-items: center; gap: 32px;
+  width: 100%; min-height: 64px;
+  padding: 10px 24px;
+  border: 0; border-radius: 12px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: inherit; text-align: left;
+  cursor: pointer;
+  box-shadow: 0 14px 30px -16px rgba(0, 0, 0, 0.8);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
 }
-.welcome-cta:hover { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.24) inset, 0 18px 64px -4px rgba(217, 70, 239, 0.85); }
-.welcome-small { margin: -8px 0 0; font-size: 13px; }
-.welcome-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; }
-.welcome .auth-switch { margin: 0; }
-.welcome-guest { padding: 6px 0; }
-.welcome-art { display: grid; place-items: center; position: relative; mix-blend-mode: screen; pointer-events: none; }
+.pick.hidden { display: none; }
+.pick.is-main {
+  --sheet: linear-gradient(112deg, var(--paper-pink) 72px, transparent 73px), linear-gradient(68deg, transparent calc(100% - 60px), var(--paper-amber) calc(100% - 59px)), var(--paper-coral);
+  min-height: 78px;
+  box-shadow: 0 20px 54px -18px rgba(255, 122, 80, 0.75);
+}
+.pick-google { --sheet: linear-gradient(112deg, #ffffff 68px, transparent 69px), #efeaf8; }
+.pick:hover { transform: translateY(-3px) rotate(-0.5deg); }
+.pick:active { transform: translateY(0) scale(0.985); }
+.pick:focus-visible, .entry-gate-card .btn-primary:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.pick-icon { display: grid; place-items: center; width: 28px; flex: none; }
+.pick-icon svg { width: 26px; height: 26px; }
+.pick-text { display: grid; gap: 1px; min-width: 0; }
+.pick-text strong { font-size: 17px; font-weight: 800; line-height: 1.25; }
+.pick.is-main .pick-text strong { font-size: 20px; letter-spacing: -0.01em; }
+.pick-text small { font-size: 13.5px; font-weight: 600; line-height: 1.35; }
+
+/* The way past, on every step: words, not a cross in a corner. */
+.entry-skip {
+  position: relative; z-index: 1;   /* above the card's shadow */
+  align-self: center;
+  min-height: 44px; padding: 0 12px;
+  border: 0; background: none;
+  color: var(--text-dim);
+  font: inherit; font-size: 14px;
+  text-decoration: underline; text-decoration-color: rgba(195, 185, 220, 0.45); text-underline-offset: 4px;
+  cursor: pointer;
+}
+.entry-skip:hover { color: var(--text); text-decoration-color: currentColor; }
+.entry-skip.hidden { display: none; }
+.welcome .entry-skip { align-self: flex-start; padding: 0; margin-top: -8px; }
+
+.welcome-notes {
+  grid-column: 1 / -1; grid-row: 2;
+  position: relative; z-index: 1;
+  list-style: none; margin: 30px 0 0; padding: 0;
+  display: flex; flex-wrap: wrap; gap: 10px 38px;
+  color: var(--text); font-size: 15px;
+}
+.welcome-notes li { display: flex; align-items: center; gap: 10px; }
+.welcome-notes svg { width: 22px; height: 22px; flex: none; color: var(--paper-amber); }
+.welcome-notes li:nth-child(2) svg { color: var(--paper-leaf); }
+.welcome-notes li:nth-child(3) svg { color: var(--paper-sky); }
+.welcome-art { grid-column: 2; grid-row: 1; display: grid; place-items: center; position: relative; mix-blend-mode: screen; pointer-events: none; }
 .welcome-art .paper-bird { width: min(50vw, 640px); margin: -40px -30px; animation: stage-float 9s ease-in-out infinite; }
 @keyframes stage-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -14px; } }
 
 /* First visit: the bird opens in the middle of the window, then glides to its
    side and the words arrive. */
-.welcome.is-opening .welcome-art { animation: welcome-glide 2.7s both; }
+.welcome.is-opening:not(.hidden) ~ .welcome-art { animation: welcome-glide 2.7s both; }
 @keyframes welcome-glide {
   0% { transform: translateX(calc(-50% - 12px)) scale(0.9); opacity: 0; animation-timing-function: ease-out; }
   14% { opacity: 1; }
@@ -122,30 +207,6 @@
 }
 .welcome.is-opening { --hold: 2000ms; }
 .welcome.is-in .welcome-word { animation-delay: calc(var(--hold, 0ms) + var(--i) * 80ms + 100ms); }
-.welcome-links { opacity: 0; --step: 4; }
-.welcome .welcome-links > * { opacity: 1; animation: none; }
-.welcome.is-in :is(.welcome-sub, .welcome-points, .welcome-cta, .welcome-small, .welcome-links) {
-  animation: welcome-rise 0.5s ease forwards;
-  animation-delay: calc(var(--hold, 0ms) + var(--words, 5) * 80ms + 200ms + var(--step, 0) * 90ms);
-}
-
-@media (max-width: 860px) {
-  .welcome { grid-template-columns: minmax(0, 1fr); text-align: center; max-width: 480px; }
-  .welcome-art { order: -1; }
-  .welcome-art .paper-bird { width: min(84vw, 42vh); margin: -8px 0 -28px; }
-  .welcome-copy { align-items: center; gap: 14px; }
-  .welcome-title { font-size: clamp(32px, 9vw, 44px); }
-  .welcome-sub { font-size: 16px; }
-  .welcome-points { align-items: flex-start; gap: 8px; }
-  .welcome-cta { width: 100%; }
-  .welcome-links { justify-content: center; flex-direction: column; }
-  @keyframes welcome-glide {
-    0% { transform: translateY(22vh) scale(0.95); opacity: 0; animation-timing-function: ease-out; }
-    14% { opacity: 1; }
-    66% { transform: translateY(22vh) scale(1.2); animation-timing-function: cubic-bezier(0.6, 0, 0.15, 1); }
-    100% { transform: none; opacity: 1; }
-  }
-}
 
 /* ---------- sign-in on the same stage ---------- */
 .entry-gate-card.auth-card {
@@ -153,9 +214,27 @@
   background: rgba(21, 13, 43, 0.86);
   border-color: rgba(201, 168, 255, 0.26);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04) inset, 0 30px 90px -20px rgba(0, 0, 0, 0.7), 0 0 110px -20px rgba(168, 60, 240, 0.6);
-  margin: 56px 0 32px;
+  grid-column: 1; grid-row: 1;
+  max-width: 430px;
+  margin: 40px 0 0;
+  overflow: hidden;
 }
-.entry-gate-card .btn-primary { background: linear-gradient(100deg, #6d28d9, #8b3df0 55%, #a62fd6); color: #fff; }
+/* sign-up is the longest step: its own title is name enough */
+.entry-gate-card:has(#registerForm:not(.hidden)) .entry-gate-brand { display: none; }
+.entry-gate-card .auth-form { margin-top: 10px; }
+.entry-gate-card .auth-title { margin: 4px 0 0; font-size: 26px; letter-spacing: -0.01em; }
+.entry-gate-card .auth-lede { font-size: 14px; text-wrap: pretty; }
+.entry-gate-card #registerForm { gap: 11px; margin-top: 0; }
+.gate-stage > .entry-skip { grid-column: 1; grid-row: 2; justify-self: start; margin-top: 8px; padding: 0; }
+/* the edge of the same stack of paper */
+.entry-gate-card.auth-card::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 8px;
+  background: linear-gradient(115deg, var(--paper-pink) 18%, var(--paper-coral) 18.3% 36%, var(--paper-amber) 36.3% 52%, var(--paper-leaf) 52.3% 67%, var(--paper-sky) 67.3% 84%, var(--paper-violet) 84.3%);
+}
+.entry-gate-card .btn-primary {
+  background: linear-gradient(112deg, var(--paper-pink) 14%, transparent 14.3%), linear-gradient(68deg, transparent 88%, var(--paper-amber) 88.3%), var(--paper-coral);
+  color: var(--ink); font-weight: 800;
+}
 .entry-gate-back {
   position: fixed;
   top: max(18px, env(safe-area-inset-top));
@@ -173,6 +252,31 @@
 .entry-gate-back svg { width: 18px; height: 18px; }
 .entry-gate-back:hover { border-color: var(--accent-fg); }
 .entry-gate-back.hidden { display: none; }
+
+@media (max-width: 1239px) { .stage-light b:nth-of-type(1) { display: none; } }   /* no margin left to drift in */
+@media (max-width: 860px) {
+  .gate-stage { grid-template-columns: minmax(0, 1fr); max-width: 480px; padding: 0 0 20px; }
+  .gate-stage > *, .welcome > * { grid-column: 1; grid-row: auto; }
+  .welcome-art { order: -1; }
+  .welcome.hidden ~ .welcome-art { display: none; }   /* a form needs the room */
+  .welcome-art .paper-bird { width: min(84vw, 40vh); margin: -30px 0 -44px; }
+  .welcome-copy { align-items: center; gap: 14px; text-align: center; }
+  .welcome-title { font-size: clamp(32px, 9vw, 44px); }
+  .welcome-sub { font-size: 16px; }
+  .welcome-menu { max-width: none; margin-top: 2px; }
+  .welcome .entry-skip { align-self: center; margin-top: -6px; }
+  .welcome-notes { flex-direction: column; justify-self: center; margin-top: 14px; }
+  .gate-stage > .entry-skip { justify-self: center; }
+  .entry-gate-card.auth-card { justify-self: center; margin-top: 52px; }
+  .stage-light b:is(:nth-of-type(1), :nth-of-type(2), :nth-of-type(5), :nth-of-type(6)) { display: none; }
+  .stage-light b:nth-of-type(8) { bottom: 3%; }
+  @keyframes welcome-glide {
+    0% { transform: translateY(22vh) scale(0.95); opacity: 0; animation-timing-function: ease-out; }
+    14% { opacity: 1; }
+    66% { transform: translateY(22vh) scale(1.2); animation-timing-function: cubic-bezier(0.6, 0, 0.15, 1); }
+    100% { transform: none; opacity: 1; }
+  }
+}
 
 /* ---------- moving around: hide the menu, go back ---------- */
 .shell-btn {
@@ -264,11 +368,10 @@
 }
 
 /* ---------- animations off ---------- */
-:root:is([data-motion="off"], [data-motion="calm"]) :is(.stage-light i, .welcome-art, .paper-bird) { animation: none !important; }
+:root:is([data-motion="off"], [data-motion="calm"]) .welcome :is(.welcome-word, .welcome-sub, .welcome-menu, .entry-skip, .welcome-notes) { animation: none !important; opacity: 1; transform: none; filter: none; }
+:root:is([data-motion="off"], [data-motion="calm"]) :is(.stage-light i, .stage-light b, .welcome-art, .paper-bird) { animation: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  .stage-light i, .welcome-art, .welcome-art .paper-bird, .welcome.is-opening .welcome-art { animation: none; }
-  .welcome-links { opacity: 1; }
-  .welcome.is-in :is(.welcome-sub, .welcome-points, .welcome-cta, .welcome-small, .welcome-links) { animation: none; }
+  .stage-light i, .stage-light b, .welcome-art, .welcome-art .paper-bird, .welcome.is-opening:not(.hidden) ~ .welcome-art { animation: none; }
   .sidebar { transition: none !important; }
 }
 
@@ -499,8 +602,14 @@
   font: inherit; font-size: 17px; font-weight: 700; white-space: nowrap; cursor: pointer;
   transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.2s ease;
 }
-.tutor-signin-main { border: 0; background: #fff; color: #3b1580; box-shadow: 0 14px 40px -12px rgba(196, 161, 255, 0.75); }
-.tutor-signin-main:hover { background: #efe6ff; }
+.tutor-signin-main, .home-signin .ai-signin-btn {
+  border: 0;
+  background: linear-gradient(112deg, var(--paper-pink) 34px, transparent 35px), linear-gradient(68deg, transparent calc(100% - 34px), var(--paper-amber) calc(100% - 33px)), var(--paper-coral);
+  color: var(--ink);
+  box-shadow: 0 16px 44px -16px rgba(255, 122, 80, 0.75);
+}
+:is(.tutor-signin-main, .home-signin .ai-signin-btn):hover { filter: brightness(1.07); }
+.tutor-signin-actions .tutor-signin-main { padding-inline: 46px; }   /* the words stay clear of the folds */
 .tutor-signin-second { border: 1px solid rgba(214, 196, 255, 0.5); background: rgba(255, 255, 255, 0.06); color: #f6f2ff; }
 .tutor-signin-second:hover { background: rgba(255, 255, 255, 0.14); }
 .tutor-signin-actions button:active { transform: translateY(1px); }

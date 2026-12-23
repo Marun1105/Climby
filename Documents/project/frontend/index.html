@@ -61,8 +61,8 @@
 <!-- The opening (intro.js): the logo unfolds into a paper bird, then the app.
      Decoration only, so screen readers skip it. -->
 <div id="intro" class="intro" aria-hidden="true">
-  <div class="stage-light" aria-hidden="true"><i></i><i></i><i></i></div>
-  <span class="paper-bird is-playing"><video muted playsinline poster="media/climby-unfold-poster.webp"></video></span>
+  <div class="stage-light" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+  <span class="paper-bird is-dyed is-playing"><video muted playsinline poster="media/climby-unfold-poster.webp"></video></span>
   <span class="intro-name">Climby</span>
   <span class="intro-tag" data-i18n="brand.tagline">Your way</span>
 </div>
@@ -76,34 +76,45 @@
 </div>
 
 <div id="entryGate" class="entry-gate">
-  <div class="stage-light" aria-hidden="true"><i></i><i></i><i></i></div>
+  <!-- light, and scraps of coloured paper adrift in it -->
+  <div class="stage-light" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>
   <button id="entryGateBack" class="entry-gate-back hidden" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg><span data-i18n="nav.back">Back</span></button>
-  <button id="entryGateClose" class="entry-gate-close" type="button" data-i18n-aria="entry.skipAria" aria-label="Continue without logging in">✕</button>
-  <!-- The first thing a new person sees: what Climby is, in one breath, and one
-       clear button. welcome.js reveals the headline word by word. Someone who has
-       signed in on this computer before goes straight to the sign-in form. -->
+  <!-- One stage for every step: the bird stays where it is, and what is beside it
+       changes: the welcome, or the card with the form. -->
+  <div class="gate-stage">
+  <!-- The opening screen: what Climby is, the sign-in menu under it, and a small
+       way past both. welcome.js reveals the headline word by word. On a computer
+       where somebody has signed in before, Log in is the first of the two. -->
   <div id="welcomePanel" class="welcome hidden">
     <div class="welcome-copy">
-    <h1 id="welcomeTitle" class="welcome-title" data-i18n="welcome.title">Homework that finally makes sense.</h1>
-    <p class="welcome-sub" data-i18n="welcome.sub">Photograph a problem. ClimbAI explains it step by step, until it clicks.</p>
-    <ul class="welcome-points">
+      <h1 id="welcomeTitle" class="welcome-title" data-i18n="welcome.title">Homework that finally makes sense.</h1>
+      <p class="welcome-sub" data-i18n="welcome.sub">Photograph a problem. ClimbAI explains it step by step, until it clicks.</p>
+      <div id="welcomeMenu" class="welcome-menu">
+        <button id="welcomeStart" class="pick is-main" type="button">
+          <span class="pick-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="4"/><path d="M3 20c0-3.6 3-5.6 7-5.6 1.2 0 2.3.2 3.3.6M18 14v6M15 17h6"/></svg></span>
+          <span class="pick-text"><strong data-i18n="signin.create">Create account</strong><small data-i18n="welcome.free">Free. Takes about a minute.</small></span>
+        </button>
+        <button id="welcomeLogin" class="pick" type="button">
+          <span class="pick-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5M4 12h11M11 8l4 4-4 4"/></svg></span>
+          <span class="pick-text"><strong data-i18n="auth.loginLink">Log in</strong><small data-i18n="welcome.haveOne">I already have an account</small></span>
+        </button>
+        <!-- shown together with #googleBlock, only where Google sign-in can finish -->
+        <button id="welcomeGoogle" class="pick pick-google hidden" type="button">
+          <span class="pick-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.500c3.540 0 6.710 1.220 9.210 3.600l6.850-6.850C35.900 2.380 30.470 0 24 0 14.620 0 6.510 5.380 2.560 13.220l7.980 6.190C12.430 13.720 17.740 9.500 24 9.500z"/><path fill="#4285F4" d="M46.980 24.550c0-1.570-.15-3.090-.38-4.550H24v9.020h12.940c-.58 2.960-2.260 5.480-4.780 7.180l7.730 6c4.510-4.180 7.090-10.360 7.090-17.650z"/><path fill="#FBBC05" d="M10.530 28.590c-.48-1.450-.76-2.990-.76-4.590s.27-3.140.76-4.590l-7.980-6.190C.92 16.460 0 20.120 0 24c0 3.880.92 7.540 2.560 10.780l7.970-6.190z"/><path fill="#34A853" d="M24 48c6.480 0 11.930-2.130 15.890-5.810l-7.730-6c-2.150 1.450-4.920 2.300-8.160 2.300-6.260 0-11.570-4.220-13.470-9.910l-7.980 6.190C6.510 42.620 14.620 48 24 48z"/></svg></span>
+          <span class="pick-text"><strong data-i18n="auth.google">Continue with Google</strong></span>
+        </button>
+      </div>
+      <button id="welcomeGuest" class="entry-skip" type="button" data-i18n="welcome.guest">Continue without signing up</button>
+    </div>
+    <ul class="welcome-notes">
       <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg><span data-i18n="welcome.point1">Explains the way, not just the answer</span></li>
       <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 6.5h11M9.5 12h11M9.5 17.5h11"/><path d="m3 6.5 1.4 1.4L7 5.4"/><path d="m3 12 1.4 1.4L7 10.9"/><path d="m3 17.5 1.4 1.4L7 16.4"/></svg><span data-i18n="welcome.point2">Keeps your homework in order</span></li>
       <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/></svg><span data-i18n="welcome.point3">A quiet timer for when you study</span></li>
     </ul>
-    <button id="welcomeStart" class="btn-primary welcome-cta" type="button">
-      <span data-i18n="welcome.start">Get started</span>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    </button>
-    <p class="welcome-small" data-i18n="welcome.free">Free. Takes about a minute.</p>
-    <div class="welcome-links">
-    <p class="auth-switch"><span data-i18n="auth.haveAccount">Already have an account?</span> <a href="#" id="welcomeLogin" data-i18n="auth.loginLink">Log in</a></p>
-    <button id="welcomeGuest" class="welcome-guest" type="button" data-i18n="welcome.guest">Look around without an account</button>
-    </div>
-    </div>
-    <div class="welcome-art" aria-hidden="true">
-      <span id="welcomeBird" class="paper-bird"><img src="media/climby-unfold-poster.webp" alt="" width="480" height="480"></span>
-    </div>
+  </div>
+
+  <div class="welcome-art" aria-hidden="true">
+    <span id="welcomeBird" class="paper-bird is-dyed"><img src="media/climby-unfold-poster.webp" alt="" width="480" height="480"></span>
   </div>
 
   <div id="entryGateCard" class="auth-card entry-gate-card">
@@ -115,11 +126,9 @@
       </div>
     </div>
 
-    <div id="authIntro" class="explainer">
-      <strong data-i18n="auth.why">Why you need to log in:</strong> <span data-i18n="auth.entryWhyBody">to keep your homework and completed work in your account, visible from any device.</span>
-    </div>
-
     <form novalidate id="loginForm" class="auth-form">
+      <h2 class="auth-title" data-i18n="auth.loginTitle">Welcome back</h2>
+      <p class="auth-lede" data-i18n="auth.loginLede">Your homework and finished work are here, on any device.</p>
       <div class="field">
         <span class="field-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span>
         <input id="loginEmail" type="text" placeholder=" " autocomplete="username" autocapitalize="none" spellcheck="false">
@@ -271,6 +280,8 @@
     </form>
 
     <p id="authError" class="auth-error hidden" role="alert"></p>
+  </div>
+  <button id="entrySkip" class="entry-skip" type="button" data-i18n="welcome.guest">Continue without signing up</button>
   </div>
 </div>
 
@@ -934,7 +945,7 @@
       <button class="btn-ai ai-signin-btn" type="button" data-ai-signin data-i18n="ai.signIn">Sign in or sign up</button>
     </div>
   </div>
-  <div class="home-demo-art" aria-hidden="true"><span id="homeBird" class="paper-bird"><img src="media/climby-unfold-poster.webp" alt="" width="480" height="480" loading="lazy"></span></div>
+  <div class="home-demo-art" aria-hidden="true"><span id="homeBird" class="paper-bird is-dyed"><img src="media/climby-unfold-poster.webp" alt="" width="480" height="480" loading="lazy"></span></div>
 </section>
 
 <div class="home-cols">
@@ -1025,7 +1036,7 @@
     </div>
     <p class="tutor-signin-free" data-i18n="welcome.free">Free. Takes about a minute.</p>
   </div>
-  <div class="tutor-signin-art" aria-hidden="true"><span id="tutorBird" class="paper-bird"><img src="media/climby-unfold-poster.webp" alt="" width="480" height="480" loading="lazy"></span></div>
+  <div class="tutor-signin-art" aria-hidden="true"><span id="tutorBird" class="paper-bird is-dyed"><img src="media/climby-unfold-poster.webp" alt="" width="480" height="480" loading="lazy"></span></div>
 </section>
 
 <!-- Under 14, until a parent allows it: only ClimbAI waits (agegate.js). -->
