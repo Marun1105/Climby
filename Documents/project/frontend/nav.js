@@ -15,7 +15,7 @@ const Nav = (() => {
       const at = history.state && history.state.view;
       const depth = (history.state && history.state.depth) || 0;
       if (record === 'replace' || at === view) history.replaceState({ view, depth }, '', '#' + view);
-      else history.pushState({ view, depth: depth + 1 }, '', '#' + view);
+      else { history.pushState({ view, depth: depth + 1 }, '', '#' + view); setFurthest(depth + 1); }
     }
     document.querySelectorAll('.view').forEach(el => {
       el.classList.toggle('hidden', el.id !== `view-${view}`);
@@ -23,7 +23,7 @@ const Nav = (() => {
     document.querySelectorAll('.nav-link').forEach(el => {
       el.classList.toggle('active', el.dataset.view === view);
     });
-    document.querySelectorAll('[data-nav-back]').forEach(b => b.classList.toggle('hidden', view === home()));
+    arrows(view);
     announce(view, record === 'push');
     window.dispatchEvent(new CustomEvent('climby:view-shown', { detail: { view } }));
   }
@@ -70,6 +70,35 @@ const Nav = (() => {
   function back() {
     if (history.state && history.state.depth > 0) history.back();
     else activate(home(), 'replace');
+  }
+
+  function forward() {
+    if (depthNow() < furthest()) history.forward();
+  }
+
+  // The browser never says whether there is a screen ahead, so the deepest one
+  // reached is kept for this tab. Opening a new screen drops whatever was ahead.
+  const FURTHEST_KEY = 'climby-nav-furthest';
+  let furthestHere = 0;
+  function depthNow() { return (history.state && history.state.depth) || 0; }
+  function furthest() {
+    try { return Number(sessionStorage.getItem(FURTHEST_KEY)) || 0; } catch { return furthestHere; }
+  }
+  function setFurthest(depth) {
+    furthestHere = depth;
+    try { sessionStorage.setItem(FURTHEST_KEY, String(depth)); } catch { /* this page only */ }
+  }
+
+  // Beside the menu both arrows stay in place and go dim when they lead nowhere.
+  // aria-disabled, not disabled: a pressed arrow must not lose keyboard focus.
+  // The phone bar is short of room, so there Back hides on the home screen.
+  function arrows(view) {
+    const away = view !== home();
+    const canBack = away || depthNow() > 0;
+    const canForward = depthNow() < furthest();
+    document.querySelectorAll('.mobile-bar [data-nav-back]').forEach(b => b.classList.toggle('hidden', !away));
+    document.querySelectorAll('.shell-controls [data-nav-back]').forEach(b => b.setAttribute('aria-disabled', String(!canBack)));
+    document.querySelectorAll('[data-nav-forward]').forEach(b => b.setAttribute('aria-disabled', String(!canForward)));
   }
 
   // Hiding the menu on a wide window; remembered on this device. On a phone the
@@ -136,6 +165,7 @@ const Nav = (() => {
       // ако скриваме групата, в която сме, се връщаме на началния изглед
       if (hide && group.querySelector('.nav-link.active')) activate(home(), 'replace');
     });
+    arrows(currentView());
     // A parent or teacher who signed in from the ClimbAI page starts at their own home.
     if (e && e.detail && e.detail.loggedIn && currentView() === 'tutor' && HOMES[r]) {
       activate(home(), 'replace');
@@ -155,6 +185,7 @@ const Nav = (() => {
   function initHistory() {
     const fromUrl = (location.hash || '').replace(/^#/, '');
     const start = knownView(fromUrl) ? fromUrl : home();
+    if (!history.state) setFurthest(0);   // a fresh visit has nothing ahead
     history.replaceState({ view: start, depth: (history.state && history.state.depth) || 0 }, '', '#' + start);
     activate(start, 'none');
 
@@ -163,9 +194,12 @@ const Nav = (() => {
       const sidebar = document.getElementById('sidebar');
       if (sidebar && sidebar.classList.contains('open')) {
         closeSidebar();
-        history.pushState({ view: currentView(), depth: ((history.state && history.state.depth) || 0) + 1 }, '', '#' + currentView());
+        history.pushState({ view: currentView(), depth: depthNow() + 1 }, '', '#' + currentView());
+        setFurthest(depthNow());
+        arrows(currentView());
         return;
       }
+      if (!e.state) setFurthest(0);         // an address typed by hand
       const view = (e.state && e.state.view) || home();
       activate(knownView(view) ? view : home(), 'none');
     });
@@ -224,7 +258,8 @@ const Nav = (() => {
       window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
     }
 
-    document.querySelectorAll('[data-nav-back]').forEach(btn => btn.addEventListener('click', back));
+    document.querySelectorAll('[data-nav-back]').forEach(btn => btn.addEventListener('click', () => { if (btn.getAttribute('aria-disabled') !== 'true') back(); }));
+    document.querySelectorAll('[data-nav-forward]').forEach(btn => btn.addEventListener('click', forward));
     let menuHidden = false;
     try { menuHidden = localStorage.getItem(HIDDEN_KEY) === '1'; } catch { /* shown */ }
     if (menuHidden) document.documentElement.classList.add('menu-hidden');
@@ -255,7 +290,7 @@ const Nav = (() => {
 
   document.addEventListener('DOMContentLoaded', init);
 
-  return { activate, back, home, openSidebar, closeSidebar, currentView };
+  return { activate, back, forward, home, openSidebar, closeSidebar, currentView };
 })();
 
 window.Nav = Nav;

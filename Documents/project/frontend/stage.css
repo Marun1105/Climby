@@ -189,6 +189,7 @@
 .shell-btn svg { width: 20px; height: 20px; }
 .shell-btn:hover { color: var(--accent-fg); border-color: var(--accent-fg); box-shadow: 0 0 22px -6px var(--ai-glow); }
 .shell-btn.hidden { display: none; }
+.shell-btn[aria-disabled="true"] { opacity: 0.38; cursor: default; color: var(--text-dim); border-color: var(--border); box-shadow: none; }
 .shell-controls { display: none; }
 @media (min-width: 861px) {
   .main-area > .shell-controls {
@@ -202,8 +203,13 @@
   .sidebar { transition: margin-left 0.24s ease, visibility 0s; }
   .menu-hidden .sidebar { margin-left: -256px; visibility: hidden; transition: margin-left 0.24s ease, visibility 0s linear 0.24s; }
 }
+/* a wide window has a strip beside the menu: the three stand in it, off the text */
+@media (min-width: 1240px) {
+  .main-area > .shell-controls { flex-direction: column; padding: 16px 0 0 8px; }
+  .shell-controls .shell-btn { margin-top: 0; }
+}
 /* between the drawer and a wide window there is no margin to float in */
-@media (min-width: 861px) and (max-width: 1199px) { .view { padding-top: 76px; } }
+@media (min-width: 861px) and (max-width: 1239px) { .view { padding-top: 76px; } }
 .mobile-bar .shell-btn { width: var(--tap); height: var(--tap); }
 
 /* ---------- light in the app ---------- */

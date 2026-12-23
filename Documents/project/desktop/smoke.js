@@ -130,6 +130,8 @@ async function main() {
   await page.locator('.nav-link[data-view="checklist"]').first().click({ force: true });
   await page.locator('.shell-controls [data-nav-back]').click(); await page.waitForTimeout(400);
   if (!(await page.locator('#view-tutor').isVisible())) note('nav', 'Back did not return to the previous screen');
+  await page.locator('[data-nav-forward]').click(); await page.waitForTimeout(400);
+  if (!(await page.locator('#view-checklist').isVisible())) note('nav', 'Forward did not return to the next screen');
   await page.locator('#menuHide').click(); await page.waitForTimeout(400);
   if (await page.locator('#sidebar').isVisible()) note('nav', 'the menu did not hide');
   await page.locator('#menuHide').click(); await page.waitForTimeout(400);

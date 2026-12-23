@@ -1912,6 +1912,9 @@ def test_every_screen_has_a_way_back():
     assert 'id="entryGateBack"' in html and "BACK_TO[current]" in auth
     assert html.count("data-nav-back") == 2  # phone bar and wide window
     assert 'id="menuHide"' in html and "climby-menu-hidden" in nav
+    # beside the menu: hide it, back, forward
+    row = html.split('<div class="shell-controls">')[1].split("</div>")[0]
+    assert row.index("menuHide") < row.index("data-nav-back") < row.index("data-nav-forward")
 
 
 def test_the_climbai_star_keeps_its_colours():

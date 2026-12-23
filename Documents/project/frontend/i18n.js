@@ -1208,6 +1208,7 @@ const I18n = (() => {
       'menu.hide': 'Скрий менюто',
       'menu.show': 'Покажи менюто',
       'nav.back': 'Назад',
+      'nav.forward': 'Напред',
       'menu.close': 'Затвори менюто',
       'ai.badge': 'AI отговор',
 
@@ -2447,6 +2448,7 @@ const I18n = (() => {
       'menu.hide': 'Hide menu',
       'menu.show': 'Show menu',
       'nav.back': 'Back',
+      'nav.forward': 'Forward',
       'menu.close': 'Close menu',
       'ai.badge': 'AI answer',
 
