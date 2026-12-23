@@ -314,6 +314,18 @@ def test_bullying_is_delivered_and_flagged_the_second_time(says, mail):
     assert "bullying more than once" in mail[0][1]
 
 
+def test_deleting_an_insult_does_not_make_the_next_one_the_first(says, mail):
+    (ua, ha, _), (ub, hb, b) = _pair("strike")
+    says("bullying")
+    first = _send(ha, b, "nobody likes you").json()["message"]
+    assert client.delete(f"/messages/{first['id']}", headers=ha).status_code == 200
+    _send(ha, b, "go away")
+    assert len(mail) == 1 and "bullying more than once" in mail[0][1]
+    # the note itself holds no text, and counts for the one who wrote, not for the friend
+    note = _rows(MessageFlag, (MessageFlag.about_id == ua) & (MessageFlag.reason == messages.STRIKE))[0]
+    assert note.excerpt == "[]" and not _rows(MessageFlag, MessageFlag.about_id == ub)
+
+
 def test_distress_is_delivered_with_help_for_the_sender(says, mail):
     (_, ha, a), (_, hb, b) = _pair("help")
     says("distress")

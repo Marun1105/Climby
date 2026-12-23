@@ -261,6 +261,8 @@ const Messages = (() => {
     const body = el('div', 'msg-body');
     const hadFocus = panel().contains(document.activeElement);
     const focused = hadFocus && document.activeElement.dataset.chat;
+    const old = panel().querySelector('.msg-body');
+    const top = old ? old.scrollTop : 0;
     if (!signedIn()) body.appendChild(signedOut());
     else if (view.error) body.appendChild(note(t('crew.errorTitle'), view.error, button('msg-go', t('crew.checkAgain'), refresh)));
     else if (view.needs) body.appendChild(needs());
@@ -273,8 +275,9 @@ const Messages = (() => {
       body.appendChild(button('msg-link', t('msg.privacy'), () => window.AccountUI && AccountUI.open('setWhoSees')));
     } else body.appendChild(el('p', 'msg-loading', t('msg.loading')));
     panel().replaceChildren(header(title), body);
+    body.scrollTop = top;
     const back = focused && [...body.querySelectorAll('[data-chat]')].find(b => b.dataset.chat === focused);
-    if (back) back.focus();
+    if (back) back.focus({ preventScroll: true });
     else if (hadFocus || !view.greeted) title.focus();
     view.greeted = true;
   }
@@ -418,11 +421,8 @@ const Messages = (() => {
       mine.edits++;
       const r = await Crew.ui.api('/messages/with/' + encodeURIComponent(p.username), { method: 'DELETE' });
       mine.edits++;
-      if (r.ok && view === mine) {
-        outbox.set(p.username, waiting(p.username).filter(m => m.state === 'sending'));
-        helped.delete(p.username);
-        openList();
-      }
+      if (r.ok) forgetUnsent(p.username);
+      if (r.ok && view === mine) openList();
       return r;
     });
     menu.appendChild(button('msg-link is-danger', t('crew.report'), b => report(p, b)));
@@ -432,6 +432,12 @@ const Messages = (() => {
       return r;
     });
     return menu;
+  }
+  // Deleting a chat takes the messages that never left with it. One that is
+  // on its way right now was written after, and stays.
+  function forgetUnsent(username) {
+    outbox.set(username, waiting(username).filter(m => m.state === 'sending'));
+    helped.delete(username);
   }
   // The report takes the last messages with it, and closes the chat: whoever is
   // reported is blocked as well, unless that is switched off on the next card.
@@ -520,6 +526,7 @@ const Messages = (() => {
     view.limit = Math.min(MOST, view.limit + PAGE);
     view.growing = true;
     await refresh();
+    b.disabled = false;                    // the same button stays while there is more, or to try again
   }
 
   function bubble(m) {
@@ -708,7 +715,7 @@ const Messages = (() => {
 
   // Everything was deleted, from Settings.
   function wiped() {
-    helped.clear();
+    [...outbox.keys(), ...helped].forEach(forgetUnsent);
     setUnread({ unread: 0, by: {} });
     if (view) openList();
   }

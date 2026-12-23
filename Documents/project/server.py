@@ -474,6 +474,7 @@ def admin_stats(request: Request):
         ai_today = usage.today(db_session)
         funnel = _funnel_7d(db_session)
         flags = db_session.query(MessageFlag).filter(
+            MessageFlag.reason != messages.STRIKE,
             MessageFlag.created_at >= datetime.now(timezone.utc) - timedelta(days=7)).count()
     return {"ai_today": ai_today, "funnel_7d": funnel,
             # Flagged chats are emailed to SUPPORT_INBOX. Without it nobody sees

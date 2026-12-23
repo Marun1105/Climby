@@ -36,6 +36,7 @@ PAGE, MAX_PAGE = 50, 500
 CONTEXT = 8                                # earlier messages the check reads along
 EXCERPT = 30                               # messages copied when a chat is flagged
 BULLYING_COUNTS_FOR = timedelta(days=30)
+STRIKE = "strike"                          # a note that a message was bullying: no text, and nobody is emailed
 AGE_GAP_EVERY = timedelta(days=7)          # an age-gap chat is raised weekly, not per message
 EMAIL_EVERY = timedelta(days=1)            # one email a day per chat and reason
 
@@ -242,8 +243,10 @@ def send(username: str, body: SendIn, request: Request, background: BackgroundTa
         return {"status": "held", "reason": category}
 
     again = category == "bullying" and _bullied_lately(db, chat)
+    if category == "bullying":
+        db.add(MessageFlag(user_a=chat.pair[0], user_b=chat.pair[1], about_id=user.id, reason=STRIKE, excerpt="[]"))
     row = FriendMessage(user_a=chat.pair[0], user_b=chat.pair[1], sender_id=user.id, client_id=body.client_id,
-                        text=body.text, mark="bullying" if category == "bullying" else None, created_at=crew._now())
+                        text=body.text, created_at=crew._now())
     db.add(row)
     try:
         db.commit()
@@ -320,9 +323,12 @@ WHY = {
 
 
 def _bullied_lately(db: Session, chat: _Chat) -> bool:
-    return db.query(FriendMessage.id).filter(
-        _between(chat.pair), FriendMessage.sender_id == chat.me.id, FriendMessage.mark == "bullying",
-        FriendMessage.created_at >= crew._now() - BULLYING_COUNTS_FOR).first() is not None
+    """Counted on notes of their own, not on the messages: those can be deleted,
+    and insulting someone, deleting it and starting again must still count."""
+    return db.query(MessageFlag.id).filter(
+        MessageFlag.user_a == chat.pair[0], MessageFlag.user_b == chat.pair[1],
+        MessageFlag.about_id == chat.me.id, MessageFlag.reason == STRIKE,
+        MessageFlag.created_at >= crew._now() - BULLYING_COUNTS_FOR).first() is not None
 
 
 def _flagged_within(db: Session, pair: tuple, reason: str, span: timedelta) -> bool:

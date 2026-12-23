@@ -559,7 +559,6 @@ class FriendMessage(Base):
     sender_id = Column(String, ForeignKey("users.id"), nullable=False)
     client_id = Column(String(40), nullable=False)     # the app's own id for it, so a retry is stored once
     text = Column(String, nullable=False)
-    mark = Column(String(20), nullable=True)           # "bullying": delivered, but counted
     read_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=_now, nullable=False)
 
@@ -576,7 +575,7 @@ class MessageFlag(Base):
     user_a = Column(String, ForeignKey("users.id"), nullable=False)
     user_b = Column(String, ForeignKey("users.id"), nullable=False, index=True)
     about_id = Column(String, ForeignKey("users.id"), nullable=False)      # who wrote the message that raised it
-    reason = Column(String(20), nullable=False)        # a key of messages.WHY
+    reason = Column(String(20), nullable=False)        # a key of messages.WHY, or messages.STRIKE
     excerpt = Column(String, nullable=False)           # JSON: by, text, at, and held if it was not delivered
     created_at = Column(DateTime(timezone=True), default=_now, index=True)
 
