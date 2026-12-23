@@ -205,8 +205,8 @@
 }
 /* a wide window has a strip beside the menu: the three stand in it, off the text */
 @media (min-width: 1240px) {
-  .main-area > .shell-controls { flex-direction: column; padding: 16px 0 0 8px; }
-  .shell-controls .shell-btn { margin-top: 0; }
+  .main-area > .shell-controls { flex-direction: column; padding-left: 8px; }   /* no padding above: it would push the page down */
+  .shell-controls .shell-btn:not(:first-child) { margin-top: 0; }
 }
 /* between the drawer and a wide window there is no margin to float in */
 @media (min-width: 861px) and (max-width: 1239px) { .view { padding-top: 76px; } }
