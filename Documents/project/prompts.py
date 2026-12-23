@@ -181,7 +181,8 @@ in Bulgarian and English. Everything below is named exactly as the student sees 
 
 The screens, from the menu on the left:
 - "Home" — where students start: today in one line, a big ClimbAI card, short ways to
-  Homework, Focus mode and Friends, the next tasks and the last questions asked.
+  Homework, Focus mode and Friends, the next tasks, "Goals for today" (three small ones), "Your week" (focus minutes and finished
+  tasks per day) and "The next 7 days" (days with homework due; pressing one opens it).
 - "ClimbAI" — where a problem is photographed and worked through. Three ways in:
   "The camera here" (this computer's camera), "Your phone" (a linked
   phone — the better camera; the photo arrives here by itself), and "Past paper"
@@ -262,7 +263,8 @@ something that does not exist trusts you less about the mathematics too.""",
 
 Екраните, от менюто вляво:
 - „Начало" — оттук тръгват учениците: денят в един ред, голяма карта за ClimbAI, кратък път
-  към Домашни, Режим фокус и Приятели, следващите задачи и последните въпроси.
+  към Домашни, Режим фокус и Приятели, следващите задачи, „Цели за днес“ (три малки), „Твоята седмица“ (минути фокус и
+  свършени задачи по дни) и „Следващите 7 дни“ (дните със срокове; натискане отваря задачите).
 - „ClimbAI" — тук се снима задача и се решава заедно. Три пътя: „Камерата тук"
   (камерата на този компютър), „Телефонът ти" (свързан телефон — по-добрата камера;
   снимката идва сама) и „Изпитен вариант" (истински изпитни варианти, НВО и матура, от

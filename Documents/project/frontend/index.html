@@ -918,11 +918,26 @@
   <p id="mirror" class="mirror hidden" aria-live="polite"></p>
 </header>
 
-<!-- a guest has no ClimbAI (decision 8): the way in takes the big card's place -->
-<div class="ai-signin home-signin">
-  <button class="btn-ai ai-signin-btn" type="button" data-ai-signin data-i18n="ai.signIn">Sign in or sign up</button>
-</div>
+<!-- a guest has no ClimbAI (decision 8): what it does, and the way in -->
+<section class="home-demo" aria-labelledby="homeDemoTitle">
+  <div class="home-demo-text">
+    <h2 id="homeDemoTitle" data-i18n="demo.title">Питаш. ClimbAI обяснява стъпка по стъпка.</h2>
+    <p class="home-demo-tag" data-i18n="demo.tag">Пример</p>
+    <div class="home-demo-chat">
+      <p class="demo-me">2x + 5 = 13</p>
+      <p class="demo-ai" data-i18n="demo.a1">Искаме x да остане само. Какво му пречи?</p>
+      <p class="demo-me" data-i18n="demo.me">Петицата?</p>
+      <p class="demo-ai" data-i18n="demo.a2">Точно. Махаме 5 от двете страни: 2x = 8. Последната стъпка е твоя.</p>
+    </div>
+    <div class="ai-signin home-signin">
+      <button class="btn-ai ai-signin-btn" type="button" data-ai-signin data-i18n="ai.signIn">Sign in or sign up</button>
+    </div>
+  </div>
+  <div class="home-demo-art" aria-hidden="true"><span id="homeBird" class="paper-bird"><img src="media/climby-unfold-poster.webp" alt="" width="480" height="480" loading="lazy"></span></div>
+</section>
 
+<div class="home-cols">
+<div class="home-main">
 <div class="home-ways">
   <button id="homeAi" class="home-ai" type="button" data-ai-only data-goto-view="tutor">
     <span class="home-ai-star climbai-mark climbai-mark--color" aria-hidden="true"></span>
@@ -948,9 +963,7 @@
   </div>
 </div>
 
-<!-- What is next in Homework and what was asked lately, side by side on a wide
-     screen. A new account has neither, and the ways in above are enough. -->
-<div id="homeGrid" class="home-grid">
+<!-- What is next in Homework. -->
 <section id="routeNext" class="recent-asked home-panel hidden" aria-labelledby="routeNextTitle">
   <div class="recent-asked-head">
     <h2 id="routeNextTitle" class="history-section-title" data-i18n="home.nextTitle">Next on your Route</h2>
@@ -958,13 +971,38 @@
   </div>
   <ul id="routeNextList" class="recent-asked-list route-next-list"></ul>
 </section>
-<section id="recentAsked" class="recent-asked home-panel hidden" aria-labelledby="recentAskedTitle">
-  <div class="recent-asked-head">
-    <h2 id="recentAskedTitle" class="history-section-title" data-i18n="recent.title">Recently asked</h2>
-    <button type="button" class="recent-asked-all" data-view="history" data-i18n="recent.all">All questions</button>
-  </div>
-  <ul id="recentAskedList" class="recent-asked-list"></ul>
+<!-- No open homework: questions to try, the same as on the ClimbAI page (home.js). -->
+<section id="homeAsk" class="home-ask hidden" data-ai-only aria-labelledby="homeAskTitle">
+  <h2 id="homeAskTitle" class="history-section-title" data-i18n="ask.home">Попитай ClimbAI</h2>
 </section>
+</div>
+
+<!-- The second column on a wide window; under the first on a phone (home.js). -->
+<aside class="home-side">
+  <section id="homeSteps" class="home-panel hidden" aria-labelledby="homeStepsTitle">
+    <h2 id="homeStepsTitle" class="history-section-title" data-i18n="steps.title">Първи стъпки</h2>
+    <ol id="homeStepsList" class="steps-list"></ol>
+  </section>
+  <section id="homeGoals" class="home-panel hidden" aria-labelledby="homeGoalsTitle">
+    <div class="recent-asked-head">
+      <h2 id="homeGoalsTitle" class="history-section-title" data-i18n="goals.title">Цели за днес</h2>
+      <span id="homeGoalsCount" class="goals-count"></span>
+    </div>
+    <ul id="homeGoalsList" class="goals-list"></ul>
+  </section>
+  <section id="homeWeek" class="home-panel hidden" aria-labelledby="homeWeekTitle">
+    <h2 id="homeWeekTitle" class="history-section-title" data-i18n="week.title">Твоята седмица</h2>
+    <p id="homeWeekSay" class="week-say"></p>
+    <ol id="homeWeekBars" class="week-bars"></ol>
+    <p id="homeStreak" class="week-streak hidden"></p>
+  </section>
+  <section id="homeDays" class="home-panel hidden" aria-labelledby="homeDaysTitle">
+    <h2 id="homeDaysTitle" class="history-section-title" data-i18n="days.title">Следващите 7 дни</h2>
+    <ol id="homeDaysList" class="days-strip"></ol>
+    <p id="homeDaysSay" class="days-say"></p>
+    <button id="homeOverdue" class="days-overdue hidden" type="button" data-goto-view="checklist"></button>
+  </section>
+</aside>
 </div>
 </main>
 
@@ -1071,6 +1109,37 @@
 
   <p id="phoneQueue" class="hint phone-queue hidden" role="status" aria-live="polite"></p>
   <p id="phoneError" class="auth-error hidden" role="alert"></p>
+</div>
+<!-- Under the ways in: back into a recent question, or one to try (home.js). -->
+<div id="tutorMore" class="tutor-more">
+<section id="recentAsked" class="recent-asked hidden" aria-labelledby="recentAskedTitle">
+  <div class="recent-asked-head">
+    <h2 id="recentAskedTitle" class="history-section-title" data-i18n="recent.title">Recently asked</h2>
+    <button type="button" class="recent-asked-all" data-view="history" data-i18n="recent.all">All questions</button>
+  </div>
+  <ul id="recentAskedList" class="recent-asked-list recent-cards"></ul>
+</section>
+  <section aria-labelledby="askTitle">
+    <h2 id="askTitle" class="history-section-title" data-i18n="ask.title">Или попитай без снимка</h2>
+    <div class="ask-cards">
+      <button type="button" class="ask-card" data-ask="ask.q1">
+        <span class="ask-tile" aria-hidden="true">½</span>
+        <span><small data-i18n="ask.maths">Математика</small><strong data-i18n="ask.q1">Обясни ми дробите</strong></span>
+      </button>
+      <button type="button" class="ask-card" data-ask="ask.q2">
+        <span class="ask-tile" aria-hidden="true">Аа</span>
+        <span><small data-i18n="ask.bulgarian">Български</small><strong data-i18n="ask.q2">Кога се пише пълен член?</strong></span>
+      </button>
+      <button type="button" class="ask-card" data-ask="ask.q3">
+        <span class="ask-tile" aria-hidden="true">En</span>
+        <span><small data-i18n="ask.english">Английски</small><strong data-i18n="ask.q3">Каква е разликата между much и many?</strong></span>
+      </button>
+      <button type="button" class="ask-card" data-ask="ask.q4">
+        <span class="ask-tile" aria-hidden="true">N</span>
+        <span><small data-i18n="ask.physics">Физика</small><strong data-i18n="ask.q4">Защо телата падат надолу?</strong></span>
+      </button>
+    </div>
+  </section>
 </div>
 </div>
 <!-- Past papers: exam, subject, year, page — and the page goes to the scanner as
@@ -1732,6 +1801,7 @@
 <script src="breaks.js"></script>
 <script src="homework-reminders.js"></script>
 <script src="sessions.js"></script>
+<script src="home.js"></script>
 <script src="mirror.js"></script>
 <script src="family.js"></script>
 <script src="whosees.js"></script>

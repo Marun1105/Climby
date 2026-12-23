@@ -4293,19 +4293,6 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
   .entry-choice-hint { font-size: 13px; }
 }
 
-.home-grid {
-  width: 100%;
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 18px 24px;
-  margin-top: 28px;
-}
-@media (min-width: 1100px) {
-  /* auto-fit: when only one of the two panels has anything, it takes the
-     whole row instead of leaving the other half of the screen empty */
-  .home-grid { grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); align-items: start; }
-}
-.home-grid > .recent-asked { margin-top: 0; }
 .home-panel {
   background: var(--bg-elevated);
   border: 1px solid var(--border);

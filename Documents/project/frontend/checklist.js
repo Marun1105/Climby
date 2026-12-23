@@ -492,7 +492,25 @@ const Checklist = (() => {
     }
     empty.classList.add('hidden');
     for (const t of filtered) list.appendChild(buildTaskItem(t));
+    pointAtDay(list, filtered);
     restoreFocus(list);
+  }
+
+  // From a day on Home: open Homework at what is due then, and mark it.
+  let dayToShow = null;
+  function showDay(day) {
+    dayToShow = day;
+    // a subject filter left on could hide exactly these tasks
+    if (subjectFilter && window.Subjects) Subjects.clear();
+    if (window.Nav) Nav.activate('checklist');
+  }
+  function pointAtDay(list, tasks) {
+    if (!dayToShow || (window.Nav && Nav.currentView() !== 'checklist')) return;
+    const ids = new Set(tasks.filter(x => x.deadline === dayToShow).map(x => String(x.id)));
+    const rows = [...list.children].filter(li => ids.has(li.dataset.id));
+    dayToShow = null;
+    rows.forEach(li => li.classList.add('is-pointed'));
+    if (rows[0]) rows[0].scrollIntoView({ block: 'center' });
   }
 
   function restoreFocus(list) {
@@ -596,7 +614,7 @@ const Checklist = (() => {
     return true;
   }
 
-  return { init, getPendingTasks, syncBadge, addTask, removeNewestMatching, deadlineLabel, daysUntil };
+  return { init, getPendingTasks, syncBadge, addTask, removeNewestMatching, deadlineLabel, daysUntil, showDay };
 })();
 
 window.Checklist = Checklist;

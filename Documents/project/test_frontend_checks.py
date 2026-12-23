@@ -1931,10 +1931,27 @@ def test_home_is_its_own_screen_and_the_menu_is_one_flat_list():
     assert "nav-children" not in menu and "nav-chevron" not in menu
     assert "|| 'home'" in nav
     home = html[html.index('<main id="view-home"'):html.index('<main id="view-tutor"')]
-    for part in ("mirror", "homeAi", "homeTasks", "routeNext", "recentAsked"):
+    for part in ("mirror", "homeAi", "homeTasks", "routeNext", "homeGoals", "homeWeek", "homeDays", "homeSteps"):
         assert f'id="{part}"' in home
     # a parent's and a teacher's home is their own screen, not this one
     assert '<div class="nav-group" data-role="guest student">' in menu
     # a phone photo and a pasted picture still arrive while Home is open
     assert "view === 'home' || view === 'tutor'" in _read("phone.js")
     assert "['home', 'tutor'].includes" in _read("scanner.js")
+
+
+def test_the_empty_halves_of_home_and_climbai_have_something_in_them():
+    html = _read("index.html")
+    entry = html[html.index('id="entryStage"'):html.index('id="paperPicker"')]
+    assert 'id="recentAsked"' in entry and entry.count("data-ask=") == 4
+    i18n = _read("i18n.js")
+    for key in re.findall(r'data-ask="([^"]+)"', entry):
+        assert i18n.count(f"'{key}':") == 2, key
+    home = _read("home.js")
+    assert "fetch(" not in home, "drawn from what mirror.js already asked for"
+    assert "'./home.js'" in _read("sw.js")
+    # the example is filled in, not sent
+    ask = _read("chat.js").split("function ask(text)")[1].split("function removeThread")[0]
+    assert "send()" not in ask
+    # a guest sees an example that says it is one
+    assert 'data-i18n="demo.tag"' in html and ".is-guest .home-side { display: none; }" in _read("stage.css")

@@ -284,7 +284,7 @@
 #view-home .page-header:has(.mirror:not(.hidden)) .page-subtitle { display: none; }
 #view-home .mirror { margin: 8px 0 0; }
 .home-ways { width: 100%; display: grid; gap: 14px; }
-.is-guest .home-signin { justify-content: flex-start; width: 100%; margin: 0 0 18px; }
+.is-guest .home-signin { justify-content: flex-start; margin: 20px 0 0; }
 
 /* ClimbAI is the way in most people want, so it is the one big thing here. The
    card is a piece of the night stage in every theme; its text is always light. */
@@ -331,3 +331,136 @@
 #homeFocus { --tile: linear-gradient(140deg, #047857, #0e7490); --tile-glow: #0d9488; }
 #homeCrew { --tile: linear-gradient(140deg, #be185d, #d9480f); --tile-glow: #d6336c; }
 @media (prefers-reduced-motion: reduce) { .home-ai, .home-ai-go { transition: none; } .home-ai:hover, .home-ai:hover .home-ai-go { transform: none; } }
+
+/* ---------- Home and ClimbAI use the window ---------- */
+/* A 720px column in the middle of a monitor left both sides empty. The side
+   padding keeps clear of the menu and Back buttons floating in the corner. */
+@media (min-width: 1200px) {
+  #view-home { max-width: 1384px; padding-inline: 72px; }
+  #view-tutor { max-width: 1332px; padding-inline: 116px; }
+}
+.home-cols { width: 100%; display: grid; gap: 18px; align-items: start; }
+.home-main { min-width: 0; display: grid; gap: 18px; }
+.home-main > .recent-asked { margin-top: 0; }
+.home-side { min-width: 0; display: grid; gap: 18px; align-items: start; }
+.home-side .history-section-title { margin: 0; }
+.home-side .home-panel { padding: 18px 20px; }
+.is-guest .home-side { display: none; }
+/* one column: the questions to try come after the cards, not before them */
+@media (max-width: 1199px) { .home-main { display: contents; } .home-side { order: 1; } .home-ask { order: 2; } }
+@media (min-width: 700px) and (max-width: 1199px) { .home-side { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1200px) {
+  :root:not(.is-guest) .home-cols { grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); }
+}
+
+/* today's goals: a ring that fills */
+.goals-count { white-space: nowrap; flex: none; width: auto; font-size: 13px; font-weight: 600; color: var(--text-dim); }
+.goals-list { list-style: none; margin: 8px 0 -6px; padding: 0; }
+.goal { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 6px 0; text-align: left; font: inherit; font-size: 14.5px; font-weight: 500; color: var(--text); background: none; border: 0; border-radius: 8px; cursor: pointer; }
+.goal:hover .goal-name { text-decoration: underline; text-underline-offset: 3px; }
+.goal:focus-visible, .step:focus-visible, .recent-card:focus-visible, .ask-card:focus-visible { outline: 2px solid var(--accent-fg); outline-offset: 2px; }
+.goal-ring {
+  flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%;
+  font-size: 13px; font-weight: 800; color: var(--on-accent);
+  background: radial-gradient(closest-side, var(--bg-elevated) 74%, transparent 76%), conic-gradient(var(--accent-fg) calc(var(--part) * 1turn), var(--border) 0);
+}
+.goal.is-done .goal-ring { background: var(--accent); }
+.goal.is-done .goal-name { color: var(--text-dim); }
+.goal-name { flex: 1; min-width: 0; }
+.goal-have { font-size: 13px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+
+/* the week: minutes as bars, finished tasks as a number under the day */
+.week-say, .days-say { margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
+.week-bars, .days-strip, .steps-list { list-style: none; margin: 14px 0 0; padding: 0; }
+.week-bars { display: grid; grid-template-columns: repeat(7, 1fr); }
+.week-day { display: grid; justify-items: center; gap: 4px; }
+.week-track { width: 100%; height: 96px; display: flex; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--border); }
+.week-bar { width: 16px; border-radius: 4px 4px 0 0; background: var(--accent-fg); transition: opacity 0.15s ease; }
+.week-bar.is-empty { height: 0; }
+.week-bars:hover .week-bar { opacity: 0.45; }
+.week-bars .week-day:hover .week-bar { opacity: 1; }
+.week-tasks { min-height: 16px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.week-name, .day-name { font-size: 12px; color: var(--text-dim); }
+.week-day.is-today .week-name { color: var(--text); font-weight: 700; }
+.week-streak { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--border); font-size: 14px; }
+
+/* the next seven days: a day with homework is a button */
+.days-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.day-cell {
+  width: 100%; min-width: 0; min-height: 72px; padding: 8px 0;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  border: 1px solid transparent; border-radius: 12px;
+  background: transparent; color: var(--text); font: inherit;
+}
+.day-cell .day-num { font-size: 15px; font-weight: 600; }
+.day-cell.is-today { border-color: var(--border); }
+.day-cell.has-due { background: var(--accent-soft); cursor: pointer; }
+.day-cell.has-due:hover { border-color: var(--accent-fg); }
+.day-cell.has-due:focus-visible { outline: 2px solid var(--accent-fg); outline-offset: 2px; }
+.day-due { min-height: 18px; }
+.has-due .day-due { min-width: 18px; padding: 0 5px; border-radius: 9px; font-size: 11.5px; line-height: 18px; font-weight: 700; text-align: center; background: var(--accent); color: var(--on-accent); }
+.days-overdue { margin-top: 10px; padding: 4px 0; background: none; border: 0; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--accent-fg); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+.steps-list { display: grid; gap: 8px; }
+.step { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 8px 12px; text-align: left; font: inherit; font-size: 14.5px; font-weight: 550; color: var(--text); background: transparent; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; }
+.step:hover { border-color: var(--accent-fg); }
+.step-num { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; font-size: 13px; font-weight: 700; background: var(--accent-soft); color: var(--accent-fg); }
+.step.is-done { color: var(--text-dim); }
+.step.is-done .step-num { background: var(--accent); color: var(--on-accent); }
+.task.is-pointed { border-color: var(--accent-fg); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* ---------- under the ways into ClimbAI ---------- */
+.tutor-more { width: 100%; display: grid; gap: 26px; margin-top: 6px; }
+.tutor-more .recent-asked { margin-top: 0; }
+/* nothing in the phone panel: no gap where it would be */
+.phone-panel:not(:has(> :not(.hidden, #phoneUnpaired))) { display: none; }
+.home-ask .history-section-title { margin: 6px 0 0; }
+.ai-waiting:not(.is-guest) .home-ask { display: none !important; }
+.tutor-more .history-section-title { margin: 0; }
+#view-tutor:has(#qa:not(.hidden)) .tutor-more, .entry-stage:has(#phoneQr:not(.hidden)) .tutor-more { display: none; }
+.recent-cards, .ask-cards { display: grid; gap: 12px; margin-top: 12px; }
+.recent-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.ask-cards { grid-template-columns: 1fr; }
+@media (min-width: 620px) { .ask-cards { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1360px) { .tutor-more .ask-cards { grid-template-columns: repeat(4, 1fr); } }
+.recent-cards.recent-asked-list li { display: block; padding: 0; border: 0; }
+.recent-card, .ask-card {
+  width: 100%; height: 100%; padding: 16px; text-align: left; font: inherit; color: var(--text);
+  background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-lg); cursor: pointer;
+}
+.recent-card { display: flex; flex-direction: column; justify-content: space-between; gap: 10px; font-size: 14px; line-height: 1.45; }
+.recent-card .recent-asked-q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.recent-card .recent-asked-when { color: var(--text-dim); }
+.ask-card { display: flex; align-items: flex-start; gap: 12px; }
+.ask-card > span:last-child { min-width: 0; display: grid; gap: 3px; }
+.ask-card small { font-size: 12px; font-weight: 500; color: var(--text-dim); }
+.ask-card strong { font-size: 14.5px; font-weight: 600; line-height: 1.35; }
+.ask-tile { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; font-family: var(--font-heading); font-size: 16px; font-weight: 700; color: color-mix(in srgb, var(--accent-fg) 78%, var(--text)); background: var(--accent-soft); }
+.recent-card:hover, .ask-card:hover { border-color: var(--accent-fg); box-shadow: 0 16px 44px -20px var(--ai-glow); }
+
+/* ---------- a guest's Home: what ClimbAI does ---------- */
+.home-demo { display: none; }
+.is-guest .home-demo {
+  width: 100%; box-sizing: border-box; margin-bottom: 18px;
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; gap: 12px;
+  padding: 32px; overflow: hidden; isolation: isolate;
+  color: #f6f2ff; border: 1px solid rgba(201, 168, 255, 0.28); border-radius: 22px;
+  background:
+    radial-gradient(55% 80% at 82% 40%, rgba(168, 85, 247, 0.42), transparent 70%),
+    radial-gradient(50% 70% at 0% 100%, rgba(37, 99, 235, 0.3), transparent 70%),
+    #0d0720;
+}
+.home-demo h2 { margin: 0; max-width: 20ch; font-family: var(--font-heading); font-size: 28px; font-weight: 650; line-height: 1.18; letter-spacing: -0.02em; color: #f6f2ff; }
+.home-demo-tag { margin: 18px 0 8px; font-size: 12.5px; color: #c9bce6; }
+.home-demo-chat { display: grid; gap: 8px; max-width: 460px; }
+.home-demo-chat p { margin: 0; padding: 10px 14px; border-radius: 16px; font-size: 14.5px; line-height: 1.45; }
+.demo-me { justify-self: end; background: #6d3fd1; color: #fff; border-bottom-right-radius: 5px !important; }
+.demo-ai { justify-self: start; max-width: 88%; background: rgba(255, 255, 255, 0.1); color: #f1eaff; border-bottom-left-radius: 5px !important; }
+.home-demo-art { display: grid; place-items: center; mix-blend-mode: screen; }
+.home-demo-art .paper-bird { width: 118%; margin: -8%; }
+@media (max-width: 760px) {
+  .is-guest .home-demo { grid-template-columns: 1fr; padding: 22px 18px; }
+  .home-demo-art { order: -1; }
+  .home-demo-art .paper-bird { width: min(64vw, 260px); margin: -14px 0 -22px; }
+  .home-demo h2 { font-size: 23px; }
+}

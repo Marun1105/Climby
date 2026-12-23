@@ -168,6 +168,16 @@ const Chat = (() => {
     draw(history);
   }
 
+  // Opens with a question written in, not sent: it can still be changed.
+  function ask(text) {
+    showThreads(false);
+    if (!open) setOpen(true);
+    const box = $('chatInput');
+    box.value = text;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    setTimeout(() => { box.focus(); box.setSelectionRange(text.length, text.length); }, 0);
+  }
+
   function removeThread(id) {
     const s = load();
     if (!s) return;
@@ -543,7 +553,7 @@ const Chat = (() => {
 
   document.addEventListener('DOMContentLoaded', init);
 
-  return { open: () => setOpen(true), close: () => setOpen(false), reset, list, openThread, startFrom };
+  return { open: () => setOpen(true), close: () => setOpen(false), reset, list, openThread, startFrom, ask };
 })();
 
 window.Chat = Chat;

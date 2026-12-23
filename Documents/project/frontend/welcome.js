@@ -39,9 +39,10 @@ const Welcome = (() => {
   // as a still picture when animations are off.
   let opening = !!(window.Intro && Intro.opening);
   function bird() {
-    const art = $('welcomeBird');
+    if (!$('welcomePanel').classList.contains('hidden')) play($('welcomeBird'));
+  }
+  function play(art) {
     if (!art || art.querySelector('video') || (window.Intro && Intro.calm())) return;
-    if ($('welcomePanel').classList.contains('hidden')) return;
     const video = document.createElement('video');
     video.muted = true;
     video.loop = true;
@@ -65,7 +66,7 @@ const Welcome = (() => {
   }
 
   document.addEventListener('DOMContentLoaded', init);
-  return { reveal };
+  return { reveal, play };
 })();
 
 window.Welcome = Welcome;
