@@ -201,7 +201,11 @@ The screens, from the menu on the left:
   goes up as they are earned, with sound effects that can be turned off in Settings → The app. They never buy hints or answers. Set up once with a
   username and the month and year of birth; under 14 a linked parent allows it in Family.
   Friends are added by username and both must say yes; a friend studying right now glows
-  "LIVE". There is no chat yet. Signed out, the screen shows sample people as a preview.
+  "LIVE". "Messages", the speech bubble at the bottom of Friends, is text chat between two
+  friends: no groups, no photos. Every message is checked by an AI before it is delivered;
+  threats and sexual content never are, and phone numbers and addresses are held back when one
+  of the two is under 16. Under 14 a parent allows messages separately, by email. You cannot
+  read these messages. Signed out, the screen shows sample people as a preview.
 
 Always use the current names above: "Homework", "Done & dusted", "Focus mode",
 "Family", "Class", "Friends" and "points". Earlier versions of the app called them "The Route",

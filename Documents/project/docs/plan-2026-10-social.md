@@ -319,6 +319,21 @@ Each step is a release on its own.
 - Export and account deletion cover all of it. `test_crew.py`.
 - Next: groups (step 5), chat with the AI filter and the review queue (step 6).
 
+## Built, 2026-12-23 (messages between friends)
+
+- Text messages between two friends, typed freely. No ready-made phrases and no
+  groups: the owner decided against both, so Climby does not turn into a social
+  network. This replaces step 5 and the group parts of section 5.
+- `messages.py` (the chat), `message_check.py` (the AI check), `frontend/messages.js`
+  and `messages.css`; tables `friend_messages` and `message_flags`. `test_messages.py`.
+- What is held back, and what is only flagged, is in `message_check.decide`.
+  Flagged copies are deleted after 90 days (`retention.py`); messages stay until
+  one of the two deletes them.
+- Under 14, a parent allows messages separately from Friends.
+- Flags and reports are emailed to `SUPPORT_INBOX`. Without it nobody sees them.
+  `/admin/stats` shows whether it is set.
+- Not built: a page to review flags, and muting or banning an account.
+
 ## Answers, 2026-10-18
 
 - **Age:** month and year of birth at sign-up; existing accounts are asked once.

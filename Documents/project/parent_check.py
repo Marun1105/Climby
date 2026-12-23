@@ -1,5 +1,6 @@
 # parent_check.py — a parent allows Friends, or the whole account, by email
-# (PRI-01 decision 1; PRI-03 uses the same check with purpose "account").
+# (PRI-01 decision 1; PRI-03 uses the same check with purpose "account", and
+# messages between friends with purpose "messages").
 #
 # Friends needs a parent's yes below 14. That yes used to need a parent account
 # with a phone verified by SMS, and SMS is not set up in production, so for
@@ -65,7 +66,7 @@ def _sweep(db: Session) -> None:
                                  ParentCheck.created_at < _now() - FORGET_UNUSED).delete(synchronize_session=False)
 
 
-PURPOSES = ("friends", "account")
+PURPOSES = ("friends", "account", "messages")
 
 
 def _purpose(value: str) -> str:
@@ -75,9 +76,7 @@ def _purpose(value: str) -> str:
 
 
 def is_allowed(db: Session, student_id: str, purpose: str = "friends") -> bool:
-    if purpose == "account":
-        return ages.parent_said_yes(db, student_id)
-    return crew.allowed_by_email(db, student_id)
+    return ages.parent_said_yes(db, student_id, purpose)
 
 
 def _pending(db: Session, student_id: str, purpose: str) -> Optional[ParentCheck]:
@@ -97,11 +96,12 @@ def status_for(db: Session, student_id: str, purpose: str = "friends") -> dict:
     row = _pending(db, student_id, purpose)
     if row is None:
         out = {"status": "none"}
-        if purpose == "friends":
-            # The parent who already allowed ClimbAI, so the child is not asked
-            # for the same address twice. The child typed it; it is theirs to see.
+        if purpose != "account":
+            # The parent who already allowed something else, so the child is not
+            # asked for the same address twice. The child typed it; it is theirs
+            # to see.
             known = (db.query(ParentCheck.parent_email)
-                     .filter(ParentCheck.student_id == student_id, ParentCheck.purpose == "account",
+                     .filter(ParentCheck.student_id == student_id, ParentCheck.purpose != purpose,
                              ParentCheck.confirmed_at.isnot(None), ParentCheck.withdrawn_at.is_(None))
                      .order_by(ParentCheck.confirmed_at.desc()).first())
             if known:
@@ -125,7 +125,7 @@ def _child_needing_a_parent(db: Session, user: User, purpose: str) -> None:
     if profile is None or not user.username:
         raise HTTPException(403, {"needs": "setup"})
     if crew.age_of(profile) >= crew.PARENT_APPROVAL_UNDER:
-        raise HTTPException(409, "Friends does not need a parent's yes at your age.")
+        raise HTTPException(409, "You do not need a parent's yes for this at your age.")
 
 
 # ---------------------------------------------------------------------------
@@ -208,8 +208,8 @@ TEXT = {
         "title": "{name} иска да ползва Приятели в Climby",
         "what": "Climby е приложение за учене. В Приятели учениците се намират по име или потребителско име и стават "
                 "приятели само когато и двамата кажат „да“. Приятелите виждат името, класа и дали другият учи "
-                "в момента, а точките и снимката само ако детето ги сподели. Няма чат. Задачите и въпросите "
-                "към ClimbAI не се показват на никого.",
+                "в момента, а точките и снимката само ако детето ги сподели. Съобщенията между приятели остават "
+                "изключени, докато не ги разрешите отделно. Задачите и въпросите към ClimbAI не се показват на никого.",
         "safety": "При покана от непознат детето вижда предупреждения, а всеки може да бъде блокиран "
                   "или докладван с едно докосване.",
         "how": "Седнете до {name} и въведете 4‑цифрения код, който се вижда на екрана.",
@@ -231,8 +231,8 @@ TEXT = {
         "title": "{name} asks to use Friends in Climby",
         "what": "Climby is a study app. In Friends, students find each other by name or username and become friends "
                 "only when both say yes. Friends see each other's name, grade and whether they are studying "
-                "right now, and points and photo only if the child shares them. There is no chat. Tasks and "
-                "questions to ClimbAI are never shown to anyone.",
+                "right now, and points and photo only if the child shares them. Messages between friends stay off "
+                "until you allow them separately. Tasks and questions to ClimbAI are never shown to anyone.",
         "safety": "A request from someone unknown comes with warnings, and anyone can be blocked or reported "
                   "with one tap.",
         "how": "Sit with {name} and type the 4‑digit code on their screen.",
@@ -300,11 +300,53 @@ ACCOUNT_TEXT = {
 }
 
 
+# And for messages between friends (messages.py).
+MESSAGES_TEXT = {
+    "bg": {
+        "title": "{name} иска да си пише с приятели в Climby",
+        "what": "Climby е приложение за учене. Със съобщенията детето си пише само с приятели, които и двамата са "
+                "приели. Няма групи и няма снимки. Преди да бъде доставено, всяко съобщение се проверява от "
+                "изкуствен интелект: Climby изпраща него и няколко предишни, без имена, на Anthropic, компанията, "
+                "която управлява модела. Заплахи и сексуално съдържание не се доставят. Телефони и адреси също "
+                "не се доставят, ако някой от двамата е под 16.",
+        "safety": "Вие не виждате съобщенията. Ако чат изглежда опасен или някой го докладва, екипът на Climby получава "
+                  "копие и го преглежда. Детето може да изтрие съобщенията си по всяко време.",
+        "allow": "Разреши съобщенията",
+        "done_title": "Готово. {name} може да си пише с приятели.",
+        "off_title": "Да изключа ли съобщенията за {name}?",
+        "off_what": "Съобщенията спират веднага и остават изключени, докато не ги разрешите отново. "
+                    "Останалото в Приятели продължава да работи.",
+        "off_btn": "Изключи съобщенията",
+        "off_done": "Съобщенията са изключени за {name}.",
+        "off_dead": "Тази връзка не е валидна или съобщенията вече са изключени.",
+    },
+    "en": {
+        "title": "{name} asks to message friends in Climby",
+        "what": "Climby is a study app. With messages, your child can write only to friends both of them accepted. "
+                "There are no groups and no photos. An AI checks every message before it is delivered: Climby sends "
+                "it and a few earlier ones, without names, to Anthropic, the company that runs the model. Threats "
+                "and sexual content are not delivered. Phone numbers and addresses are not delivered either if one "
+                "of the two is under 16.",
+        "safety": "You do not see the messages. If a chat looks dangerous or someone reports it, the Climby team gets a "
+                  "copy and looks at it. Your child can delete their messages at any time.",
+        "allow": "Allow messages",
+        "done_title": "Done. {name} can message friends.",
+        "off_title": "Switch off messages for {name}?",
+        "off_what": "Messages stop at once and stay off until you allow them again. The rest of Friends keeps working.",
+        "off_btn": "Switch off messages",
+        "off_done": "Messages are switched off for {name}.",
+        "off_dead": "This link is not valid, or messages are already switched off.",
+    },
+}
+
+OWN_WORDS = {"account": ACCOUNT_TEXT, "messages": MESSAGES_TEXT}      # Friends is what they differ from
+
+
 def _t(lang: str, key: str, purpose: str = "friends", **kw) -> str:
     """A sentence with the values escaped: the child's name is typed by a child."""
     words = TEXT.get(lang, TEXT["en"])
-    if purpose == "account":
-        words = {**words, **ACCOUNT_TEXT.get(lang, ACCOUNT_TEXT["en"])}
+    if purpose in OWN_WORDS:
+        words = {**words, **OWN_WORDS[purpose].get(lang, OWN_WORDS[purpose]["en"])}
     return words[key].format(**{k: html.escape(str(v)) for k, v in kw.items()})
 
 

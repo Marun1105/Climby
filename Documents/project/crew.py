@@ -28,7 +28,7 @@ from family import is_confirmed_parent, require_parent_role, require_real_parent
 import rate_limit
 from auth import get_current_user
 from db import get_db
-from models import (Block, FamilyLink, FriendRequest, Friendship, HoldEntry, ParentCheck, SafetySignal,
+from models import (Block, FamilyLink, FriendMessage, FriendRequest, Friendship, HoldEntry, ParentCheck, SafetySignal,
                     SocialProfile, User, UserReport)
 from schemas import image_media_type
 
@@ -59,6 +59,7 @@ NEW_ACCOUNT_DAYS = 7          # "New account, 2 days old"
 BIG_GAP = 3                   # grades apart, or years apart when a grade is missing
 REPORTED_BY = 2               # different people, so one grudge is not a label
 REPORTS_COUNT_FOR = timedelta(days=180)
+REPORTED_MESSAGES = 30        # the end of the chat a report takes with it
 
 
 def _now() -> datetime:
@@ -723,6 +724,19 @@ def _snapshot(db: Session, other: User, relation: str) -> dict:
     return {"name": other.display_name, "username": other.username, "grade": other.grade, "photo": photo}
 
 
+def messages_between(db: Session, a: str, b: str, limit: int) -> list:
+    """The last `limit` messages between two people, oldest first (messages.py)."""
+    x, y = _pair(a, b)
+    rows = (db.query(FriendMessage).filter(FriendMessage.user_a == x, FriendMessage.user_b == y)
+            .order_by(FriendMessage.created_at.desc(), FriendMessage.id.desc()).limit(limit).all())
+    return [{"from": m.sender_id, "text": m.text, "at": _as_utc(m.created_at).isoformat()} for m in reversed(rows)]
+
+
+def _reported_messages(db: Session, me: str, other: str) -> list:
+    return [{"by": "reporter" if m["from"] == me else "them", "text": m["text"], "at": m["at"]}
+            for m in messages_between(db, me, other, REPORTED_MESSAGES)]
+
+
 @router.post("/report")
 def report(body: ReportIn, request: Request, background: BackgroundTasks,
            user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -739,14 +753,23 @@ def report(body: ReportIn, request: Request, background: BackgroundTasks,
                 .filter(UserReport.reporter_id == user.id, UserReport.reported_id == other.id,
                         UserReport.created_at >= since)
                 .order_by(UserReport.created_at.desc()).first())
+    # The report takes the end of their chat with it: messages can be deleted by
+    # either of them, and a second tap on the same day adds what came since.
+    messages = _reported_messages(db, user.id, other.id)
     if existing is not None:
         existing.taps = (existing.taps or 1) + 1
         existing.updated_at = _now()
+        snapshot = json.loads(existing.snapshot)
+        kept = snapshot.get("messages", [])
+        messages = [m for m in messages if m not in kept]
+        if messages:
+            existing.snapshot = json.dumps({**snapshot, "messages": kept + messages}, ensure_ascii=False)
         row, new = existing, False
     else:
         relation = _relation(db, user.id, other.id)
         row = UserReport(reporter_id=user.id, reported_id=other.id, screen=body.screen, relation=relation,
-                         snapshot=json.dumps(_snapshot(db, other, relation)),
+                         snapshot=json.dumps({**_snapshot(db, other, relation), "messages": messages},
+                                             ensure_ascii=False),
                          interactions=json.dumps(_interactions(db, user.id, other.id)),
                          app_version=body.app_version)
         db.add(row)
@@ -754,13 +777,15 @@ def report(body: ReportIn, request: Request, background: BackgroundTasks,
     if body.block:
         _apply_block(db, user, other)
     _commit(db)
-    if new:
+    if new or messages:
         background.add_task(support._notify, row.id, "Climby: someone was reported in Friends", [
             f"Reported: @{other.username} ({other.display_name}), account {other.id}",
             f"By: @{user.username or '-'}, account {user.id}",
             f"How they were connected: {row.relation}; screen: {row.screen}",
             f"Blocked as well: {'yes' if body.block else 'no'}",
             f"Recent requests and cheers: {len(json.loads(row.interactions))}",
+            *(["", "Their messages:"] if messages else []),
+            *(f"{m['at'][:16].replace('T', ' ')}  {m['by']}: {m['text']}" for m in messages),
         ])
     return {"status": "ok", "id": row.id, "blocked": body.block}
 

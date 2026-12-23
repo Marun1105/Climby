@@ -379,7 +379,7 @@ body {
 /* Надписът заема остатъка. Знакът на ClimbAI също е <span>, затова се изключва
    изрично — инак се разтяга като надпис и избутва думата надясно, встрани от
    останалите редове. */
-.nav-link > span:not(.nav-badge):not(.nav-ai-mark) { flex: 1; min-width: 0; }
+.nav-link > span:not(.nav-badge):not(.nav-ai-mark):not(.msg-count):not(.holds-counter) { flex: 1; min-width: 0; }
 
 .sidebar-spacer { flex: 1; }
 

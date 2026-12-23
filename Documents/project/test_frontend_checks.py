@@ -127,7 +127,8 @@ def test_every_key_used_in_js_exists(i18n):
     for js_file in _js_modules():
         if js_file == "i18n.js":
             continue  # тук ключовете се дефинират, не се ползват
-        used = set(re.findall(r"t\('([a-zA-Z0-9._]+)'", _read(js_file)))
+        # a key ending in a dot is only the start of one, as in t('nav.' + view)
+        used = {k for k in re.findall(r"\bt\('([a-zA-Z0-9._]+)'", _read(js_file)) if not k.endswith(".")}
         absent = sorted(used - bg)
         if absent:
             missing[js_file] = absent
@@ -148,9 +149,11 @@ def _js_modules():
 @pytest.mark.parametrize("js_file", _js_modules())
 def test_element_ids_referenced_by_js_exist(html, js_file):
     src = _read(js_file)
-    # a screen that draws its own markup (crew.js) declares its ids in it
-    ids_in_html = set(re.findall(r'id="([^"]+)"', html)) | set(re.findall(r'id="([^"$]+)"', src)) | set(
-        re.findall(r"\.id = '([^']+)'", src))
+    # A screen that draws its own markup (crew.js) declares its ids in it, and
+    # messages.js draws beside that screen, so it may name those as well.
+    drawn = src + (_read("crew.js") + _read("holds-fx.js") if js_file == "messages.js" else "")
+    ids_in_html = set(re.findall(r'id="([^"]+)"', html)) | set(re.findall(r'id="([^"$]+)"', drawn)) | set(
+        re.findall(r"\.id = '([^']+)'", drawn))
     referenced = set(re.findall(r"\$\('([^']+)'\)", src)) | set(
         re.findall(r"getElementById\('([^']+)'\)", src)
     )
@@ -1803,10 +1806,11 @@ def test_the_friends_gate_asks_a_parent_by_email_and_waits_for_them():
     code to type on the parent's page, and opens by itself when they say yes."""
     js = _read("crew.js")
     body = js.split("function parentGate(", 1)[1].split("\n  // ---", 1)[0]
-    assert "api('/parent-check', { method: 'POST'" in body and "method: 'DELETE'" in body
+    assert "const path = '/parent-check?purpose=' + ask.purpose" in body
+    assert "api(path, { method: 'POST'" in body and "api(path, { method: 'DELETE' })" in body
     assert 'class="crew-code" role="img"' in body and 'role="status"' in body
     assert "document.visibilityState !== 'visible'" in body, "no polling in a hidden tab"
-    assert "clearInterval(parentPoll)" in js.split("function closeGate(", 1)[1].split("}", 1)[0]
+    assert "if (!card.isConnected) { clearInterval(poll); return; }" in body, "a closed gate stops asking"
     i18n = _read("i18n.js")
     for key in ("parentEmailSub", "parentEmailLabel", "parentEmailHint", "parentSend", "parentBadEmail",
                 "parentHasClimby", "parentInApp", "parentCodeTitle", "parentCodeSub", "parentCodeAria",
@@ -1991,3 +1995,30 @@ def test_the_app_starts_in_english():
     html = html.replace("НВО", "").replace(">Аа<", "><")
     left = re.findall(r"[^<>\n]*[А-Яа-я]+[^<>\n]*", html)
     assert not left, left[:5]
+
+
+def test_messages_are_written_as_text_and_never_as_markup():
+    """What a friend wrote reaches the page only through textContent. innerHTML in
+    messages.js is for its own icons and the avatar, which crew.js escapes."""
+    js = _read("messages.js")
+    for line in js.splitlines():
+        if "innerHTML" in line:
+            assert ".text" not in line and "m." not in line.replace("Crew.ui.", ""), line
+    assert "el('p', 'msg-text' + (onlyEmoji(m.text) ? ' is-emoji' : ''), m.text)" in js
+
+
+def test_messages_never_interrupt_a_focus_session():
+    """No badge is asked for during Focus or in a hidden tab, and nothing pops up."""
+    js = _read("messages.js")
+    body = js.split("async function askUnread(", 1)[1].split("\n  }", 1)[0]
+    assert "focus-live" in body and "visibilityState !== 'visible'" in body
+    assert "Toast" not in js and "Notification" not in js and "Audio" not in js
+
+
+def test_every_reason_a_message_is_held_back_is_explained(i18n):
+    """messages.py answers with a reason; the chat needs words for each."""
+    import message_check
+    held = {c for c in message_check.CATEGORIES if message_check.decide(c, 13, 17).held}
+    assert held == {"harmful", "personal", "risky"}
+    for lang in ("bg", "en"):
+        assert {f"msg.held.{c}" for c in held} <= _dict_keys(i18n, lang)

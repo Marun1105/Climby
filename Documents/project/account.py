@@ -25,9 +25,9 @@ from auth import get_current_user
 from db import get_db
 from models import (
     Block, ClassroomMember, Classroom, CodeAttempt, FamilyInvite, FamilyLink, FocusSession,
-    FriendRequest, Friendship, HoldEntry, LoginThrottle, SocialProfile,
-    OAuthIdentity, PairRequest, PairedDevice, PhonePhoto, ParentCheck, ProblemBrief, ProblemReport, SafetySignal, ScanHistory, SignInHandoff, Task, User, UserReport,
-    VerificationCode,
+    FriendMessage, FriendRequest, Friendship, HoldEntry, LoginThrottle, MessageFlag, OAuthIdentity,
+    PairRequest, PairedDevice, ParentCheck, PhonePhoto, ProblemBrief, ProblemReport, SafetySignal,
+    ScanHistory, SignInHandoff, SocialProfile, Task, User, UserReport, VerificationCode,
 )
 from schemas import ProfileUpdate, UserOut
 
@@ -326,13 +326,25 @@ def _crew_export(db: Session, user: User) -> dict:
                          for r, n in db.query(UserReport, User.display_name)
                          .join(User, User.id == UserReport.reported_id)
                          .filter(UserReport.reporter_id == user.id).order_by(UserReport.created_at)],
-        # The parents you asked to allow Friends by email, and what they said.
-        "parent_checks": [{"email": c.parent_email, "sent_at": _iso(c.created_at),
+        # The parents you asked to allow Friends or messages by email, and what they said.
+        "parent_checks": [{"for": c.purpose, "email": c.parent_email, "sent_at": _iso(c.created_at),
                            "allowed_at": _iso(c.confirmed_at), "switched_off_at": _iso(c.withdrawn_at)}
                           for c in db.query(ParentCheck).filter(ParentCheck.student_id == user.id,
-                                                                ParentCheck.purpose == "friends")
+                                                                ParentCheck.purpose != "account")
                           .order_by(ParentCheck.created_at)],
+        "messages": _message_export(db, user),
     }
+
+
+def _message_export(db: Session, user: User) -> list:
+    """Every message you wrote or were sent. Chats flagged for a look are not
+    listed, for the same reason as reports about you."""
+    rows = db.query(FriendMessage).filter(
+        (FriendMessage.user_a == user.id) | (FriendMessage.user_b == user.id)).order_by(FriendMessage.created_at).all()
+    names = dict(db.query(User.id, User.display_name).filter(
+        User.id.in_({uid for m in rows for uid in (m.user_a, m.user_b)})).tuples())
+    return [{"with": names.get(m.user_b if m.user_a == user.id else m.user_a),
+             "from_me": m.sender_id == user.id, "text": m.text, "at": _iso(m.created_at)} for m in rows]
 
 
 # ---------------------------------------------------------------------------
@@ -409,12 +421,14 @@ def erase_user(db: Session, uid: str) -> None:
     db.query(OAuthIdentity).filter(OAuthIdentity.user_id == uid).delete(synchronize_session=False)
     db.query(SignInHandoff).filter(SignInHandoff.user_id == uid).delete(synchronize_session=False)
 
-    # Crew: friendships, requests and blocks in both directions, the holds,
-    # the profile. A parent's approval they gave a child stops existing with
+    # Crew: friendships, requests, blocks and messages in both directions, the
+    # holds, the profile. A parent's approval they gave a child stops existing with
     # them (the child is asked again by another linked parent).
     db.query(Friendship).filter((Friendship.user_a == uid) | (Friendship.user_b == uid)).delete(synchronize_session=False)
     db.query(FriendRequest).filter((FriendRequest.from_user_id == uid) | (FriendRequest.to_user_id == uid)).delete(synchronize_session=False)
     db.query(Block).filter((Block.blocker_id == uid) | (Block.blocked_id == uid)).delete(synchronize_session=False)
+    db.query(FriendMessage).filter((FriendMessage.user_a == uid) | (FriendMessage.user_b == uid)).delete(synchronize_session=False)
+    db.query(MessageFlag).filter((MessageFlag.user_a == uid) | (MessageFlag.user_b == uid)).delete(synchronize_session=False)
     db.query(HoldEntry).filter(HoldEntry.user_id == uid).delete(synchronize_session=False)
     db.query(SocialProfile).filter(SocialProfile.parent_approved_by == uid).update(
         {SocialProfile.parent_approved_by: None, SocialProfile.parent_approved_at: None}, synchronize_session=False)

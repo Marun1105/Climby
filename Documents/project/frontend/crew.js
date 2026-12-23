@@ -163,6 +163,8 @@ const Crew = (() => {
   // line and the bubbles all live in it, so a bubble always sits on the line.
   const TRAIL = 'M150 560 C260 530 380 560 460 525 S640 495 615 445 S470 410 505 370 S650 335 628 290 S548 230 592 192 S636 138 642 112';
 
+  const BUBBLE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5h14a1.8 1.8 0 0 1 1.8 1.8v8.4a1.8 1.8 0 0 1-1.8 1.8h-6.6L7.6 20v-3.5H5a1.8 1.8 0 0 1-1.8-1.8V6.3A1.8 1.8 0 0 1 5 4.5z"/><path d="M8 9h8M8 12.2h5"/></svg>';
+
   function build() {
     const root = $('crewStage');
     root.innerHTML = `
@@ -189,9 +191,8 @@ const Crew = (() => {
         </button>
         <span class="crew-preview-tag" data-i18n="crew.preview">${esc(t('crew.preview'))}</span>
         <div class="crew-dock">
-          <button id="crewSearchBtn" class="crew-dock-btn" type="button" data-i18n-aria="crew.search" aria-label="${esc(t('crew.search'))}">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
-          </button>
+          <span class="crew-dock-spot"><span id="crewMessagesBadge" class="crew-badge hidden" aria-hidden="true"></span>
+          <button id="crewMessagesBtn" class="crew-dock-btn" type="button" data-i18n-aria="msg.title" aria-label="${esc(t('msg.title'))}">${BUBBLE}</button></span>
           <span class="crew-holo-wrap"><span id="crewAddBadge" class="crew-badge hidden"></span>
           <button id="crewAddBtn" class="crew-holo" type="button">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
@@ -205,7 +206,7 @@ const Crew = (() => {
       </div>`;
 
     $('crewWallet').addEventListener('click', () => openWallet());
-    $('crewSearchBtn').addEventListener('click', () => openSearch());
+    $('crewMessagesBtn').addEventListener('click', () => Messages.openList());
     $('crewAddBtn').addEventListener('click', () => openSearch());
     $('crewMeBtn').addEventListener('click', () => openPerson(data.me));
     $('crewCardWrap').addEventListener('click', e => { if (e.target === $('crewCardWrap')) closeCard(); });
@@ -254,7 +255,8 @@ const Crew = (() => {
     // a list of friends is not a league table.
     const everyone = [data.me, ...[...data.friends].sort((a, b) => a.name.localeCompare(b.name))];
     const span = Math.max(everyone.length - 1, 1);
-    const stage = $('crewStage').getBoundingClientRect();
+    // the words' frame, because beside an open chat the friends have less room than the stage
+    const stage = $('crewStage').querySelector('.crew-hud').getBoundingClientRect();
     const narrow0 = stage.width < 700;
     $('crewStage').classList.toggle('is-narrow', narrow0);
     // the bubbles live in the world's frame, which on a phone is shorter than the stage
@@ -298,7 +300,7 @@ const Crew = (() => {
                         : `<span class="crew-label">${esc(label)}</span>`);
       b.addEventListener('click', () => openPerson(p));
       host.appendChild(b);
-      if (p.id === 'me') b.id = 'crewMe';
+      if (p.id === 'me') b.id = 'crewMe'; else b.dataset.username = p.username;
     });
 
     // the groups, as clusters beside the stage
@@ -338,6 +340,7 @@ const Crew = (() => {
     $('crewAddBadge').textContent = String(waiting);
     $('crewAddBadge').classList.toggle('hidden', !waiting);
     $('crewWeekPill').innerHTML = `${holdSvg(1)}${esc(t('crew.weekPill', { n: data.me.holdsWeek }))}`;
+    Messages.paintBadges();
     startHeadlines();
   }
 
@@ -568,7 +571,8 @@ const Crew = (() => {
         ${isMe
           ? `<button class="crew-cheer" type="button" data-act="edit">${esc(t('crew.editProfile'))}</button>
              <button class="crew-chat" type="button" data-act="photo">${esc(t('crew.changePhoto'))}</button>`
-          : `<button class="crew-cheer" type="button" data-act="cheer">${holdSvg(5, '#fff')}${esc(t('crew.cheer'))}</button>`}
+          : `${mode === 'live' ? `<button class="crew-chat" type="button" data-act="message">${BUBBLE}${esc(t('msg.write'))}</button>` : ''}
+             <button class="crew-cheer" type="button" data-act="cheer">${holdSvg(5, '#fff')}${esc(t('crew.cheer'))}</button>`}
       </div>
       ${!isMe && mode === 'live' ? `<div class="crew-more">
         <button class="crew-link is-danger" type="button" data-act="report">${esc(t('crew.report'))}</button>
@@ -578,6 +582,8 @@ const Crew = (() => {
       <p class="crew-card-msg" role="status"></p>`);
     const av = card.querySelector('.crew-avatar');
     if (av) { av.removeAttribute('style-ring'); av.style.setProperty('--ring', ring); }
+    const message = card.querySelector('[data-act="message"]');
+    if (message) message.addEventListener('click', () => { closeCard(); Messages.openChat(p); });
     const cheer = card.querySelector('[data-act="cheer"]');
     if (cheer) cheer.addEventListener('click', async () => {
       if (mode === 'live') {
@@ -934,7 +940,8 @@ const Crew = (() => {
              friends: [], incoming: [], suggested: [], groups: [], outgoing: new Set() });
   }
 
-  let parentPoll = 0;
+  const parentPolls = new WeakMap();      // card → its timer; Friends and Messages can both wait
+  const FRIENDS_CHECK = { purpose: 'friends', title: 'crew.parentTitle', sub: 'crew.parentEmailSub', allowed: () => load() };
   // The Friends gate is drawn when its data arrives, which can be while
   // Settings (or another dialog) is open over it: focusing then pulled the
   // keyboard out of the dialog. Only the screen the student is on takes focus.
@@ -947,7 +954,6 @@ const Crew = (() => {
   }
 
   function closeGate() {
-    clearInterval(parentPoll);
     const g = $('crewGate');
     if (g) g.remove();
   }
@@ -1030,10 +1036,12 @@ const Crew = (() => {
   // there. The card checks every few seconds and opens Friends on its own the
   // moment the parent says yes. A linked parent with Climby can still allow it
   // from Family, so that way stays one tap away.
-  function parentGate(card, info) {
-    clearInterval(parentPoll);
+  function parentGate(card, info, ask = FRIENDS_CHECK) {
+    clearInterval(parentPolls.get(card));
+    const path = '/parent-check?purpose=' + ask.purpose;
     const check = info.check || { status: 'none' };
-    const family = `<button class="crew-link" type="button" data-act="family">${esc(t(info.has_parent ? 'crew.parentInApp' : 'crew.parentHasClimby'))}</button>`;
+    // a linked parent can allow Friends from their own account, but not messages
+    const family = ask !== FRIENDS_CHECK ? '' : `<button class="crew-link" type="button" data-act="family">${esc(t(info.has_parent ? 'crew.parentInApp' : 'crew.parentHasClimby'))}</button>`;
     if (check.status === 'pending') {
       const digits = String(check.code || '').split('').map(d => `<span>${esc(d)}</span>`).join('');
       card.innerHTML = `
@@ -1047,22 +1055,23 @@ const Crew = (() => {
         </div>`;
       card.querySelector('[data-act="other"]').addEventListener('click', async e => {
         e.currentTarget.disabled = true;
-        await api('/parent-check', { method: 'DELETE' });
-        parentGate(card, { ...info, check: { status: 'none' } });
+        await api(path, { method: 'DELETE' });
+        parentGate(card, { ...info, check: { status: 'none' } }, ask);
       });
-      parentPoll = setInterval(async () => {
-        if (!card.isConnected) { clearInterval(parentPoll); return; }
+      const poll = setInterval(async () => {
+        if (!card.isConnected) { clearInterval(poll); return; }
         if (document.visibilityState !== 'visible') return;
-        const r = await api('/parent-check');
-        if (!r.ok || !card.isConnected) return;
-        if (r.data.status === 'allowed') { clearInterval(parentPoll); load(); }
-        else if (r.data.status === 'none') parentGate(card, { ...info, check: r.data });
+        const r = await api(path);
+        if (!r.ok || !card.isConnected || parentPolls.get(card) !== poll) return;
+        if (r.data.status === 'allowed') { clearInterval(poll); ask.allowed(); }
+        else if (r.data.status === 'none') parentGate(card, { ...info, check: r.data }, ask);
       }, 5000);
+      parentPolls.set(card, poll);
       setTimeout(() => gateFocus(card.querySelector('[data-act="other"]')), 80);
     } else {
       card.innerHTML = `
-        <h2 id="crewGateTitle" class="crew-card-name">${esc(t('crew.parentTitle'))}</h2>
-        <p class="crew-card-sub">${esc(t('crew.parentEmailSub'))}</p>
+        <h2 id="crewGateTitle" class="crew-card-name">${esc(t(ask.title))}</h2>
+        <p class="crew-card-sub">${esc(t(ask.sub))}</p>
         <form class="crew-setup" novalidate>
           <label class="crew-field"><span>${esc(t('crew.parentEmailLabel'))}</span>
             <input class="crew-input" name="email" type="email" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" required value="${esc((info.check && info.check.known_email) || '')}">
@@ -1085,16 +1094,17 @@ const Crew = (() => {
         const go = form.querySelector('.crew-go');
         go.disabled = true;
         const lang = (window.I18n && I18n.get()) || 'en';
-        const res = await api('/parent-check', { method: 'POST', body: JSON.stringify({ email, lang }) });
+        const res = await api(path, { method: 'POST', body: JSON.stringify({ email, lang }) });
         go.disabled = false;
         if (!res.ok) { say(card, detail(res)); form.email.focus(); return; }
-        if (res.data.status === 'allowed') { load(); return; }
+        if (res.data.status === 'allowed') { ask.allowed(); return; }
         burst(go);
-        parentGate(card, { ...info, check: res.data });
+        parentGate(card, { ...info, check: res.data }, ask);
       });
       setTimeout(() => gateFocus(form.email), 80);
     }
-    card.querySelector('[data-act="family"]').addEventListener('click', () => window.AccountUI && AccountUI.open('setFamily'));
+    const viaFamily = card.querySelector('[data-act="family"]');
+    if (viaFamily) viaFamily.addEventListener('click', () => window.AccountUI && AccountUI.open('setFamily'));
   }
 
   // ---------------------------------------------------------------- the rest of the app
@@ -1166,13 +1176,24 @@ const Crew = (() => {
     let resizeTimer = 0;
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => { if (visible() && data) { render(data); fitHeadline(); } }, 250);
+      resizeTimer = setTimeout(layout, 250);
     });
     if (!$('view-crew').classList.contains('hidden')) shown();
   }
 
+  function layout() {
+    if (visible() && data) { render(data); fitHeadline(); }
+  }
+
+  function openFriend(username) {
+    const p = data && data.friends.find(f => f.username === username);
+    if (p) openPerson(p);
+  }
+
   document.addEventListener('DOMContentLoaded', init);
-  return { render, earn, load };
+  // What messages.js draws its panel with.
+  const ui = { api, detail, person, avatarHtml, parentGate, reportPerson, openFriend, openSearch, layout };
+  return { render, earn, load, ui };
 })();
 
 window.Crew = Crew;

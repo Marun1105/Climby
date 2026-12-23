@@ -240,7 +240,7 @@ _PARENT = {
     "bg": {
         "ask_subject": "{name} иска разрешение за Приятели в Climby",
         "ask_title": "{name} иска да ползва Приятели в Climby",
-        "ask_intro": "Climby е приложение за учене. В Приятели учениците си показват колко учат, без чат. "
+        "ask_intro": "Climby е приложение за учене. В Приятели учениците си показват колко учат. "
                      "Под 14 години е нужно разрешение от родител.",
         "ask_btn": "Прегледай и разреши",
         "ask_foot": "Ще ви трябва 4‑цифреният код от екрана на {name}, затова отворете връзката, когато сте заедно. "
@@ -254,7 +254,7 @@ _PARENT = {
     "en": {
         "ask_subject": "{name} asks to use Friends in Climby",
         "ask_title": "{name} asks to use Friends in Climby",
-        "ask_intro": "Climby is a study app. In Friends, students see how much each other study. There is no chat. "
+        "ask_intro": "Climby is a study app. In Friends, students see how much each other study. "
                      "Under 14, a parent has to allow it.",
         "ask_btn": "Review and allow",
         "ask_foot": "You will need the 4‑digit code on {name}'s screen, so open the link when you are together. "
@@ -293,6 +293,32 @@ _PARENT_ACCOUNT = {
 }
 
 
+# Messages between friends (messages.py): again only what differs.
+_PARENT_MESSAGES = {
+    "bg": {
+        "ask_subject": "{name} иска разрешение да си пише с приятели в Climby",
+        "ask_title": "{name} иска да си пише с приятели в Climby",
+        "ask_intro": "Climby е приложение за учене. Детето си пише само с приети приятели, а всяко съобщение се "
+                     "проверява, преди да бъде доставено. Под 14 години е нужно разрешение от родител.",
+        "ok_subject": "Съобщенията са разрешени за {name}",
+        "ok_title": "{name} може да си пише с приятели",
+        "ok_intro": "Благодарим ви. Можете да изключите съобщенията по всяко време от бутона по-долу.",
+        "ok_btn": "Изключи съобщенията",
+    },
+    "en": {
+        "ask_subject": "{name} asks to message friends in Climby",
+        "ask_title": "{name} asks to message friends in Climby",
+        "ask_intro": "Climby is a study app. Your child can write only to friends they accepted, and every message is "
+                     "checked before it is delivered. Under 14, a parent has to allow it.",
+        "ok_subject": "Messages are allowed for {name}",
+        "ok_title": "{name} can message friends",
+        "ok_intro": "Thank you. You can switch messages off at any time with the button below.",
+        "ok_btn": "Switch off messages",
+    },
+}
+_PARENT_OWN = {"account": _PARENT_ACCOUNT, "messages": _PARENT_MESSAGES}
+
+
 def _button(href: str, label: str) -> str:
     return f"""\
         <tr><td style="padding:22px 30px 6px;">
@@ -304,8 +330,8 @@ def _button(href: str, label: str) -> str:
 def _parent_mail(to: str, lang: str, child: str, link: str, kind: str, purpose: str = "friends") -> None:
     import html as _html
     words = _PARENT.get(lang, _PARENT["bg"])
-    if purpose == "account":
-        words = {**words, **_PARENT_ACCOUNT.get(lang, _PARENT_ACCOUNT["bg"])}
+    if purpose in _PARENT_OWN:
+        words = {**words, **_PARENT_OWN[purpose].get(lang, _PARENT_OWN[purpose]["bg"])}
     name = _html.escape((child or "").strip()[:60] or "—")
     raw_name = (child or "").strip()[:60] or "—"
     w = {k: v.format(name=name) for k, v in words.items()}

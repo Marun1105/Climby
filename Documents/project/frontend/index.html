@@ -54,6 +54,7 @@
 <link rel="stylesheet" href="classes.css">
 <link rel="stylesheet" href="crew.css">
 <link rel="stylesheet" href="stage.css">
+<link rel="stylesheet" href="messages.css">
 <link rel="stylesheet" href="themes.css">
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
 </head>
@@ -679,7 +680,7 @@
           <ul>
             <li data-i18n="whosees.never1">We show no ads and sell no data.</li>
             <li data-i18n="whosees.never2">Camera pictures never leave this device and are never kept.</li>
-            <li data-i18n="whosees.never3">Parents and teachers do not see your questions to ClimbAI or the text of your homework.</li>
+            <li data-i18n="whosees.never3">Parents and teachers do not see your questions to ClimbAI, your messages or the text of your homework.</li>
             <li data-i18n="whosees.never4">Nobody but you sees how much of the time you were at your desk.</li>
           </ul>
         </div>
@@ -690,6 +691,12 @@
           <p><span data-i18n="whosees.friendsLive">That you're studying right now:</span> <b id="whoseesLive">—</b></p>
           <p><span data-i18n="whosees.friendsPoints">Your points and days in a row:</span> <b id="whoseesPoints">—</b></p>
           <button id="whoseesFriendsBtn" class="btn-secondary" type="button" data-i18n="whosees.friendsBtn">Change it in Friends</button>
+        </div>
+        <div class="whosees-block">
+          <strong data-i18n="whosees.messagesTitle">Messages</strong>
+          <p data-i18n="whosees.messagesWho">Only you and the friend you write to see them. An AI checks each message before it is delivered. The Climby team gets a copy only if a chat looks dangerous, someone reports it, or there is a big age gap.</p>
+          <p data-i18n="whosees.messagesKept">They stay until one of you deletes them. Then they are gone for both.</p>
+          <div id="whoseesMessages"></div>
         </div>
         <!-- People you blocked, with Unblock (GAP-01). Filled by whosees.js. -->
         <div class="whosees-block" id="whoseesBlocked" aria-labelledby="whoseesBlockedTitle">
@@ -1671,7 +1678,8 @@
 
 </main>
 
-<!-- Friends (Crew in the code). crew.js draws everything inside the stage. -->
+<!-- Friends (Crew in the code). crew.js draws everything inside the stage,
+     and messages.js the chat panel beside it. -->
 <main id="view-crew" class="view hidden">
   <div id="crewStage" class="crew-stage"></div>
 </main>
@@ -1816,6 +1824,7 @@
 <script src="history.js"></script>
 <script src="holds-fx.js"></script>
 <script src="crew.js"></script>
+<script src="messages.js"></script>
 <script src="face-verification.js"></script>
 <script src="focus.js"></script>
 <script src="break-schedule.js"></script>

@@ -46,7 +46,7 @@ const ServerText = (() => {
     'Your date of birth is already set. To correct it, write to us from Settings › Help & contact.': 'Датата ти на раждане вече е въведена. За поправка ни пиши от Настройки › Помощ и връзка.',
     'The date of birth is already set. To correct it, write to us from Settings › Help & contact.': 'Датата на раждане вече е въведена. За поправка ни пиши от Настройки › Помощ и връзка.',
     "Climby does not need a parent's yes at your age.": 'На твоята възраст Climby не иска разрешение от родител.',
-    "Friends does not need a parent's yes at your age.": 'На твоята възраст Приятели не иска разрешение от родител.',
+    "You do not need a parent's yes for this at your age.": 'На твоята възраст за това не се иска разрешение от родител.',
     "Use your parent's email address, not your own.": 'Въведи имейла на родителя си, не своя.',
     'That is enough emails for today. Try again tomorrow.': 'За днес изпратихме достатъчно писма. Опитай утре.',
     'Only student accounts are asked for this.': 'Това се пита само ученически профили.',
@@ -91,6 +91,12 @@ const ServerText = (() => {
     'The online voice is not answering.': 'Онлайн гласът не отговаря.',
     'The online voices are resting until tomorrow.': 'Онлайн гласовете почиват до утре.',
     'Too much reading aloud for now. Please wait a little.': 'Стига четене на глас засега. Изчакай малко.',
+    // messages
+    'You can message friends only.': 'Можеш да пишеш само на приятели.',
+    "They haven't turned messages on yet.": 'Съобщенията там още не са включени.',
+    "That's a lot of messages at once. Please wait a moment.": 'Много съобщения наведнъж. Изчакай малко.',
+    'The message could not be checked, so it was not sent. Please try again.': 'Съобщението не можа да се провери и затова не е изпратено. Опитай пак.',
+    'The message was not sent. Please try again.': 'Съобщението не е изпратено. Опитай пак.',
     // reports
     'Thanks, we already have several reports from you. Please try again later.': 'Благодарим, вече имаме няколко сигнала от теб. Опитай по-късно.',
     'Thanks, we already have your reports. Please wait a moment.': 'Благодарим, сигналите ти са при нас. Изчакай малко.',

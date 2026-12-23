@@ -721,7 +721,7 @@ def test_the_public_health_check_shows_health_not_business_numbers():
 def test_admin_stats_needs_the_key(monkeypatch):
     assert client.get("/admin/stats").status_code == 404
     assert client.get("/admin/stats", headers={"X-Admin-Key": "wrong"}).status_code == 404
-    assert set(admin_stats(client)) == {"ai_today", "funnel_7d", "email"}
+    assert set(admin_stats(client)) == {"ai_today", "funnel_7d", "email", "messages"}
     # a short key on the server switches the route off rather than inviting guesses
     monkeypatch.setenv("ADMIN_STATS_KEY", "short")
     assert client.get("/admin/stats", headers={"X-Admin-Key": "short"}).status_code == 404

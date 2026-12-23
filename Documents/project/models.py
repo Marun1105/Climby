@@ -544,6 +544,43 @@ class UserReport(Base):
     updated_at = Column(DateTime(timezone=True), default=_now)
 
 
+class FriendMessage(Base):
+    """One message between two friends (messages.py). The pair is stored the
+    way Friendship stores it, the smaller id first.
+
+    Kept until one of the two deletes it; then the row goes, for both."""
+    __tablename__ = "friend_messages"
+    __table_args__ = (UniqueConstraint("sender_id", "client_id", name="uq_friend_message_once"),
+                      Index("ix_friend_messages_pair_created", "user_a", "user_b", "created_at"))
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_a = Column(String, ForeignKey("users.id"), nullable=False)
+    user_b = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    sender_id = Column(String, ForeignKey("users.id"), nullable=False)
+    client_id = Column(String(40), nullable=False)     # the app's own id for it, so a retry is stored once
+    text = Column(String, nullable=False)
+    mark = Column(String(20), nullable=True)           # "bullying": delivered, but counted
+    read_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_now, nullable=False)
+
+
+class MessageFlag(Base):
+    """A chat the developer should look at, with a copy of its last messages.
+
+    The copy is the point: deleting the chat must not delete the evidence. It
+    goes after retention.FLAG_DAYS, or with either account."""
+    __tablename__ = "message_flags"
+    __table_args__ = (Index("ix_message_flags_pair_created", "user_a", "user_b", "created_at"),)
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_a = Column(String, ForeignKey("users.id"), nullable=False)
+    user_b = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    about_id = Column(String, ForeignKey("users.id"), nullable=False)      # who wrote the message that raised it
+    reason = Column(String(20), nullable=False)        # a key of messages.WHY
+    excerpt = Column(String, nullable=False)           # JSON: by, text, at, and held if it was not delivered
+    created_at = Column(DateTime(timezone=True), default=_now, index=True)
+
+
 class ParentCheck(Base):
     """A parent allowing Friends by email (decision 1: an email link plus a code).
 
