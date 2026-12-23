@@ -1843,7 +1843,7 @@ def test_guests_see_one_sign_in_button_instead_of_climbai():
         assert f'id="{part}"' in html
         tag = html[html.rindex("<", 0, html.index(f'id="{part}"')):html.index(">", html.index(f'id="{part}"'))]
         assert "data-ai-only" in tag, part
-    assert html.count("data-ai-signin") == 3  # Home, the ClimbAI page, the chat
+    assert html.count("data-ai-signin") == 4  # Home, the chat, and two on the ClimbAI page
     css = read("style.css")
     assert ".is-guest [data-ai-only]" in css and ".is-guest .ai-signin" in css
     assert "is-guest" in read("auth.js")

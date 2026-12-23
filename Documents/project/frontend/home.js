@@ -187,7 +187,7 @@ const Home = (() => {
 
   function bird() {
     if (document.documentElement.classList.contains('is-guest') && $('entryGate').classList.contains('hidden')
-        && window.Welcome) Welcome.play($('homeBird'));
+        && window.Welcome) { Welcome.play($('homeBird')); Welcome.play($('tutorBird')); }
   }
 
   function init() {

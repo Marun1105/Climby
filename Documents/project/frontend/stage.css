@@ -471,17 +471,48 @@
   .home-demo h2 { font-size: 23px; }
 }
 
-/* ---------- the guest's sign-in button: the one thing to press, so it is big ---------- */
-.is-guest .ai-signin-btn {
-  min-height: 72px;
-  padding: 18px 24px;
-  border-radius: 20px;
-  font-size: 22px; font-weight: 700; line-height: 1.2;
+/* ---------- a guest's way in ---------- */
+.is-guest .ai-signin-btn { min-height: 56px; border-radius: 16px; font-size: 17.5px; }
+
+/* The ClimbAI page for a guest: the night stage with the bird, filling the page. */
+.is-guest #view-tutor .page-subtitle { display: none; }   /* the panel says it */
+.is-guest .tutor-signin {
+  position: relative; box-sizing: border-box; width: 100%; margin: 20px 0 0;
+  min-height: min(calc(100vh - 150px), 760px);
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center;
+  padding: 48px; overflow: hidden; isolation: isolate;
+  color: #f6f2ff; border: 1px solid rgba(201, 168, 255, 0.28); border-radius: 26px;
+  background:
+    radial-gradient(48% 62% at 76% 46%, rgba(168, 85, 247, 0.5), transparent 72%),
+    radial-gradient(46% 60% at 100% 100%, rgba(217, 70, 239, 0.24), transparent 70%),
+    radial-gradient(52% 70% at 0% 100%, rgba(37, 99, 235, 0.32), transparent 70%),
+    #0d0720;
+  box-shadow: 0 30px 80px -40px var(--ai-glow);
 }
-/* on the ClimbAI page it is all a guest gets, so it is bigger still and sits in the middle */
-.is-guest .tutor-signin { display: grid; grid-template-columns: 100%; place-items: center; width: 100%; min-height: min(56vh, 520px); }
-.is-guest .tutor-signin .ai-signin-btn { min-width: min(100%, 480px); min-height: 104px; border-radius: 28px; font-size: 32px; letter-spacing: -0.01em; }
-@media (max-width: 1100px) {
-  .is-guest .ai-signin-btn { min-height: 64px; padding: 16px 22px; font-size: 20px; }
-  .is-guest .tutor-signin .ai-signin-btn { min-height: 84px; font-size: 25px; }
+.tutor-signin-text { position: relative; z-index: 1; }
+.tutor-signin h2 { margin: 0; font-family: var(--font-heading); font-size: clamp(32px, 3.7vw, 50px); font-weight: 700; line-height: 1.08; letter-spacing: -0.03em; text-wrap: balance; color: #fbf9ff; }
+.tutor-signin p { margin: 16px 0 0; max-width: 36ch; font-size: 17px; line-height: 1.5; color: #d3c8ea; }
+.tutor-signin-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+.tutor-signin-actions button {
+  flex: 0 0 auto; width: auto;
+  min-height: 56px; padding: 0 28px; border-radius: 16px;
+  font: inherit; font-size: 17px; font-weight: 700; white-space: nowrap; cursor: pointer;
+  transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.2s ease;
 }
+.tutor-signin-main { border: 0; background: #fff; color: #3b1580; box-shadow: 0 14px 40px -12px rgba(196, 161, 255, 0.75); }
+.tutor-signin-main:hover { background: #efe6ff; }
+.tutor-signin-second { border: 1px solid rgba(214, 196, 255, 0.5); background: rgba(255, 255, 255, 0.06); color: #f6f2ff; }
+.tutor-signin-second:hover { background: rgba(255, 255, 255, 0.14); }
+.tutor-signin-actions button:active { transform: translateY(1px); }
+.tutor-signin-actions button:focus-visible { outline: 3px solid #d6c4ff; outline-offset: 3px; }
+.tutor-signin .tutor-signin-free { margin-top: 16px; font-size: 14px; color: #bcaedd; }
+.tutor-signin-art { display: grid; place-items: center; mix-blend-mode: screen; }
+.tutor-signin-art .paper-bird { width: 136%; margin: -18%; animation: stage-float 9s ease-in-out infinite; }
+@media (max-width: 760px) {
+  .is-guest .tutor-signin { grid-template-columns: 1fr; align-content: center; min-height: calc(100vh - 190px); padding: 16px 20px 24px; text-align: center; }
+  .tutor-signin-art { order: -1; }
+  .tutor-signin-art .paper-bird { width: min(74vw, 300px, 32vh); margin: -14px 0 -12px; }
+  .tutor-signin p { margin-inline: auto; font-size: 16px; }
+  .tutor-signin-actions { flex-direction: column; align-items: stretch; margin-top: 20px; }
+}
+@media (prefers-reduced-motion: reduce) { .tutor-signin-art .paper-bird { animation: none; } }

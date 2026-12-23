@@ -609,6 +609,13 @@ const Auth = (() => {
       const chat = $('chatPanel');
       if (chat && !chat.classList.contains('hidden') && window.Chat && Chat.close) Chat.close();
       showEntryGate();
+      // a button that names one of the two goes straight to it
+      const form = btn.dataset.aiSignin;
+      if (form !== 'register' && form !== 'login') return;
+      showForm(form);
+      if (form === 'register') loadCommonPasswords();
+      // after dialog.js has put focus on the dialog's first button
+      setTimeout(() => $(form === 'register' ? 'registerUsername' : 'loginEmail').focus(), 60);
     });
     renewIfOld();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) renewIfOld(); });
