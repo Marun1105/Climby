@@ -71,6 +71,15 @@ def test_the_server_gets_three_tries_before_anyone_is_emailed(tmp_path, answers,
     assert (got, calls) == (code, tries), out
 
 
+@pytest.mark.parametrize("email, warns", [("idle", False), ("ok", False), ("failing", True)])
+def test_the_private_numbers_never_reach_the_public_log(tmp_path, monkeypatch, email, warns):
+    monkeypatch.setenv("ADMIN_STATS_KEY", "k" * 24)
+    stats = {"ai_today": {"calls": 86421}, "funnel_7d": {"signed_up": 97531}, "email": email}
+    got, _, out = _run(_script("/admin/stats"), tmp_path, tmp_path, [(200, json.dumps(stats, indent=1))])
+    assert got == 0 and ("::warning::" in out) == warns
+    assert not any(secret in out for secret in ("86421", "97531", "signed_up", "k" * 24)), out
+
+
 def _repo(tmp_path, *changed):
     """One commit the server runs, then one more that changes these files."""
     repo = tmp_path / "repo"
