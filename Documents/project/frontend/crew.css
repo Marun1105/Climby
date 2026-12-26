@@ -308,6 +308,7 @@
   background-size: cover; background-position: center;
   font: 800 20px var(--font-heading);
 }
+.crew-dock-spot { position: relative; display: inline-flex; }
 .crew-dock-btn svg { width: 22px; height: 22px; flex: none; }
 .crew-dock-btn:hover { transform: scale(1.1); }
 .crew-dock-btn:focus-visible, .crew-holo:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
@@ -396,7 +397,7 @@
 .crew-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
 .crew-chip { padding: 5px 11px; border-radius: 999px; background: #fff3e8; color: #b4480f; font: 700 12.5px var(--font-body); }
 .crew-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-/* a friend's card has Cheer alone until chat exists: let it fill the row */
+/* in the preview a friend's card has Cheer alone: let it fill the row */
 .crew-actions > :only-child { grid-column: 1 / -1; }
 .crew-cheer, .crew-chat {
   position: relative; height: 52px; border-radius: 999px; border: 0; cursor: pointer;
@@ -410,7 +411,6 @@
 .crew-cheer:hover, .crew-chat:not([disabled]):hover { transform: translateY(-2px) scale(1.03); }
 .crew-cheer:active { transform: scale(.95); }
 .crew-cheer svg, .crew-chat svg { width: 20px; height: 20px; }
-.crew-soon { font: 600 11px var(--font-body); opacity: .75; font-style: normal; }
 
 /* search sheet */
 .crew-search-input {

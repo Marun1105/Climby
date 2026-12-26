@@ -35,6 +35,7 @@ import ages
 import auth
 import classes
 import crew
+import messages
 import holds
 import tts
 import devices
@@ -59,7 +60,7 @@ import relay
 import usage
 import client_errors
 from db import Base, SessionLocal, engine, get_db
-from models import FocusSession, ProblemBrief, ScanHistory, Task, User
+from models import FocusSession, MessageFlag, ProblemBrief, ScanHistory, Task, User
 from schemas import image_media_type
 from prompts import (  # the text ClimbAI is given; see prompts.py
     FULL_SOLUTIONS, SYSTEM, NOTATION, APP_MAP, TASK_OFFER,
@@ -104,6 +105,7 @@ app.include_router(account.router)
 app.include_router(oauth.router)
 app.include_router(papers.router)
 app.include_router(crew.router)
+app.include_router(messages.router)
 app.include_router(tts.router)
 app.include_router(support.router)
 app.include_router(parent_check.router)
@@ -471,7 +473,13 @@ def admin_stats(request: Request):
     with SessionLocal() as db_session:
         ai_today = usage.today(db_session)
         funnel = _funnel_7d(db_session)
+        flags = db_session.query(MessageFlag).filter(
+            MessageFlag.reason != messages.STRIKE,
+            MessageFlag.created_at >= datetime.now(timezone.utc) - timedelta(days=7)).count()
     return {"ai_today": ai_today, "funnel_7d": funnel,
+            # Flagged chats are emailed to SUPPORT_INBOX. Without it nobody sees
+            # them, and that has to be visible somewhere.
+            "messages": {"flags_7d": flags, "inbox_set": bool(os.environ.get("SUPPORT_INBOX", "").strip())},
             "email": email_service.delivery_status()["state"]}
 
 

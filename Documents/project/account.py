@@ -25,9 +25,9 @@ from auth import get_current_user
 from db import get_db
 from models import (
     Block, ClassroomMember, Classroom, CodeAttempt, FamilyInvite, FamilyLink, FocusSession,
-    FriendRequest, Friendship, HoldEntry, LoginThrottle, SocialProfile,
-    OAuthIdentity, PairRequest, PairedDevice, PhonePhoto, ParentCheck, ProblemBrief, ProblemReport, SafetySignal, ScanHistory, SignInHandoff, Task, User, UserReport,
-    VerificationCode,
+    FriendMessage, FriendRequest, Friendship, HoldEntry, LoginThrottle, MessageFlag, OAuthIdentity,
+    PairRequest, PairedDevice, ParentCheck, PhonePhoto, ProblemBrief, ProblemReport, SafetySignal,
+    ScanHistory, SignInHandoff, SocialProfile, Task, User, UserReport, VerificationCode,
 )
 from schemas import ProfileUpdate, UserOut
 
@@ -98,12 +98,34 @@ def update_profile(
     db: Session = Depends(get_db),
 ):
     """Grade, town, how they heard of Climby. Asked once after the first
-    sign-in; changeable from Settings. A field left out is left alone."""
+    sign-in; changeable from Settings, with the name and the phone. A field
+    left out is left alone."""
     changed = body.model_dump(exclude_unset=True)
+    if "display_name" in changed and changed["display_name"] is None:
+        del changed["display_name"]                     # a name is never removed
+    if "phone" in changed:
+        from auth import normalize_phone
+        phone = normalize_phone(changed.pop("phone")) if body.phone else None
+        if phone != user.phone:
+            # A changed number is a new, unconfirmed one: it no longer resets
+            # the password by SMS until it is confirmed (SMS is not set up).
+            user.phone = phone
+            user.pending_phone = None
+            user.is_phone_verified = False
     for field, value in changed.items():
         setattr(user, field, value)
     db.commit()
     db.refresh(user)
+    return UserOut.model_validate(user)
+
+
+@router.post("/onboarded", response_model=UserOut)
+def mark_onboarded(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The first-sign-in questions are done (answered or skipped). Idempotent."""
+    if user.onboarded_at is None:
+        user.onboarded_at = datetime.now(timezone.utc)
+        db.commit()
+        db.refresh(user)
     return UserOut.model_validate(user)
 
 
@@ -304,13 +326,25 @@ def _crew_export(db: Session, user: User) -> dict:
                          for r, n in db.query(UserReport, User.display_name)
                          .join(User, User.id == UserReport.reported_id)
                          .filter(UserReport.reporter_id == user.id).order_by(UserReport.created_at)],
-        # The parents you asked to allow Friends by email, and what they said.
-        "parent_checks": [{"email": c.parent_email, "sent_at": _iso(c.created_at),
+        # The parents you asked to allow Friends or messages by email, and what they said.
+        "parent_checks": [{"for": c.purpose, "email": c.parent_email, "sent_at": _iso(c.created_at),
                            "allowed_at": _iso(c.confirmed_at), "switched_off_at": _iso(c.withdrawn_at)}
                           for c in db.query(ParentCheck).filter(ParentCheck.student_id == user.id,
-                                                                ParentCheck.purpose == "friends")
+                                                                ParentCheck.purpose != "account")
                           .order_by(ParentCheck.created_at)],
+        "messages": _message_export(db, user),
     }
+
+
+def _message_export(db: Session, user: User) -> list:
+    """Every message you wrote or were sent. Chats flagged for a look are not
+    listed, for the same reason as reports about you."""
+    rows = db.query(FriendMessage).filter(
+        (FriendMessage.user_a == user.id) | (FriendMessage.user_b == user.id)).order_by(FriendMessage.created_at).all()
+    names = dict(db.query(User.id, User.display_name).filter(
+        User.id.in_({uid for m in rows for uid in (m.user_a, m.user_b)})).tuples())
+    return [{"with": names.get(m.user_b if m.user_a == user.id else m.user_a),
+             "from_me": m.sender_id == user.id, "text": m.text, "at": _iso(m.created_at)} for m in rows]
 
 
 # ---------------------------------------------------------------------------
@@ -387,12 +421,14 @@ def erase_user(db: Session, uid: str) -> None:
     db.query(OAuthIdentity).filter(OAuthIdentity.user_id == uid).delete(synchronize_session=False)
     db.query(SignInHandoff).filter(SignInHandoff.user_id == uid).delete(synchronize_session=False)
 
-    # Crew: friendships, requests and blocks in both directions, the holds,
-    # the profile. A parent's approval they gave a child stops existing with
+    # Crew: friendships, requests, blocks and messages in both directions, the
+    # holds, the profile. A parent's approval they gave a child stops existing with
     # them (the child is asked again by another linked parent).
     db.query(Friendship).filter((Friendship.user_a == uid) | (Friendship.user_b == uid)).delete(synchronize_session=False)
     db.query(FriendRequest).filter((FriendRequest.from_user_id == uid) | (FriendRequest.to_user_id == uid)).delete(synchronize_session=False)
     db.query(Block).filter((Block.blocker_id == uid) | (Block.blocked_id == uid)).delete(synchronize_session=False)
+    db.query(FriendMessage).filter((FriendMessage.user_a == uid) | (FriendMessage.user_b == uid)).delete(synchronize_session=False)
+    db.query(MessageFlag).filter((MessageFlag.user_a == uid) | (MessageFlag.user_b == uid)).delete(synchronize_session=False)
     db.query(HoldEntry).filter(HoldEntry.user_id == uid).delete(synchronize_session=False)
     db.query(SocialProfile).filter(SocialProfile.parent_approved_by == uid).update(
         {SocialProfile.parent_approved_by: None, SocialProfile.parent_approved_at: None}, synchronize_session=False)

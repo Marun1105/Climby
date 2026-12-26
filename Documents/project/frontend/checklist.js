@@ -239,7 +239,16 @@ const Checklist = (() => {
       if (checkbox.checked) {
         // кратка анимация, после задачата "заминава" към Историята (render идва от climby:tasks-changed)
         li.classList.add('task-completing');
-        completing = setTimeout(() => { completing = null; setDone(t.id, true).catch(showActionError); }, 320);
+        completing = setTimeout(() => {
+          completing = null;
+          // The task leaves the list at once; for a few seconds it can come back
+          // (a tick by mistake used to mean finding it again in History).
+          setDone(t.id, true).then(() => {
+            if (window.Toast) Toast.show(window.t('checklist.doneToast'), {
+              action: { label: window.t('checklist.undo'), onClick: () => setDone(t.id, false).catch(showActionError) },
+            });
+          }).catch(showActionError);
+        }, 320);
       } else if (completing) {
         // unticked before the animation finished: nothing was sent yet
         clearTimeout(completing);
@@ -483,7 +492,25 @@ const Checklist = (() => {
     }
     empty.classList.add('hidden');
     for (const t of filtered) list.appendChild(buildTaskItem(t));
+    pointAtDay(list, filtered);
     restoreFocus(list);
+  }
+
+  // From a day on Home: open Homework at what is due then, and mark it.
+  let dayToShow = null;
+  function showDay(day) {
+    dayToShow = day;
+    // a subject filter left on could hide exactly these tasks
+    if (subjectFilter && window.Subjects) Subjects.clear();
+    if (window.Nav) Nav.activate('checklist');
+  }
+  function pointAtDay(list, tasks) {
+    if (!dayToShow || (window.Nav && Nav.currentView() !== 'checklist')) return;
+    const ids = new Set(tasks.filter(x => x.deadline === dayToShow).map(x => String(x.id)));
+    const rows = [...list.children].filter(li => ids.has(li.dataset.id));
+    dayToShow = null;
+    rows.forEach(li => li.classList.add('is-pointed'));
+    if (rows[0]) rows[0].scrollIntoView({ block: 'center' });
   }
 
   function restoreFocus(list) {
@@ -502,6 +529,7 @@ const Checklist = (() => {
     try {
       await addTask(text, $('taskSubject').value.trim(), $('taskDeadline').value);
       $('taskForm').reset();
+      sayDeadline();
       $('taskText').focus();
     } catch (err) {
       showActionError(err);
@@ -529,8 +557,22 @@ const Checklist = (() => {
     }
   }
 
+  // The date box speaks the browser's language (mm/dd/yyyy in an English
+  // Chrome), not the app's. The chosen day is said again under it, in words.
+  function sayDeadline() {
+    const el = $('taskDeadlineText');
+    const v = $('taskDeadline').value;
+    if (!el) return;
+    if (!v) { el.textContent = ''; return; }
+    const lang = (window.I18n && I18n.get()) === 'en' ? 'en-GB' : 'bg-BG';
+    el.textContent = new Date(v + 'T12:00:00').toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' });
+  }
+
   function init() {
     if ($('taskDoneAllBtn')) $('taskDoneAllBtn').addEventListener('click', markAllDone);
+    $('taskDeadline').addEventListener('input', sayDeadline);
+    $('taskDeadline').addEventListener('change', sayDeadline);
+    window.addEventListener('climby:lang-changed', sayDeadline);
     $('taskForm').addEventListener('submit', e => {
       e.preventDefault();
       Net.guardSubmit(e.currentTarget, () => handleAdd(e));
@@ -572,7 +614,7 @@ const Checklist = (() => {
     return true;
   }
 
-  return { init, getPendingTasks, syncBadge, addTask, removeNewestMatching, deadlineLabel, daysUntil };
+  return { init, getPendingTasks, syncBadge, addTask, removeNewestMatching, deadlineLabel, daysUntil, showDay };
 })();
 
 window.Checklist = Checklist;

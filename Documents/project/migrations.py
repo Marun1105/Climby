@@ -697,6 +697,11 @@ def run() -> list:
         if _tolerantly("users.terms_accepted_at",
                        lambda: _add_nullable_column("users", "terms_accepted_at", ts)):
             applied.append("users.terms_accepted_at")
+        # Accounts from before this stay NULL; the app also counts any answer
+        # already given as done, so nobody old is asked again.
+        if _tolerantly("users.onboarded_at",
+                       lambda: _add_nullable_column("users", "onboarded_at", ts)):
+            applied.append("users.onboarded_at")
         # Всички заварени акаунти тръгват от версия 0 — числото важи само спрямо
         # само себе си, така че стойността по подразбиране не ощетява никого.
         # Акаунт през Google няма парола — колоната трябва да приема NULL.

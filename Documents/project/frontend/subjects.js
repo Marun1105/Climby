@@ -49,6 +49,14 @@ const Subjects = (() => {
     window.dispatchEvent(new CustomEvent(EVENT, { detail: { subject: selected } }));
   }
 
+  // Home opens Homework at a day: every subject has to be showing.
+  function clear() {
+    selected = null;
+    setStored(null);
+    stale = true;
+    notify();
+  }
+
   function label(key, fallback) {
     return (typeof window.t === 'function') ? window.t(key) : fallback;
   }
@@ -176,7 +184,9 @@ const Subjects = (() => {
     });
   }
 
-  return { init };
+  return { init, clear };
 })();
+
+window.Subjects = Subjects;
 
 document.addEventListener('DOMContentLoaded', Subjects.init);

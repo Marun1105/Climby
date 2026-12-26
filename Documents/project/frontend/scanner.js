@@ -107,9 +107,6 @@ const Scanner = (() => {
     });
     const onEntry = id === 'entryStage';
     const onCamera = id === 'cameraStage';
-    // the home panels (next on the Route, recent questions) live under the entry cards and go with them
-    const recent = document.getElementById('homeGrid');
-    if (recent) recent.classList.toggle('offstage', !onEntry);
     // Без камера панелът за качване заема мястото на визьора — но само на този
     // етап, иначе би останал видим зад редактирането на снимката.
     const showNoCamera = onCamera && !hasCamera;
@@ -137,7 +134,6 @@ const Scanner = (() => {
       const picker = document.getElementById('paperPicker');
       if (picker && !picker.classList.contains('hidden')) {
         picker.classList.add('hidden');
-        if (recent) recent.classList.add('offstage');
       }
     }
 
@@ -469,7 +465,13 @@ const Scanner = (() => {
   function acceptImageFile(file) {
     if (!file || !file.type || !file.type.startsWith('image/')) return false;
     if (!isIdle()) return false;
-    if (!window.Nav || Nav.currentView() !== 'tutor') return false;
+    // Home takes a picture too, and carries it over to ClimbAI. A guest has none.
+    if (!window.Nav || !['home', 'tutor'].includes(Nav.currentView())) return false;
+    if (Nav.currentView() === 'home') {
+      const root = document.documentElement.classList;
+      if (root.contains('is-guest') || root.contains('ai-waiting')) return false;
+      Nav.activate('tutor');
+    }
     const reader = new FileReader();
     reader.onload = () => loadIntoAdjust(reader.result);
     reader.readAsDataURL(file);

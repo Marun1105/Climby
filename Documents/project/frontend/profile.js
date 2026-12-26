@@ -1,95 +1,27 @@
-// profile.js — who is this? Three questions, once, after the first sign-in.
+// profile.js — who you are, in Settings › Account.
 //
-// Grade, town, how they heard of Climby. The grade is the one that matters:
-// the tutor reads it and speaks to a first-grader and a tenth-grader
-// differently — not a dumber and a smarter answer, a different register.
-// The other two are for knowing who uses this and where it spreads.
+// The card shows the name, the email and one line (grade · town). "Edit" opens
+// the fields in place under it: name, grade and school (students), country and
+// town, phone. The first-sign-in questions (onboarding.js) ask the same things
+// once; this is where they are changed later. The email is the sign-in and is
+// not changed here.
 //
-// It is skippable. "Later" puts it away for a week; Settings → About you
-// brings it back any time, prefilled.
+// Towns are stored in English ("Plovdiv"), so the line under the name is put
+// back into the app's language before it is shown.
 const Profile = (() => {
   const $ = id => document.getElementById(id);
   const BACKEND = window.CLIMBY_BACKEND;
-  const LATER_KEY = 'climby-profile-later';
-  const LATER_MS = 7 * 24 * 3600 * 1000;
-  let picked = { grade: null, heard_from: null };
+  let place = null;      // the country and town menus while the editor is open
 
   function user() { return (window.Auth && Auth.getUser()) || null; }
   function isStudent() { const u = user(); return !u || !u.role || u.role === 'student'; }
 
-  function needsAsking(u) {
-    if (!u) return false;
-    if (isStudent() && u.grade == null) return true;
-    // "Where did you hear of us" is optional: once the form has been saved
-    // without it, do not open it again on every launch.
-    if (answered(u)) return false;
-    return u.heard_from == null;
+  function placeText(u) {
+    if (!u.city) return '';
+    return typeof Onboarding !== 'undefined' && Onboarding.placeLabel ? Onboarding.placeLabel(u.country, u.city) : u.city;
   }
 
-  const ANSWERED_KEY = 'climby-quiz-answered:';
-  function answered(u) {
-    try { return localStorage.getItem(ANSWERED_KEY + u.id) === '1'; } catch { return false; }
-  }
-
-  function snoozed() {
-    try { const t = Number(localStorage.getItem(LATER_KEY) || 0); return t && Date.now() - t < LATER_MS; }
-    catch { return false; }
-  }
-
-  function buildGrades() {
-    const box = $('quizGrades');
-    if (!box || box.children.length) return;
-    for (let g = 1; g <= 12; g++) {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = 'quiz-grade'; b.textContent = String(g); b.dataset.grade = String(g);
-      b.addEventListener('click', () => { picked.grade = g; paint(); });
-      box.appendChild(b);
-    }
-  }
-
-  function paint() {
-    document.querySelectorAll('.quiz-grade').forEach(b => b.classList.toggle('is-picked', Number(b.dataset.grade) === picked.grade));
-    document.querySelectorAll('#quizHeard .chat-starter').forEach(b => b.classList.toggle('is-picked', b.dataset.value === picked.heard_from));
-  }
-
-  function open() {
-    const u = user() || {};
-    buildGrades();
-    picked = { grade: u.grade || null, heard_from: u.heard_from || null };
-    $('quizCity').value = u.city || '';
-    $('quizGradeQ').classList.toggle('hidden', !isStudent());
-    $('quizError').classList.add('hidden');
-    paint();
-    $('profileQuiz').classList.remove('hidden');
-  }
-
-  function close() { $('profileQuiz').classList.add('hidden'); }
-
-  async function save() {
-    const body = { city: $('quizCity').value.trim() || null, heard_from: picked.heard_from };
-    if (isStudent()) body.grade = picked.grade;
-    if (isStudent() && !body.grade) { say(t('quiz.needGrade')); return; }
-    const res = await Net.fetch(BACKEND + '/account/profile', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Auth.getToken()}` },
-      body: JSON.stringify(body),
-    }).catch(() => null);
-    const data = res ? await res.json().catch(() => ({})) : {};
-    if (!res || !res.ok) { say((data && data.detail) || t('account.errGeneric')); return; }
-    Auth.updateUser(data);
-    try { localStorage.removeItem(LATER_KEY); const u = user(); if (u && u.id) localStorage.setItem(ANSWERED_KEY + u.id, '1'); } catch {}
-    close();
-    summary();
-  }
-
-  function say(text) { const el = $('quizError'); el.textContent = text; el.classList.remove('hidden'); }
-
-  function later() {
-    try { localStorage.setItem(LATER_KEY, String(Date.now())); } catch {}
-    close();
-  }
-
-  // Settings → About you: one line saying what is known
+  // Settings › Account: one line saying what is known
   function summary() {
     const el = $('settingsProfileSummary');
     if (!el) return;
@@ -97,40 +29,109 @@ const Profile = (() => {
     if (!u) { el.textContent = ''; return; }
     const bits = [];
     if (u.grade) bits.push(t('quiz.gradeShort', { g: u.grade }));
-    if (u.city) bits.push(u.city);
+    const town = placeText(u);
+    if (town) bits.push(town);
     el.textContent = bits.length ? bits.join(' · ') : t('settings.profileEmpty');
   }
 
-  async function maybeAsk() {
-    let u = user();
-    if (!u || !Auth.isLoggedIn()) return;
-    // a user stored before these fields existed has no way of knowing them
-    if (!('grade' in u)) {
-      try {
-        const res = await Net.fetch(BACKEND + '/auth/me', { headers: { Authorization: `Bearer ${Auth.getToken()}` } });
-        if (res.ok) { u = await res.json(); Auth.updateUser(u); }
-      } catch { return; }
+  function buildGrades() {
+    const sel = $('profileEditGrade');
+    sel.innerHTML = '';
+    sel.appendChild(new Option('—', ''));
+    for (let g = 1; g <= 12; g++) sel.appendChild(new Option(t('quiz.gradeShort', { g }), String(g)));
+  }
+
+  function say(text) {
+    const el = $('profileEditMsg');
+    el.textContent = text || '';
+    el.classList.toggle('hidden', !text);
+  }
+
+  function isOpen() { return !$('profileEdit').classList.contains('hidden'); }
+
+  function open() {
+    const u = user();
+    if (!u) return;
+    buildGrades();
+    $('profileEditName').value = u.display_name || '';
+    $('profileEditGrade').value = u.grade ? String(u.grade) : '';
+    $('profileEditSchool').value = u.school || '';
+    $('profileEditPhone').value = u.phone || '';
+    document.querySelectorAll('#profileEdit [data-profile-student]').forEach(n => n.classList.toggle('hidden', !isStudent()));
+    const box = $('profileEditPlace');
+    box.innerHTML = '';
+    place = typeof Onboarding !== 'undefined' && Onboarding.placeFields ? Onboarding.placeFields({ country: u.country, city: u.city }) : null;
+    if (place) box.appendChild(place.el);
+    say('');
+    $('profileEdit').classList.remove('hidden');
+    $('settingsProfileBtn').setAttribute('aria-expanded', 'true');
+    $('settingsProfileBtn').classList.add('hidden');
+    $('profileEditName').focus();
+  }
+
+  function close() {
+    $('profileEdit').classList.add('hidden');
+    $('profileEditPlace').innerHTML = '';
+    place = null;
+    const btn = $('settingsProfileBtn');
+    btn.classList.remove('hidden');
+    btn.setAttribute('aria-expanded', 'false');
+  }
+
+  async function save() {
+    const name = $('profileEditName').value.trim();
+    if (!name) { say(t('profile.needName')); $('profileEditName').focus(); return; }
+    const body = { display_name: name, phone: $('profileEditPhone').value.trim() || null };
+    if (isStudent()) {
+      body.grade = Number($('profileEditGrade').value) || null;
+      body.school = $('profileEditSchool').value.trim() || null;
     }
-    // The questions themselves are asked by onboarding.js after the first
-    // sign-in; this form is now only what Settings → About you opens.
+    if (place) Object.assign(body, place.answer());
+    const res = await Net.fetch(BACKEND + '/account/profile', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Auth.getToken()}` },
+      body: JSON.stringify(body),
+    }).catch(() => null);
+    const data = res ? await res.json().catch(() => ({})) : {};
+    if (!res || !res.ok) {
+      const d = data && data.detail;
+      // a 422 is a list: the first readable message in it
+      const text = typeof d === 'string' ? d : Array.isArray(d) && d[0] && d[0].msg ? String(d[0].msg).replace(/^Value error, /, '') : '';
+      say(text || t('account.errGeneric'));
+      return;
+    }
+    Auth.updateUser(data);
+    close();
     summary();
+    $('settingsProfileBtn').focus();
+    if (window.Toast) Toast.show(t('profile.saved'));
   }
 
   function init() {
-    if (!$('profileQuiz')) return;
-    document.querySelectorAll('#quizHeard .chat-starter').forEach(b => b.addEventListener('click', () => { picked.heard_from = b.dataset.value; paint(); }));
-    $('quizSave').addEventListener('click', save);
-    $('quizLater').addEventListener('click', later);
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('profileQuiz').classList.contains('hidden')) later(); });
     const btn = $('settingsProfileBtn');
-    if (btn) btn.addEventListener('click', () => { if (window.AccountUI) AccountUI.close(); else $('settingsOverlay').classList.add('hidden'); open(); });
-    window.addEventListener('climby:auth-changed', e => { if (e.detail && e.detail.loggedIn) setTimeout(maybeAsk, 400); else summary(); });
+    if (!btn || !$('profileEdit')) return;
+    btn.setAttribute('aria-controls', 'profileEdit');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.addEventListener('click', () => (isOpen() ? close() : open()));
+    $('profileEditCancel').addEventListener('click', () => { close(); btn.focus(); });
+    $('profileEdit').addEventListener('submit', e => {
+      e.preventDefault();
+      Net.guardSubmit(e.currentTarget, save);
+    });
+    // Escape inside the editor closes the editor, not all of Settings
+    $('profileEdit').addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); close(); btn.focus(); }
+    });
+    window.addEventListener('climby:auth-changed', () => { if (isOpen()) close(); summary(); });
     window.addEventListener('climby:user-updated', summary);
-    maybeAsk();
+    window.addEventListener('climby:lang-changed', () => { summary(); if (isOpen()) open(); });
+    // the town's Bulgarian name needs the list of places
+    if (typeof Onboarding !== 'undefined' && Onboarding.loadPlaces) Onboarding.loadPlaces().then(summary);
+    summary();
   }
 
   document.addEventListener('DOMContentLoaded', init);
-  return { open };
+  return { open, summary };
 })();
 
 window.Profile = Profile;

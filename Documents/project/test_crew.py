@@ -20,7 +20,8 @@ import server  # noqa: E402
 from db import SessionLocal  # noqa: E402
 import json  # noqa: E402
 import email_service  # noqa: E402
-from models import FamilyLink, FocusSession, HoldEntry, SafetySignal, SocialProfile, Task, User, UserReport  # noqa: E402
+from models import (FamilyLink, FocusSession, HoldEntry, ParentCheck, SafetySignal, SocialProfile, Task,  # noqa: E402
+                    User, UserReport)
 
 client = TestClient(server.app)
 TINY_JPEG = ("data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP////////////////////////////////"
@@ -44,6 +45,15 @@ def _login(email, role="student"):
     db.close()
     res = client.post("/auth/login", json={"email": email, "password": "testpass123"})
     return uid, {"Authorization": f"Bearer {res.json()['token']}"}
+
+
+def _confirmed_parent(kid, email):
+    """The parent check a child under 14 already passed: this address said yes."""
+    db = SessionLocal()
+    db.add(ParentCheck(student_id=kid, purpose="account", parent_email=email.upper(), link_hash=os.urandom(16).hex(),
+                       code="1234", expires_at=datetime.now(timezone.utc) + timedelta(days=1),
+                       confirmed_at=datetime.now(timezone.utc)))
+    db.commit(); db.close()
 
 
 def _year(age):
@@ -124,8 +134,16 @@ def test_under_the_age_a_linked_parent_has_to_say_yes():
     db.commit(); db.close()
     assert client.get("/crew", headers=hk).json()["has_parent"] is True
 
+    # a parent account the child's parent check never confirmed can't say yes:
+    # it could be the child's own second account
     listed = client.get("/crew/approvals", headers=hp).json()
-    assert listed == [{"student_id": kid, "needs_approval": True, "approved": False}]
+    assert listed == [{"student_id": kid, "needs_approval": True, "approved": False, "can_approve": False}]
+    res = client.post("/crew/approvals", json={"student_id": kid, "allow": True}, headers=hp)
+    assert res.status_code == 403 and res.json()["detail"] == {"needs": "parent_email"}
+
+    _confirmed_parent(kid, "crew-kid-parent@example.com")   # case doesn't matter
+    listed = client.get("/crew/approvals", headers=hp).json()
+    assert listed == [{"student_id": kid, "needs_approval": True, "approved": False, "can_approve": True}]
     assert client.post("/crew/approvals", json={"student_id": kid, "allow": True}, headers=hp).status_code == 200
     assert client.get("/crew", headers=hk).json()["needs"] is None
 
@@ -141,6 +159,7 @@ def test_a_parent_whose_role_changed_loses_the_view_and_the_yes():
     kid, hk = _login("crew-kid18@example.com")
     parent, hp = _login("crew-kid18-parent@example.com", role="parent")
     _setup(hk, "little_eighteen", age=crew.PARENT_APPROVAL_UNDER - 2)
+    _confirmed_parent(kid, "crew-kid18-parent@example.com")
     db = SessionLocal()
     db.add(FamilyLink(parent_user_id=parent, student_user_id=kid))
     db.commit(); db.close()
@@ -164,10 +183,11 @@ def test_only_a_linked_parent_can_approve():
     assert client.post("/crew/approvals", json={"student_id": kid, "allow": True}, headers=stranger).status_code == 404
 
 
-def test_approval_needs_a_parent_with_a_verified_phone_even_after_linking():
+def test_approval_needs_the_confirmed_parent_even_after_linking():
     kid, hk = _login("crew-kid5@example.com")
     parent, hp = _login("crew-kid5-parent@example.com", role="parent")
     _setup(hk, "little_five", age=crew.PARENT_APPROVAL_UNDER - 1)
+    _confirmed_parent(kid, "crew-kid5-parent@example.com")
     db = SessionLocal()
     db.add(FamilyLink(parent_user_id=parent, student_user_id=kid))
     db.query(User).filter(User.id == parent).update({User.role: "student"})
@@ -175,11 +195,14 @@ def test_approval_needs_a_parent_with_a_verified_phone_even_after_linking():
     res = client.post("/crew/approvals", json={"student_id": kid, "allow": True}, headers=hp)
     assert res.status_code == 403 and res.json()["detail"] == {"needs": "parent"}
 
+    # a withdrawn yes no longer makes this address the confirmed parent
     db = SessionLocal()
-    db.query(User).filter(User.id == parent).update({User.role: "parent", User.is_phone_verified: False})
+    db.query(User).filter(User.id == parent).update({User.role: "parent"})
+    db.query(ParentCheck).filter(ParentCheck.student_id == kid).update(
+        {ParentCheck.withdrawn_at: datetime.now(timezone.utc)})
     db.commit(); db.close()
     res = client.post("/crew/approvals", json={"student_id": kid, "allow": True}, headers=hp)
-    assert res.status_code == 403 and res.json()["detail"] == {"needs": "phone"}
+    assert res.status_code == 403 and res.json()["detail"] == {"needs": "parent_email"}
     assert client.get("/crew", headers=hk).json()["needs"] == "parent"
 
 
@@ -716,6 +739,7 @@ def test_linking_again_does_not_bring_back_an_old_yes():
     kid, hk = _login("crew-r-kid@example.com")
     parent, hp = _login("crew-r-parent@example.com", role="parent")
     _setup(hk, "relink_kid", age=crew.PARENT_APPROVAL_UNDER - 2)
+    _confirmed_parent(kid, "crew-r-parent@example.com")
     db = SessionLocal()
     db.add(FamilyLink(parent_user_id=parent, student_user_id=kid))
     db.commit(); db.close()

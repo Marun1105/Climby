@@ -1163,3 +1163,24 @@ def test_after_ten_wrong_passwords_the_right_one_also_needs_an_emailed_code(monk
     assert ok.status_code == 200 and ok.json()["token"]
     # and the next sign-in is ordinary again
     assert _try("sec05-code@example.com", "testpass123").status_code == 200
+
+
+def test_a_forgotten_password_can_be_reset_by_username(monkeypatch):
+    """A student who forgot which address they used still knows their name.
+    Typing it used to say "code sent" while nothing was sent. The code goes to
+    the account's own email, whatever was typed."""
+    sent = []
+    monkeypatch.setattr(email_service, "send_reset_email", lambda to, code: sent.append((to, code)))
+    _account("by-name@example.com", username="reset.by.name")
+    rate_limit._hits.clear()
+    assert client.post("/auth/forgot-password", json={"channel": "email", "contact": "@Reset.By.Name"}).status_code == 200
+    assert sent and sent[-1][0] == "by-name@example.com"
+    res = client.post("/auth/reset-password", json={
+        "channel": "email", "contact": "reset.by.name", "code": sent[-1][1], "new_password": "brand-new-pass-2"})
+    assert res.status_code == 200, res.text
+    assert _login("by-name@example.com", "brand-new-pass-2").status_code == 200
+
+    # an unknown name gets the same answer and no email
+    before = len(sent)
+    res = client.post("/auth/forgot-password", json={"channel": "email", "contact": "nobody.here"})
+    assert res.status_code == 200 and len(sent) == before

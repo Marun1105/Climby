@@ -122,6 +122,9 @@ def test_under_14_the_tutor_waits_for_a_parent(mail, tutor):
     db = SessionLocal()
     assert db.query(ParentCheck).filter(ParentCheck.purpose == "friends").count() == 0
     db.close()
+    # ...but the child isn't asked for the same address again: Friends offers it
+    assert client.post("/crew/profile", json={"username": "age.young"}, headers=h).status_code == 200
+    assert client.get("/parent-check", headers=h).json() == {"status": "none", "known_email": "mum@example.com"}
 
     # and the parent can take it back
     off = mail["ok"][-1][3].split("testserver", 1)[1]

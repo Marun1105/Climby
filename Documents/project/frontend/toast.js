@@ -9,6 +9,9 @@ const Toast = (() => {
   let host = null;
   // the toasts on screen that offer a way back, newest last (for Ctrl/Cmd+Z)
   const undoable = [];
+  // offers that step aside when a dialog opens over the app
+  const offers = new Set();
+  window.addEventListener('climby:settings-opened', () => { for (const close of [...offers]) close(); });
 
   function stage() {
     if (!host) {
@@ -27,7 +30,7 @@ const Toast = (() => {
   // caller, never after its action was pressed: that is how a delete waits for
   // the Undo window to pass before it is sent.
   function show(message, opts = {}) {
-    const { action = null, timeout = action ? 8000 : 4000, tone = '', onClose = null } = opts;
+    const { action = null, timeout = action ? 8000 : 4000, tone = '', onClose = null, offer = false } = opts;
     const el = document.createElement('div');
     el.className = 'toast' + (tone ? ' toast-' + tone : '');
 
@@ -45,6 +48,7 @@ const Toast = (() => {
       setTimeout(() => el.remove(), 200);
       const at = undoable.indexOf(entry);
       if (at !== -1) undoable.splice(at, 1);
+      offers.delete(close);
       if (!viaAction && onClose) onClose();
     };
     const entry = { run: null };
@@ -58,8 +62,21 @@ const Toast = (() => {
       entry.run = () => { close(true); action.onClick(); };
       btn.addEventListener('click', entry.run);
       el.appendChild(btn);
-      undoable.push(entry);
+      // an offer ("Want a tour?") is not something to undo with Ctrl+Z
+      if (!offer) undoable.push(entry);
     }
+    // Anything that asks for a press can also be waved away, instead of
+    // sitting over the screen for 15 seconds.
+    if (action) {
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'toast-close';
+      x.setAttribute('aria-label', (window.t && t('toast.close')) || 'Close');
+      x.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+      x.addEventListener('click', () => close());
+      el.appendChild(x);
+    }
+    if (offer) offers.add(close);
 
     stage().appendChild(el);
     // one frame later, so the transition has a starting point to move from

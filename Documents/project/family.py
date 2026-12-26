@@ -17,7 +17,7 @@ import rate_limit
 from auth import get_current_user
 from db import get_db
 from focus_sessions import MIN_SESSION_SECONDS
-from models import FamilyInvite, FamilyLink, FocusSession, SocialProfile, Task, User
+from models import FamilyInvite, FamilyLink, FocusSession, ParentCheck, SocialProfile, Task, User
 from schemas import FamilyInviteOut, FamilyLinkRequest, StudentProgressOut
 
 router = APIRouter(prefix="/family", tags=["family"])
@@ -78,23 +78,37 @@ def create_invite(request: Request, user: User = Depends(get_current_user), db: 
 
 
 def require_real_parent(user: User) -> None:
-    """Who may hold a child's rope, and approve Crew for them: a parent account
-    with a phone verified by SMS. Anyone can pick "parent" at sign-up, so the
-    role alone stops only the classmate who didn't bother; the phone is what
-    makes a child's own second account cost a second real number (numbers are
-    unique among verified accounts). The answer is a {"needs": ...} the app
-    turns into the next step."""
+    """Who may link to a child: a parent account with a confirmed email. Anyone
+    can pick "parent" at sign-up, so this alone does not prove an adult; that is
+    why approving Friends for a child also needs is_confirmed_parent below.
+    (This used to ask for a phone confirmed by SMS, but SMS was never set up in
+    production, so no parent could link.) The answer is a {"needs": ...} the
+    app turns into the next step."""
     if (user.role or "student") != "parent":
         raise HTTPException(403, {"needs": "parent"})
-    if not (user.phone and user.is_phone_verified):
-        raise HTTPException(403, {"needs": "phone"})
+    if not user.is_email_verified:
+        raise HTTPException(403, {"needs": "email"})
+
+
+def is_confirmed_parent(db: Session, parent: User, student_id: str) -> bool:
+    """The parent's account email is one this child's parent check confirmed
+    (an email link plus the code from the child's screen, decision 1). That is
+    what stops a child's own second "parent" account from approving things:
+    the confirmed address belongs to the adult who typed the code."""
+    email = (parent.email or "").strip().lower()
+    if not email:
+        return False
+    return db.query(ParentCheck.id).filter(
+        ParentCheck.student_id == student_id,
+        func.lower(ParentCheck.parent_email) == email,
+        ParentCheck.confirmed_at.isnot(None), ParentCheck.withdrawn_at.is_(None)).first() is not None
 
 
 def require_parent_role(user: User) -> None:
     """For reading a child's numbers: still a parent account (SEC-18). The role
     is locked once chosen, but every read checks it again, so a role changed
     from the console takes the view away at once. The phone is not asked for
-    here: SMS is not set up, and parents already linked must keep their view."""
+    here; linking already did."""
     if (user.role or "student") != "parent":
         raise HTTPException(403, {"needs": "parent"})
 

@@ -21,7 +21,7 @@ const Phone = (() => {
   let pairing = null;         // { url, confirm_code, expires_at } докато QR кодът се вижда
   let expiryTimer = null;
   let queue = [];             // пристигнали снимки, които чакат скенера да се освободи
-  let viewing = false;        // на раздела "Учител" ли сме
+  let viewing = false;        // на началото или в ClimbAI ли сме
   // Знае ли сървърът отсреща изобщо за свързани телефони. Приложението се
   // раздава като инсталатор, а бекендът се качва отделно — между двете има
   // часове, в които новият екран говори със стар сървър. Тогава копчето не
@@ -40,6 +40,9 @@ const Phone = (() => {
     const shown = document.querySelector('.view:not(.hidden)');
     return !!shown && shown.id === 'view-tutor';
   }
+
+  // A photo from the phone is also awaited on Home, where the app opens.
+  function awaitsPhotos(view) { return view === 'home' || view === 'tutor'; }
 
   async function api(path, options = {}) {
     const token = Auth.getToken();
@@ -276,7 +279,7 @@ const Phone = (() => {
     timer = null;
   }
 
-  // Питаме само когато има смисъл: гледаме раздела "Учител" и или има свързан
+  // Питаме само когато има смисъл: гледаме началото или ClimbAI и или има свързан
   // телефон, или точно сега се свързва.
   function syncPolling() {
     if (viewing && loggedIn() && supported && (paired.length || pairing)) startPolling();
@@ -293,10 +296,9 @@ const Phone = (() => {
     $('phoneRepairBtn').addEventListener('click', startPairing);
 
     window.addEventListener('climby:view-shown', e => {
-      viewing = e.detail.view === 'tutor';
-      if (viewing) {
-        refreshDevices().then(syncPolling);
-      } else {
+      viewing = awaitsPhotos(e.detail.view);
+      if (viewing) refreshDevices().then(syncPolling);
+      if (e.detail.view !== 'tutor') {
         // Незавършено свързване не бива да живее зад гърба на човека: QR кодът е
         // ключ и си отива заедно с екрана, на който се вижда.
         if (pairing) cancelPairing();
@@ -315,7 +317,7 @@ const Phone = (() => {
     window.addEventListener('climby:lang-changed', render);
     window.addEventListener('pagehide', stopPolling);
 
-    viewing = tutorIsShowing();
+    viewing = !window.Nav || awaitsPhotos(Nav.currentView());
     refreshDevices().then(syncPolling);
   }
 

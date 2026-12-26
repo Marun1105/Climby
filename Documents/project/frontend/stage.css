@@ -1,0 +1,627 @@
+/* stage.css — the lit stage: the opening, the welcome, sign-in, and the light
+   that carries on into the app.
+
+   One idea holds it together: the logo is folded paper, and it unfolds into a
+   bird (media/climby-unfold.webm, cut from ClimbAI's own loop). The clip is on
+   black and is laid over the light with "screen", so only the paper shows.
+   The stage is always night, in every theme: the paper needs the dark. */
+
+:root {
+  /* the paper: one sheet of each colour, always written on in dark ink */
+  --ink: #1b0c30;
+  --paper-pink: #ff6fb0;
+  --paper-coral: #ff8a5c;
+  --paper-amber: #ffc24a;
+  --paper-leaf: #56d68f;
+  --paper-sky: #45cdf5;
+  --paper-violet: #a78bfa;
+}
+
+.intro, .entry-gate {
+  --bg: #0a0618;
+  --bg-elevated: #150d2b;
+  --bg-sunken: #070412;
+  --border: rgba(196, 181, 253, 0.2);
+  --edge-light: rgba(255, 255, 255, 0.08);
+  --text: #f7f4ff;
+  --text-dim: #c3b9dc;
+  --text-faint: #a99fc6;
+  --accent: #8b4df0;
+  --accent-strong: #c4a1ff;
+  --accent-fg: #c9a8ff;
+  --accent-soft: rgba(139, 77, 240, 0.18);
+  --on-accent: #ffffff;
+  --danger: #ff8a8f;
+  --danger-soft: rgba(248, 81, 73, 0.14);
+  --success: #5fd98a;
+  --success-soft: rgba(46, 160, 67, 0.16);
+  --stage-violet: #7c3aed;
+  --stage-orchid: #d946ef;
+  --stage-blue: #2563eb;
+  color: var(--text);
+  color-scheme: dark;
+}
+
+/* ---------- the light ---------- */
+.intro, .entry-gate { background: var(--bg); }
+.stage-light { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+.stage-light i {
+  position: absolute;
+  width: 72vmax; height: 72vmax;
+  border-radius: 50%;
+  opacity: 0.5;
+  animation: stage-drift 22s ease-in-out infinite alternate;
+}
+.stage-light i:nth-child(1) { right: -14vmax; top: -22vmax; background: radial-gradient(closest-side, var(--stage-violet), transparent); }
+.stage-light i:nth-child(2) { right: 4vmax; bottom: -44vmax; background: radial-gradient(closest-side, var(--stage-orchid), transparent); opacity: 0.34; animation-duration: 28s; animation-direction: alternate-reverse; }
+.stage-light i:nth-child(3) { left: -34vmax; bottom: -30vmax; background: radial-gradient(closest-side, var(--stage-blue), transparent); opacity: 0.4; animation-duration: 34s; }
+.stage-light i:nth-child(4) { right: -30vmax; bottom: -34vmax; width: 60vmax; height: 60vmax; background: radial-gradient(closest-side, #f4623a, transparent); opacity: 0.42; animation-duration: 26s; }
+.stage-light i:nth-child(5) { left: -26vmax; top: -30vmax; width: 56vmax; height: 56vmax; background: radial-gradient(closest-side, #0e9fb8, transparent); opacity: 0.36; animation-duration: 31s; animation-direction: alternate-reverse; }
+/* Offcuts of the same paper, adrift along the edges, never behind the words. */
+.stage-light b {
+  --c: var(--paper-pink);
+  position: absolute; width: 30px; height: 30px;
+  background: linear-gradient(118deg, var(--c) 50%, color-mix(in srgb, var(--c) 62%, #1b0c30) 50.5%);
+  clip-path: polygon(0 18%, 62% 0, 100% 74%, 30% 100%);
+  animation: scrap-drift 17s ease-in-out infinite alternate;
+}
+.stage-light b:nth-of-type(1) { left: 1.2%; top: 20%; }
+.stage-light b:nth-of-type(2) { left: 2%; bottom: 4%; width: 20px; height: 20px; --c: var(--paper-amber); clip-path: polygon(0 0, 100% 30%, 38% 100%); animation-duration: 21s; animation-direction: alternate-reverse; }
+.stage-light b:nth-of-type(3) { left: 44%; top: 5%; width: 22px; height: 22px; --c: var(--paper-sky); clip-path: polygon(20% 0, 100% 42%, 0 100%); animation-duration: 24s; }
+.stage-light b:nth-of-type(4) { right: 5%; top: 11%; width: 38px; height: 38px; --c: var(--paper-leaf); animation-duration: 19s; animation-direction: alternate-reverse; }
+.stage-light b:nth-of-type(5) { right: 3%; top: 58%; width: 24px; height: 24px; --c: var(--paper-coral); clip-path: polygon(0 40%, 100% 0, 66% 100%); animation-duration: 23s; }
+.stage-light b:nth-of-type(6) { right: 15%; bottom: 6%; width: 28px; height: 28px; --c: var(--paper-violet); animation-duration: 27s; animation-direction: alternate-reverse; }
+.stage-light b:nth-of-type(7) { right: 30%; top: 8%; width: 16px; height: 16px; --c: var(--paper-amber); clip-path: polygon(0 0, 100% 50%, 20% 100%); animation-duration: 20s; }
+.stage-light b:nth-of-type(8) { right: 4%; bottom: 17%; width: 18px; height: 18px; clip-path: polygon(50% 0, 100% 100%, 0 70%); animation-duration: 25s; }
+@keyframes scrap-drift { from { transform: translate(-10px, 14px) rotate(-14deg); } to { transform: translate(16px, -22px) rotate(26deg); } }
+@keyframes stage-drift { from { transform: translate3d(-4vmax, 2vmax, 0) scale(0.94); } to { transform: translate3d(5vmax, -3vmax, 0) scale(1.08); } }
+
+/* ---------- the paper bird ---------- */
+.paper-bird { position: relative; display: block; aspect-ratio: 1; mix-blend-mode: screen; }
+.paper-bird video, .paper-bird img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.paper-bird video { opacity: 0; transition: opacity 0.3s ease; }
+.paper-bird.is-playing video { opacity: 1; }
+.paper-bird.is-playing img { opacity: 0; }
+
+/* Folded from a sheet of every colour. The clip is violet on black: "color"
+   keeps its folds and shadows and only changes the hue, and black stays black. */
+.paper-bird.is-dyed { clip-path: inset(2%); filter: brightness(1.55) contrast(1.06); }
+.paper-bird.is-dyed::after {
+  content: ""; position: absolute; inset: 0; mix-blend-mode: color;
+  background: conic-gradient(from 250deg at 50% 54%, #ff4f9a, #ff7a45 14%, #ffb42e 30%, #41cf86 46%, #2bb8f0 60%, #8b5cf6 78%, #ff4f9a);
+}
+
+/* ---------- opening ---------- */
+.intro { display: none; }
+.intro-on .intro {
+  position: fixed; inset: 0; z-index: 3000;
+  display: grid; place-content: center; justify-items: center;
+  cursor: pointer;
+  /* if the script ever fails to take it away, it still leaves by itself */
+  animation: intro-failsafe 0.4s ease 6s forwards;
+}
+.intro-leaving .intro { opacity: 0; transition: opacity 0.5s ease; pointer-events: none; }
+.intro-leaving .intro .paper-bird { transform: scale(1.5); transition: transform 0.55s cubic-bezier(0.5, 0, 0.9, 0.4); }
+.intro .paper-bird { width: min(66vh, 86vw); margin-bottom: calc(min(66vh, 86vw) * -0.2); }
+.intro .paper-bird video { opacity: 1; }
+.intro-name {
+  font: 800 clamp(44px, 8vw, 84px)/1 var(--font-display);
+  letter-spacing: -0.03em;
+  text-shadow: 0 0 60px rgba(217, 70, 239, 0.75), 0 0 14px rgba(201, 168, 255, 0.45);
+  animation: intro-name 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) 1.15s both;
+}
+.intro-tag { margin-top: 12px; font-size: 17px; color: var(--text-dim); animation: intro-name 0.7s ease 1.5s both; }
+@keyframes intro-name { from { opacity: 0; transform: translateY(18px); filter: blur(10px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes intro-failsafe { to { opacity: 0; visibility: hidden; pointer-events: none; } }
+
+/* ---------- welcome ---------- */
+.entry-gate > .entry-gate-back { z-index: 2; }
+/* .gate-stage must not become a layer of its own (no z-index, transform or
+   opacity on it), or "screen" has nothing to blend with and the clip shows its
+   black box. .welcome is only a group: its parts are laid out by the stage. */
+.gate-stage {
+  position: relative;
+  width: 100%; max-width: 1160px;
+  margin: auto;
+  padding: 28px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 24px;
+  align-items: center;
+}
+.welcome { display: contents; }
+.welcome-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; position: relative; z-index: 1; }
+.welcome-title { margin: 0; font-size: clamp(38px, 4.9vw, 66px); line-height: 1.03; letter-spacing: -0.03em; text-wrap: balance; }
+.welcome-sub { max-width: 30em; font-size: 18px; text-wrap: balance; }
+
+/* The sign-in menu: sheets of paper to pick from. The first is the warm, big one. */
+.welcome-menu { width: 100%; max-width: 430px; display: grid; gap: 12px; margin-top: 8px; }
+.pick {
+  --sheet: linear-gradient(112deg, var(--paper-violet) 68px, transparent 69px), linear-gradient(68deg, transparent calc(100% - 44px), #7fe3ff calc(100% - 43px)), var(--paper-sky);
+  display: flex; align-items: center; gap: 32px;
+  width: 100%; min-height: 64px;
+  padding: 10px 24px;
+  border: 0; border-radius: 12px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: inherit; text-align: left;
+  cursor: pointer;
+  box-shadow: 0 14px 30px -16px rgba(0, 0, 0, 0.8);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+.pick.hidden { display: none; }
+.pick.is-main {
+  --sheet: linear-gradient(112deg, var(--paper-pink) 72px, transparent 73px), linear-gradient(68deg, transparent calc(100% - 60px), var(--paper-amber) calc(100% - 59px)), var(--paper-coral);
+  min-height: 78px;
+  box-shadow: 0 20px 54px -18px rgba(255, 122, 80, 0.75);
+}
+.pick-google { --sheet: linear-gradient(112deg, #ffffff 68px, transparent 69px), #efeaf8; }
+.pick:hover { transform: translateY(-3px) rotate(-0.5deg); }
+.pick:active { transform: translateY(0) scale(0.985); }
+.pick:focus-visible, .entry-gate-card .btn-primary:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.pick-icon { display: grid; place-items: center; width: 28px; flex: none; }
+.pick-icon svg { width: 26px; height: 26px; }
+.pick-text { display: grid; gap: 1px; min-width: 0; }
+.pick-text strong { font-size: 17px; font-weight: 800; line-height: 1.25; }
+.pick.is-main .pick-text strong { font-size: 20px; letter-spacing: -0.01em; }
+.pick-text small { font-size: 13.5px; font-weight: 600; line-height: 1.35; }
+
+/* The way past, on every step: words, not a cross in a corner. */
+.entry-skip {
+  position: relative; z-index: 1;   /* above the card's shadow */
+  align-self: center;
+  min-height: 44px; padding: 0 12px;
+  border: 0; background: none;
+  color: var(--text-dim);
+  font: inherit; font-size: 14px;
+  text-decoration: underline; text-decoration-color: rgba(195, 185, 220, 0.45); text-underline-offset: 4px;
+  cursor: pointer;
+}
+.entry-skip:hover { color: var(--text); text-decoration-color: currentColor; }
+.entry-skip.hidden { display: none; }
+.welcome .entry-skip { align-self: flex-start; padding: 0; margin-top: -8px; }
+
+.welcome-notes {
+  grid-column: 1 / -1; grid-row: 2;
+  position: relative; z-index: 1;
+  list-style: none; margin: 30px 0 0; padding: 0;
+  display: flex; flex-wrap: wrap; gap: 10px 38px;
+  color: var(--text); font-size: 15px;
+}
+.welcome-notes li { display: flex; align-items: center; gap: 10px; }
+.welcome-notes svg { width: 22px; height: 22px; flex: none; color: var(--paper-amber); }
+.welcome-notes li:nth-child(2) svg { color: var(--paper-leaf); }
+.welcome-notes li:nth-child(3) svg { color: var(--paper-sky); }
+.welcome-art { grid-column: 2; grid-row: 1; display: grid; place-items: center; position: relative; mix-blend-mode: screen; pointer-events: none; }
+.welcome-art .paper-bird { width: min(50vw, 640px); margin: -40px -30px; animation: stage-float 9s ease-in-out infinite; }
+@keyframes stage-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -14px; } }
+
+/* First visit: the bird opens in the middle of the window, then glides to its
+   side and the words arrive. */
+.welcome.is-opening:not(.hidden) ~ .welcome-art { animation: welcome-glide 2.7s both; }
+@keyframes welcome-glide {
+  0% { transform: translateX(calc(-50% - 12px)) scale(0.9); opacity: 0; animation-timing-function: ease-out; }
+  14% { opacity: 1; }
+  66% { transform: translateX(calc(-50% - 12px)) scale(1.12); animation-timing-function: cubic-bezier(0.6, 0, 0.15, 1); }
+  100% { transform: none; opacity: 1; }
+}
+.welcome.is-opening { --hold: 2000ms; }
+.welcome.is-in .welcome-word { animation-delay: calc(var(--hold, 0ms) + var(--i) * 80ms + 100ms); }
+
+/* ---------- sign-in on the same stage ---------- */
+.entry-gate-card.auth-card {
+  position: relative;
+  background: rgba(21, 13, 43, 0.86);
+  border-color: rgba(201, 168, 255, 0.26);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04) inset, 0 30px 90px -20px rgba(0, 0, 0, 0.7), 0 0 110px -20px rgba(168, 60, 240, 0.6);
+  grid-column: 1; grid-row: 1;
+  max-width: 430px;
+  margin: 40px 0 0;
+  overflow: hidden;
+}
+/* sign-up is the longest step: its own title is name enough */
+.entry-gate-card:has(#registerForm:not(.hidden)) .entry-gate-brand { display: none; }
+.entry-gate-card .auth-form { margin-top: 10px; }
+.entry-gate-card .auth-title { margin: 4px 0 0; font-size: 26px; letter-spacing: -0.01em; }
+.entry-gate-card .auth-lede { font-size: 14px; text-wrap: pretty; }
+.entry-gate-card #registerForm { gap: 11px; margin-top: 0; }
+.gate-stage > .entry-skip { grid-column: 1; grid-row: 2; justify-self: start; margin-top: 8px; padding: 0; }
+/* the edge of the same stack of paper */
+.entry-gate-card.auth-card::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 8px;
+  background: linear-gradient(115deg, var(--paper-pink) 18%, var(--paper-coral) 18.3% 36%, var(--paper-amber) 36.3% 52%, var(--paper-leaf) 52.3% 67%, var(--paper-sky) 67.3% 84%, var(--paper-violet) 84.3%);
+}
+.entry-gate-card .btn-primary {
+  background: linear-gradient(112deg, var(--paper-pink) 14%, transparent 14.3%), linear-gradient(68deg, transparent 88%, var(--paper-amber) 88.3%), var(--paper-coral);
+  color: var(--ink); font-weight: 800;
+}
+.entry-gate-back {
+  position: fixed;
+  top: max(18px, env(safe-area-inset-top));
+  left: max(18px, env(safe-area-inset-left));
+  display: inline-flex; align-items: center; gap: 8px;
+  width: auto; min-height: 44px;
+  padding: 0 18px 0 13px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(21, 13, 43, 0.86);
+  color: var(--text);
+  font: inherit; font-size: 14px; font-weight: 600;
+  cursor: pointer;
+}
+.entry-gate-back svg { width: 18px; height: 18px; }
+.entry-gate-back:hover { border-color: var(--accent-fg); }
+.entry-gate-back.hidden { display: none; }
+
+@media (max-width: 1239px) { .stage-light b:nth-of-type(1) { display: none; } }   /* no margin left to drift in */
+@media (max-width: 860px) {
+  .gate-stage { grid-template-columns: minmax(0, 1fr); max-width: 480px; padding: 0 0 20px; }
+  .gate-stage > *, .welcome > * { grid-column: 1; grid-row: auto; }
+  .welcome-art { order: -1; }
+  .welcome.hidden ~ .welcome-art { display: none; }   /* a form needs the room */
+  .welcome-art .paper-bird { width: min(84vw, 40vh); margin: -30px 0 -44px; }
+  .welcome-copy { align-items: center; gap: 14px; text-align: center; }
+  .welcome-title { font-size: clamp(32px, 9vw, 44px); }
+  .welcome-sub { font-size: 16px; }
+  .welcome-menu { max-width: none; margin-top: 2px; }
+  .welcome .entry-skip { align-self: center; margin-top: -6px; }
+  .welcome-notes { flex-direction: column; justify-self: center; margin-top: 14px; }
+  .gate-stage > .entry-skip { justify-self: center; }
+  .entry-gate-card.auth-card { justify-self: center; margin-top: 52px; }
+  .stage-light b:is(:nth-of-type(1), :nth-of-type(2), :nth-of-type(5), :nth-of-type(6)) { display: none; }
+  .stage-light b:nth-of-type(8) { bottom: 3%; }
+  @keyframes welcome-glide {
+    0% { transform: translateY(22vh) scale(0.95); opacity: 0; animation-timing-function: ease-out; }
+    14% { opacity: 1; }
+    66% { transform: translateY(22vh) scale(1.2); animation-timing-function: cubic-bezier(0.6, 0, 0.15, 1); }
+    100% { transform: none; opacity: 1; }
+  }
+}
+
+/* ---------- moving around: hide the menu, go back ---------- */
+.shell-btn {
+  display: grid; place-items: center;
+  width: 40px; height: 40px; flex: none;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, box-shadow 0.2s ease;
+}
+.shell-btn svg { width: 20px; height: 20px; }
+.shell-btn:hover { color: var(--accent-fg); border-color: var(--accent-fg); box-shadow: 0 0 22px -6px var(--ai-glow); }
+.shell-btn.hidden { display: none; }
+.shell-btn[aria-disabled="true"] { opacity: 0.38; cursor: default; color: var(--text-dim); border-color: var(--border); box-shadow: none; }
+.shell-controls { display: none; }
+@media (min-width: 861px) {
+  .main-area > .shell-controls {
+    position: sticky; top: 0; z-index: 20;
+    align-self: flex-start;
+    display: flex; gap: 8px;
+    height: 0;               /* floats over the margin; takes no room */
+    padding: 0 0 0 16px;
+  }
+  .shell-controls .shell-btn { margin-top: 16px; }
+  .sidebar { transition: margin-left 0.24s ease, visibility 0s; }
+  .menu-hidden .sidebar { margin-left: -256px; visibility: hidden; transition: margin-left 0.24s ease, visibility 0s linear 0.24s; }
+}
+/* a wide window has a strip beside the menu: the three stand in it, off the text */
+@media (min-width: 1240px) {
+  .main-area > .shell-controls { flex-direction: column; padding-left: 8px; }   /* no padding above: it would push the page down */
+  .shell-controls .shell-btn:not(:first-child) { margin-top: 0; }
+}
+/* between the drawer and a wide window there is no margin to float in */
+@media (min-width: 861px) and (max-width: 1239px) { .view { padding-top: 76px; } }
+.mobile-bar .shell-btn { width: var(--tap); height: var(--tap); }
+
+/* ---------- light in the app ---------- */
+/* The two original themes had their light switched off (transparent). */
+:root { --ambient-a: rgba(124, 58, 237, 0.34); --ambient-b: rgba(217, 70, 239, 0.2); --ai-glow: rgba(168, 85, 247, 0.45); }
+[data-theme="light"] { --ambient-a: rgba(139, 92, 246, 0.17); --ambient-b: rgba(217, 70, 239, 0.1); --ai-glow: rgba(147, 51, 234, 0.3); }
+
+:root:is([data-bg="glow"], [data-bg="aurora"]) .sidebar { background-image: linear-gradient(180deg, color-mix(in srgb, var(--tint) 20%, transparent), transparent 46%); }
+:root:is([data-bg="glow"], [data-bg="aurora"]) .main-area .btn-primary { box-shadow: 0 12px 32px -12px var(--ai-glow); }
+/* The logo is dark paper: lit up on the night stage, and a little on white. */
+.entry-gate .sidebar-logo img { filter: brightness(1.5) saturate(1.2) drop-shadow(0 4px 16px rgba(168, 85, 247, 0.6)); }
+[data-theme="light"] .sidebar .sidebar-logo img { filter: brightness(1.35) saturate(1.45); }
+:root:is([data-bg="glow"], [data-bg="aurora"]) :is(.entry-choice, .home-start-item):hover { border-color: var(--accent-fg); box-shadow: 0 16px 44px -16px var(--ai-glow); }
+.entry-choice-icon {
+  display: grid; place-items: center;
+  width: 48px; height: 48px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  color: #fff;
+  background: var(--tile);
+  box-shadow: 0 8px 26px -8px var(--tile-glow);
+}
+.entry-choice .entry-choice-icon, .entry-choice-ai .entry-choice-icon { color: #fff; }
+.entry-choice .entry-choice-icon svg { width: 26px; height: 26px; }
+#entryCameraBtn { --tile: linear-gradient(140deg, #2563eb, #6d4bf0); --tile-glow: #3b6ff5; }
+#entryPhoneBtn { --tile: linear-gradient(140deg, #7c3aed, #c026d3); --tile-glow: #b03ae0; }
+#entryPaperBtn { --tile: linear-gradient(140deg, #be185d, #d9480f); --tile-glow: #d6336c; }
+
+/* ClimbAI's star keeps its own colours wherever it sits on a quiet surface. */
+:is(.ai-badge, .task-item, .answer, .ai-activity, .btn-ai:not(.chat-send)) .climbai-mark,
+.btn-ai .spark.climbai-mark,
+.climbai-mark.spark-icon {
+  -webkit-mask: none; mask: none;
+  background: url('climbai-mark.png?v=17') center / contain no-repeat;
+}
+.ai-badge .climbai-mark, .btn-ai .spark.climbai-mark { width: 20px; height: 20px; }
+
+/* ---------- chat before the first message ---------- */
+/* An empty log used to push the greeting to the bottom under a blank hole. */
+.chat-panel:has(#chatEmpty:not(.hidden)) .chat-log:not(:has(*)) { display: none; }
+.chat-empty::before {
+  content: ""; display: block; width: 64px; height: 64px; margin: 0 auto 14px;
+  background: url('climbai-mark.png?v=17') center / contain no-repeat;
+  filter: drop-shadow(0 0 22px var(--ai-glow));
+}
+.chat-panel:has(#chatEmpty:not(.hidden)) .chat-memory-bar { order: 1; }
+.chat-panel:has(#chatEmpty:not(.hidden)) .chat-input-row { order: 2; }
+
+/* ---------- focus: the first card needs room for its sentences ---------- */
+@media (min-width: 1280px) {
+  .focus-layout:has(> .session-history:not(.hidden)) { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- animations off ---------- */
+:root:is([data-motion="off"], [data-motion="calm"]) .welcome :is(.welcome-word, .welcome-sub, .welcome-menu, .entry-skip, .welcome-notes) { animation: none !important; opacity: 1; transform: none; filter: none; }
+:root:is([data-motion="off"], [data-motion="calm"]) :is(.stage-light i, .stage-light b, .welcome-art, .paper-bird) { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .stage-light i, .stage-light b, .welcome-art, .welcome-art .paper-bird, .welcome.is-opening:not(.hidden) ~ .welcome-art { animation: none; }
+  .sidebar { transition: none !important; }
+}
+
+/* ---------- small repairs that came with the light ---------- */
+.entry-gate { --blue: #c9a8ff; --purple: #c9a8ff; --pink: #c9a8ff; }
+/* Friends fills the window: its headline starts under the two buttons. */
+@media (min-width: 861px) {
+  #view-crew { padding-top: 0; }
+  .crew-hud > .crew-top { padding-top: 64px; }
+}
+/* First-run questions: air between the count and the picture. */
+.onboarding-count { margin-bottom: 18px; line-height: 1.45; }
+/* High contrast stays flat on purpose. */
+:root[data-palette="contrast"] .sidebar { background-image: none !important; }
+
+/* ---------- Home ---------- */
+#view-home .page-header { margin-bottom: 22px; }
+#view-home .page-header h1, #view-home .page-subtitle { padding-right: 0; }
+#view-home .page-header:has(.mirror:not(.hidden)) .page-subtitle { display: none; }
+#view-home .mirror { margin: 8px 0 0; }
+.home-ways { width: 100%; display: grid; gap: 14px; }
+.is-guest .home-signin { justify-content: flex-start; margin: 20px 0 0; }
+
+/* ClimbAI is the way in most people want, so it is the one big thing here. The
+   card is a piece of the night stage in every theme; its text is always light. */
+.home-ai {
+  width: 100%;
+  display: flex; align-items: center; gap: 22px;
+  padding: 28px;
+  text-align: left; color: #f6f2ff;
+  border: 1px solid rgba(201, 168, 255, 0.28);
+  border-radius: 22px;
+  background:
+    radial-gradient(60% 150% at 8% 50%, rgba(168, 85, 247, 0.5), transparent 70%),
+    radial-gradient(50% 140% at 100% 0%, rgba(217, 70, 239, 0.34), transparent 70%),
+    #160b2e;
+  box-shadow: 0 20px 54px -24px var(--ai-glow);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.home-ai:hover { transform: translateY(-2px); border-color: rgba(201, 168, 255, 0.6); box-shadow: 0 26px 64px -20px var(--ai-glow); }
+.home-ai:active { transform: none; }
+.home-ai:focus-visible { outline: 2px solid var(--accent-fg); outline-offset: 3px; }
+.home-ai .home-ai-star.climbai-mark {
+  flex: none; width: 68px; height: 68px;
+  -webkit-mask: none; mask: none;
+  background: url('climbai-mark.png?v=17') center / contain no-repeat;
+  filter: drop-shadow(0 0 20px rgba(192, 132, 252, 0.75));
+}
+.home-ai-text { flex: 1; min-width: 0; display: grid; gap: 5px; }
+.home-ai-text strong { font-family: var(--font-heading); font-size: 26px; font-weight: 650; line-height: 1.15; letter-spacing: -0.02em; }
+.home-ai-text span { font-size: 15px; font-weight: 400; line-height: 1.45; color: #d9cdf5; }
+.home-ai-go { flex: none; width: 26px; height: 26px; transition: transform 0.18s ease; }
+.home-ai:hover .home-ai-go { transform: translateX(4px); }
+@media (max-width: 560px) {
+  .home-ai { padding: 22px 18px; gap: 16px; }
+  .home-ai .home-ai-star.climbai-mark { width: 52px; height: 52px; }
+  .home-ai-text strong { font-size: 22px; }
+}
+.home-tile {
+  flex: none; display: grid; place-items: center;
+  width: 42px; height: 42px; border-radius: 13px;
+  color: #fff; background: var(--tile); box-shadow: 0 8px 22px -8px var(--tile-glow);
+}
+.home-tile svg { width: 22px; height: 22px; }
+#homeTasks { --tile: linear-gradient(140deg, #2563eb, #6d4bf0); --tile-glow: #3b6ff5; }
+#homeFocus { --tile: linear-gradient(140deg, #047857, #0e7490); --tile-glow: #0d9488; }
+#homeCrew { --tile: linear-gradient(140deg, #be185d, #d9480f); --tile-glow: #d6336c; }
+@media (prefers-reduced-motion: reduce) { .home-ai, .home-ai-go { transition: none; } .home-ai:hover, .home-ai:hover .home-ai-go { transform: none; } }
+
+/* ---------- Home and ClimbAI use the window ---------- */
+/* A 720px column in the middle of a monitor left both sides empty. The side
+   padding keeps clear of the menu and Back buttons floating in the corner. */
+@media (min-width: 1200px) {
+  #view-home { max-width: 1384px; padding-inline: 72px; }
+  #view-tutor { max-width: 1332px; padding-inline: 116px; }
+}
+.home-cols { width: 100%; display: grid; gap: 18px; align-items: start; }
+.home-main { min-width: 0; display: grid; gap: 18px; }
+.home-main > .recent-asked { margin-top: 0; }
+.home-side { min-width: 0; display: grid; gap: 18px; align-items: start; }
+.home-side .history-section-title { margin: 0; }
+.home-side .home-panel { padding: 18px 20px; }
+.is-guest .home-side { display: none; }
+/* one column: the questions to try come after the cards, not before them */
+@media (max-width: 1199px) { .home-main { display: contents; } .home-side { order: 1; } .home-ask { order: 2; } }
+@media (min-width: 700px) and (max-width: 1199px) { .home-side { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1200px) {
+  :root:not(.is-guest) .home-cols { grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); }
+}
+
+/* today's goals: a ring that fills */
+.goals-count { white-space: nowrap; flex: none; width: auto; font-size: 13px; font-weight: 600; color: var(--text-dim); }
+.goals-list { list-style: none; margin: 8px 0 -6px; padding: 0; }
+.goal { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 6px 0; text-align: left; font: inherit; font-size: 14.5px; font-weight: 500; color: var(--text); background: none; border: 0; border-radius: 8px; cursor: pointer; }
+.goal:hover .goal-name { text-decoration: underline; text-underline-offset: 3px; }
+.goal:focus-visible, .step:focus-visible, .recent-card:focus-visible, .ask-card:focus-visible { outline: 2px solid var(--accent-fg); outline-offset: 2px; }
+.goal-ring {
+  flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%;
+  font-size: 13px; font-weight: 800; color: var(--on-accent);
+  background: radial-gradient(closest-side, var(--bg-elevated) 74%, transparent 76%), conic-gradient(var(--accent-fg) calc(var(--part) * 1turn), var(--border) 0);
+}
+.goal.is-done .goal-ring { background: var(--accent); }
+.goal.is-done .goal-name { color: var(--text-dim); }
+.goal-name { flex: 1; min-width: 0; }
+.goal-have { font-size: 13px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+
+/* the week: minutes as bars, finished tasks as a number under the day */
+.week-say, .days-say { margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
+.week-bars, .days-strip, .steps-list { list-style: none; margin: 14px 0 0; padding: 0; }
+.week-bars { display: grid; grid-template-columns: repeat(7, 1fr); }
+.week-day { display: grid; justify-items: center; gap: 4px; }
+.week-track { width: 100%; height: 96px; display: flex; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--border); }
+.week-bar { width: 16px; border-radius: 4px 4px 0 0; background: var(--accent-fg); transition: opacity 0.15s ease; }
+.week-bar.is-empty { height: 0; }
+.week-bars:hover .week-bar { opacity: 0.45; }
+.week-bars .week-day:hover .week-bar { opacity: 1; }
+.week-tasks { min-height: 16px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.week-name, .day-name { font-size: 12px; color: var(--text-dim); }
+.week-day.is-today .week-name { color: var(--text); font-weight: 700; }
+.week-streak { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--border); font-size: 14px; }
+
+/* the next seven days: a day with homework is a button */
+.days-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.day-cell {
+  width: 100%; min-width: 0; min-height: 72px; padding: 8px 0;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  border: 1px solid transparent; border-radius: 12px;
+  background: transparent; color: var(--text); font: inherit;
+}
+.day-cell .day-num { font-size: 15px; font-weight: 600; }
+.day-cell.is-today { border-color: var(--border); }
+.day-cell.has-due { background: var(--accent-soft); cursor: pointer; }
+.day-cell.has-due:hover { border-color: var(--accent-fg); }
+.day-cell.has-due:focus-visible { outline: 2px solid var(--accent-fg); outline-offset: 2px; }
+.day-due { min-height: 18px; }
+.has-due .day-due { min-width: 18px; padding: 0 5px; border-radius: 9px; font-size: 11.5px; line-height: 18px; font-weight: 700; text-align: center; background: var(--accent); color: var(--on-accent); }
+.days-overdue { margin-top: 10px; padding: 4px 0; background: none; border: 0; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--accent-fg); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+.steps-list { display: grid; gap: 8px; }
+.step { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 8px 12px; text-align: left; font: inherit; font-size: 14.5px; font-weight: 550; color: var(--text); background: transparent; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; }
+.step:hover { border-color: var(--accent-fg); }
+.step-num { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; font-size: 13px; font-weight: 700; background: var(--accent-soft); color: var(--accent-fg); }
+.step.is-done { color: var(--text-dim); }
+.step.is-done .step-num { background: var(--accent); color: var(--on-accent); }
+.task.is-pointed { border-color: var(--accent-fg); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* ---------- under the ways into ClimbAI ---------- */
+.tutor-more { width: 100%; display: grid; gap: 26px; margin-top: 6px; }
+.tutor-more .recent-asked { margin-top: 0; }
+/* nothing in the phone panel: no gap where it would be */
+.phone-panel:not(:has(> :not(.hidden, #phoneUnpaired))) { display: none; }
+.home-ask .history-section-title { margin: 6px 0 0; }
+.ai-waiting:not(.is-guest) .home-ask { display: none !important; }
+.tutor-more .history-section-title { margin: 0; }
+#view-tutor:has(#qa:not(.hidden)) .tutor-more, .entry-stage:has(#phoneQr:not(.hidden)) .tutor-more { display: none; }
+.recent-cards, .ask-cards { display: grid; gap: 12px; margin-top: 12px; }
+.recent-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.ask-cards { grid-template-columns: 1fr; }
+@media (min-width: 620px) { .ask-cards { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1360px) { .tutor-more .ask-cards { grid-template-columns: repeat(4, 1fr); } }
+.recent-cards.recent-asked-list li { display: block; padding: 0; border: 0; }
+.recent-card, .ask-card {
+  width: 100%; height: 100%; padding: 16px; text-align: left; font: inherit; color: var(--text);
+  background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-lg); cursor: pointer;
+}
+.recent-card { display: flex; flex-direction: column; justify-content: space-between; gap: 10px; font-size: 14px; line-height: 1.45; }
+.recent-card .recent-asked-q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.recent-card .recent-asked-when { color: var(--text-dim); }
+.ask-card { display: flex; align-items: flex-start; gap: 12px; }
+.ask-card > span:last-child { min-width: 0; display: grid; gap: 3px; }
+.ask-card small { font-size: 12px; font-weight: 500; color: var(--text-dim); }
+.ask-card strong { font-size: 14.5px; font-weight: 600; line-height: 1.35; }
+.ask-tile { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; font-family: var(--font-heading); font-size: 16px; font-weight: 700; color: color-mix(in srgb, var(--accent-fg) 78%, var(--text)); background: var(--accent-soft); }
+.recent-card:hover, .ask-card:hover { border-color: var(--accent-fg); box-shadow: 0 16px 44px -20px var(--ai-glow); }
+
+/* ---------- a guest's Home: what ClimbAI does ---------- */
+.home-demo { display: none; }
+.is-guest .home-demo {
+  width: 100%; box-sizing: border-box; margin-bottom: 18px;
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; gap: 12px;
+  padding: 32px; overflow: hidden; isolation: isolate;
+  color: #f6f2ff; border: 1px solid rgba(201, 168, 255, 0.28); border-radius: 22px;
+  background:
+    radial-gradient(55% 80% at 82% 40%, rgba(168, 85, 247, 0.42), transparent 70%),
+    radial-gradient(50% 70% at 0% 100%, rgba(37, 99, 235, 0.3), transparent 70%),
+    #0d0720;
+}
+.home-demo h2 { margin: 0; max-width: 20ch; font-family: var(--font-heading); font-size: 28px; font-weight: 650; line-height: 1.18; letter-spacing: -0.02em; color: #f6f2ff; }
+.home-demo-tag { margin: 18px 0 8px; font-size: 12.5px; color: #c9bce6; }
+.home-demo-chat { display: grid; gap: 8px; max-width: 460px; }
+.home-demo-chat p { margin: 0; padding: 10px 14px; border-radius: 16px; font-size: 14.5px; line-height: 1.45; }
+.demo-me { justify-self: end; background: #6d3fd1; color: #fff; border-bottom-right-radius: 5px !important; }
+.demo-ai { justify-self: start; max-width: 88%; background: rgba(255, 255, 255, 0.1); color: #f1eaff; border-bottom-left-radius: 5px !important; }
+.home-demo-art { display: grid; place-items: center; mix-blend-mode: screen; }
+.home-demo-art .paper-bird { width: 118%; margin: -8%; }
+@media (max-width: 760px) {
+  .is-guest .home-demo { grid-template-columns: 1fr; padding: 22px 18px; }
+  .home-demo-art { order: -1; }
+  .home-demo-art .paper-bird { width: min(64vw, 260px); margin: -14px 0 -22px; }
+  .home-demo h2 { font-size: 23px; }
+}
+
+/* ---------- a guest's way in ---------- */
+.is-guest .ai-signin-btn { min-height: 56px; border-radius: 16px; font-size: 17.5px; }
+
+/* The ClimbAI page for a guest: the night stage with the bird, filling the page. */
+.is-guest #view-tutor .page-subtitle { display: none; }   /* the panel says it */
+.is-guest .tutor-signin {
+  position: relative; box-sizing: border-box; width: 100%; margin: 20px 0 0;
+  min-height: min(calc(100vh - 150px), 760px);
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center;
+  padding: 48px; overflow: hidden; isolation: isolate;
+  color: #f6f2ff; border: 1px solid rgba(201, 168, 255, 0.28); border-radius: 26px;
+  background:
+    radial-gradient(48% 62% at 76% 46%, rgba(168, 85, 247, 0.5), transparent 72%),
+    radial-gradient(46% 60% at 100% 100%, rgba(217, 70, 239, 0.24), transparent 70%),
+    radial-gradient(52% 70% at 0% 100%, rgba(37, 99, 235, 0.32), transparent 70%),
+    #0d0720;
+  box-shadow: 0 30px 80px -40px var(--ai-glow);
+}
+.tutor-signin-text { position: relative; z-index: 1; }
+.tutor-signin h2 { margin: 0; font-family: var(--font-heading); font-size: clamp(32px, 3.7vw, 50px); font-weight: 700; line-height: 1.08; letter-spacing: -0.03em; text-wrap: balance; color: #fbf9ff; }
+.tutor-signin p { margin: 16px 0 0; max-width: 36ch; font-size: 17px; line-height: 1.5; color: #d3c8ea; }
+.tutor-signin-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+.tutor-signin-actions button {
+  flex: 0 0 auto; width: auto;
+  min-height: 56px; padding: 0 28px; border-radius: 16px;
+  font: inherit; font-size: 17px; font-weight: 700; white-space: nowrap; cursor: pointer;
+  transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.2s ease;
+}
+.tutor-signin-main, .home-signin .ai-signin-btn {
+  border: 0;
+  background: linear-gradient(112deg, var(--paper-pink) 34px, transparent 35px), linear-gradient(68deg, transparent calc(100% - 34px), var(--paper-amber) calc(100% - 33px)), var(--paper-coral);
+  color: var(--ink);
+  box-shadow: 0 16px 44px -16px rgba(255, 122, 80, 0.75);
+}
+:is(.tutor-signin-main, .home-signin .ai-signin-btn):hover { filter: brightness(1.07); }
+.tutor-signin-actions .tutor-signin-main { padding-inline: 46px; }   /* the words stay clear of the folds */
+.tutor-signin-second { border: 1px solid rgba(214, 196, 255, 0.5); background: rgba(255, 255, 255, 0.06); color: #f6f2ff; }
+.tutor-signin-second:hover { background: rgba(255, 255, 255, 0.14); }
+.tutor-signin-actions button:active { transform: translateY(1px); }
+.tutor-signin-actions button:focus-visible { outline: 3px solid #d6c4ff; outline-offset: 3px; }
+.tutor-signin .tutor-signin-free { margin-top: 16px; font-size: 14px; color: #bcaedd; }
+.tutor-signin-art { display: grid; place-items: center; mix-blend-mode: screen; }
+.tutor-signin-art .paper-bird { width: 136%; margin: -18%; animation: stage-float 9s ease-in-out infinite; }
+@media (max-width: 760px) {
+  .is-guest .tutor-signin { grid-template-columns: 1fr; align-content: center; min-height: calc(100vh - 190px); padding: 16px 20px 24px; text-align: center; }
+  .tutor-signin-art { order: -1; }
+  .tutor-signin-art .paper-bird { width: min(74vw, 300px, 32vh); margin: -14px 0 -12px; }
+  .tutor-signin p { margin-inline: auto; font-size: 16px; }
+  .tutor-signin-actions { flex-direction: column; align-items: stretch; margin-top: 20px; }
+}
+@media (prefers-reduced-motion: reduce) { .tutor-signin-art .paper-bird { animation: none; } }

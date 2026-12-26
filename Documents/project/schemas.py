@@ -186,6 +186,8 @@ class UserOut(BaseModel):
     has_password: bool = False
     # True once "student, parent or teacher" has been answered; it is not asked again.
     role_locked: bool = False
+    # True once the first-sign-in questions were finished or skipped.
+    onboarded: bool = False
     grade: Optional[int] = None
     birth_year: Optional[int] = None
     birth_month: Optional[int] = None
@@ -202,8 +204,23 @@ class ProfileUpdate(BaseModel):
     country: Optional[str] = Field(default=None, max_length=60)
     school: Optional[str] = Field(default=None, max_length=120)
     heard_from: Optional[str] = Field(default=None, max_length=20)
+    # From the profile editor in Settings. A phone sent empty (or null) is
+    # removed; the number is kept as contact only, unconfirmed (no SMS).
+    display_name: Optional[str] = Field(default=None, max_length=80)
+    phone: Optional[str] = Field(default=None, max_length=32)
 
     _clean_heard = field_validator("heard_from")(_check_heard_from)
+    _clean_phone = field_validator("phone")(_check_phone)
+
+    @field_validator("display_name")
+    @classmethod
+    def _clean_name(cls, v):
+        if v is None:
+            return None
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("Името не може да е празно.")
+        return v
 
     @field_validator("city", "country", "school")
     @classmethod

@@ -37,7 +37,7 @@
 <script>
   const themeParam = new URLSearchParams(location.search).get('theme');
   const requestedTheme = themeParam === 'light' || themeParam === 'dark' ? themeParam : null;
-  const effectiveTheme = requestedTheme || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  const effectiveTheme = requestedTheme || 'dark';   // dark unless the app says otherwise, as in theme.js
   document.documentElement.dataset.theme = effectiveTheme;
   document.querySelector('meta[name="theme-color"]').content = effectiveTheme === 'light' ? '#f6f8fa' : '#0d1117';
 </script>

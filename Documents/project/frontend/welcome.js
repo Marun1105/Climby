@@ -22,10 +22,40 @@ const Welcome = (() => {
     });
     // the lines under the headline follow it in
     const panel = $('welcomePanel');
+    // the first time it opens in the middle of the window (stage.css)
+    if (!panel.classList.contains('hidden')) {
+      panel.classList.toggle('is-opening', opening);
+      // revealed again within the opening (the language settling in) keeps it
+      if (opening) setTimeout(() => { opening = false; }, 3000);
+      bird();
+    }
     panel.style.setProperty('--words', text.split(/\s+/).length);
     panel.classList.remove('is-in');
     void panel.offsetWidth;          // restart the animation when the language changes
     panel.classList.add('is-in');
+  }
+
+  // The paper bird. Fetched only when the welcome is really on screen, and left
+  // as a still picture when animations are off.
+  let opening = !!(window.Intro && Intro.opening);
+  function bird() {
+    if (!$('welcomePanel').classList.contains('hidden')) play($('welcomeBird'));
+  }
+  function play(art) {
+    if (!art || art.querySelector('video') || (window.Intro && Intro.calm())) return;
+    const video = document.createElement('video');
+    video.muted = true;
+    video.loop = true;
+    video.playsInline = true;
+    video.preload = 'none';
+    video.src = 'media/climby-unfold.webm';
+    video.addEventListener('playing', () => art.classList.add('is-playing'), { once: true });
+    art.appendChild(video);
+    // plays only while it can be seen: not behind the sign-in card or the app
+    new IntersectionObserver(([e]) => {
+      if (e.isIntersecting) video.play().catch(() => { /* the still bird stays */ });
+      else video.pause();
+    }).observe(art);
   }
 
   function init() {
@@ -36,7 +66,7 @@ const Welcome = (() => {
   }
 
   document.addEventListener('DOMContentLoaded', init);
-  return { reveal };
+  return { reveal, play };
 })();
 
 window.Welcome = Welcome;

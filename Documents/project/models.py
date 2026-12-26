@@ -93,6 +93,9 @@ class User(Base):
     # password sign-up starts as a student and answers in the first-sign-in
     # questions, a Google one on the sign-in screen.
     role_chosen_at = Column(DateTime(timezone=True), nullable=True)
+    # When the first-sign-in questions were finished or skipped. Kept on the
+    # account, not the browser: they used to come back on every new device.
+    onboarded_at = Column(DateTime(timezone=True), nullable=True)
     is_email_verified = Column(Boolean, default=False, nullable=False)
     is_phone_verified = Column(Boolean, default=False, nullable=False)
     # Версия на сесиите. Вдига се при смяна на паролата и с това всички издадени
@@ -105,6 +108,11 @@ class User(Base):
     def has_password(self) -> bool:
         """Read by UserOut. An account made with Google has none until it sets one."""
         return bool(self.password_hash)
+
+    @property
+    def onboarded(self) -> bool:
+        """Read by UserOut: the first-sign-in questions are not asked again."""
+        return self.onboarded_at is not None
 
     @property
     def role_locked(self) -> bool:
@@ -536,6 +544,42 @@ class UserReport(Base):
     updated_at = Column(DateTime(timezone=True), default=_now)
 
 
+class FriendMessage(Base):
+    """One message between two friends (messages.py). The pair is stored the
+    way Friendship stores it, the smaller id first.
+
+    Kept until one of the two deletes it; then the row goes, for both."""
+    __tablename__ = "friend_messages"
+    __table_args__ = (UniqueConstraint("sender_id", "client_id", name="uq_friend_message_once"),
+                      Index("ix_friend_messages_pair_created", "user_a", "user_b", "created_at"))
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_a = Column(String, ForeignKey("users.id"), nullable=False)
+    user_b = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    sender_id = Column(String, ForeignKey("users.id"), nullable=False)
+    client_id = Column(String(40), nullable=False)     # the app's own id for it, so a retry is stored once
+    text = Column(String, nullable=False)
+    read_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_now, nullable=False)
+
+
+class MessageFlag(Base):
+    """A chat the developer should look at, with a copy of its last messages.
+
+    The copy is the point: deleting the chat must not delete the evidence. It
+    goes after retention.FLAG_DAYS, or with either account."""
+    __tablename__ = "message_flags"
+    __table_args__ = (Index("ix_message_flags_pair_created", "user_a", "user_b", "created_at"),)
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_a = Column(String, ForeignKey("users.id"), nullable=False)
+    user_b = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    about_id = Column(String, ForeignKey("users.id"), nullable=False)      # who wrote the message that raised it
+    reason = Column(String(20), nullable=False)        # a key of messages.WHY, or messages.STRIKE
+    excerpt = Column(String, nullable=False)           # JSON: by, text, at, and held if it was not delivered
+    created_at = Column(DateTime(timezone=True), default=_now, index=True)
+
+
 class ParentCheck(Base):
     """A parent allowing Friends by email (decision 1: an email link plus a code).
 
@@ -553,7 +597,7 @@ class ParentCheck(Base):
     student_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
     purpose = Column(String(20), nullable=False, default="friends")
     parent_email = Column(String, nullable=False)
-    lang = Column(String(5), nullable=False, default="bg")
+    lang = Column(String(5), nullable=False, default="en")
     link_hash = Column(String(64), nullable=False, unique=True)
     withdraw_hash = Column(String(64), nullable=True, unique=True)
     code = Column(String(4), nullable=False)

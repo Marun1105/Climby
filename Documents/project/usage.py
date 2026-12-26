@@ -121,15 +121,17 @@ def billable_tokens(resp) -> int:
             + _n(usage, "cache_read_input_tokens") // 10)
 
 
-def record(db: Session, resp) -> None:
+def record(db: Session, resp, share: int = 1) -> None:
     """Add this answer's tokens to the day. Atomic: workers race, rows don't.
+
+    share: a model that costs a tenth of the one the cap is counted in passes 10.
 
     Runs after the paid call. If the database hiccups here the answer has
     already been bought; a bookkeeping failure must not turn it into a 500
     and throw it away. Best effort, logged.
     """
     try:
-        _record(db, resp)
+        _record(db, resp, share)
     except Exception as err:  # noqa: BLE001 — anything; the answer matters more
         global _record_failures
         _record_failures += 1
@@ -137,8 +139,8 @@ def record(db: Session, resp) -> None:
         log.warning(f"could not record tokens ({_record_failures} so far): {err!r}")
 
 
-def _record(db: Session, resp) -> None:
-    used = billable_tokens(resp)
+def _record(db: Session, resp, share: int) -> None:
+    used = billable_tokens(resp) // share
     usage = getattr(resp, "usage", None)
     # One line per paid call: without it nobody can tell from production what a
     # day cost, whether the prompt cache is being hit, or how answers ended.

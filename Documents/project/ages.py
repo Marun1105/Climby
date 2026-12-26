@@ -38,9 +38,9 @@ def account_age(user: User) -> Optional[int]:
     return age_from(user.birth_year, user.birth_month)
 
 
-def parent_said_yes(db: Session, user_id: str) -> bool:
+def parent_said_yes(db: Session, user_id: str, purpose: str = "account") -> bool:
     return db.query(ParentCheck.id).filter(
-        ParentCheck.student_id == user_id, ParentCheck.purpose == "account",
+        ParentCheck.student_id == user_id, ParentCheck.purpose == purpose,
         ParentCheck.confirmed_at.isnot(None), ParentCheck.withdrawn_at.is_(None)).first() is not None
 
 

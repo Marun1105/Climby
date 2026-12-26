@@ -168,6 +168,16 @@ const Chat = (() => {
     draw(history);
   }
 
+  // Opens with a question written in, not sent: it can still be changed.
+  function ask(text) {
+    showThreads(false);
+    if (!open) setOpen(true);
+    const box = $('chatInput');
+    box.value = text;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    setTimeout(() => { box.focus(); box.setSelectionRange(text.length, text.length); }, 0);
+  }
+
   function removeThread(id) {
     const s = load();
     if (!s) return;
@@ -390,6 +400,8 @@ const Chat = (() => {
   }
 
   function setOpen(next) {
+    // under 14 without a parent's yes, the age card instead (agegate.js)
+    if (next && window.AgeGate && AgeGate.blocksAI()) return;
     open = next;
     $('chatPanel').classList.toggle('hidden', !open);
     $('aiFab').setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -541,7 +553,7 @@ const Chat = (() => {
 
   document.addEventListener('DOMContentLoaded', init);
 
-  return { open: () => setOpen(true), close: () => setOpen(false), reset, list, openThread, startFrom };
+  return { open: () => setOpen(true), close: () => setOpen(false), reset, list, openThread, startFrom, ask };
 })();
 
 window.Chat = Chat;

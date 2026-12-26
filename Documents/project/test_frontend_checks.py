@@ -51,7 +51,8 @@ def test_both_languages_define_the_same_keys(i18n):
 def test_sidebar_labels_are_playful_but_clear_in_both_locales(i18n):
     labels = {
         "bg": {
-            "nav.tutor": "Попитай ClimbAI",
+            "nav.home": "Начало",
+            "nav.tutor": "ClimbAI",
             "nav.checklist": "Домашни",
             "nav.history": "Готово и отметнато",
             "nav.focus": "Режим фокус",
@@ -59,7 +60,8 @@ def test_sidebar_labels_are_playful_but_clear_in_both_locales(i18n):
             "nav.classes": "Клас",
         },
         "en": {
-            "nav.tutor": "Ask ClimbAI",
+            "nav.home": "Home",
+            "nav.tutor": "ClimbAI",
             "nav.checklist": "Homework",
             "nav.history": "Done & dusted",
             "nav.focus": "Focus mode",
@@ -125,7 +127,8 @@ def test_every_key_used_in_js_exists(i18n):
     for js_file in _js_modules():
         if js_file == "i18n.js":
             continue  # тук ключовете се дефинират, не се ползват
-        used = set(re.findall(r"t\('([a-zA-Z0-9._]+)'", _read(js_file)))
+        # a key ending in a dot is only the start of one, as in t('nav.' + view)
+        used = {k for k in re.findall(r"\bt\('([a-zA-Z0-9._]+)'", _read(js_file)) if not k.endswith(".")}
         absent = sorted(used - bg)
         if absent:
             missing[js_file] = absent
@@ -146,9 +149,11 @@ def _js_modules():
 @pytest.mark.parametrize("js_file", _js_modules())
 def test_element_ids_referenced_by_js_exist(html, js_file):
     src = _read(js_file)
-    # a screen that draws its own markup (crew.js) declares its ids in it
-    ids_in_html = set(re.findall(r'id="([^"]+)"', html)) | set(re.findall(r'id="([^"$]+)"', src)) | set(
-        re.findall(r"\.id = '([^']+)'", src))
+    # A screen that draws its own markup (crew.js) declares its ids in it, and
+    # messages.js draws beside that screen, so it may name those as well.
+    drawn = src + (_read("crew.js") + _read("holds-fx.js") if js_file == "messages.js" else "")
+    ids_in_html = set(re.findall(r'id="([^"]+)"', html)) | set(re.findall(r'id="([^"$]+)"', drawn)) | set(
+        re.findall(r"\.id = '([^']+)'", drawn))
     referenced = set(re.findall(r"\$\('([^']+)'\)", src)) | set(
         re.findall(r"getElementById\('([^']+)'\)", src)
     )
@@ -473,6 +478,25 @@ def test_the_google_button_starts_hidden():
     assert "/auth/providers" in js, "nothing ever asks whether it is available"
 
 
+def test_the_opening_is_welcome_then_menu_then_a_way_past():
+    """One screen, in this order, for everyone who is signed out, and the way
+    past it is said in words on every step instead of a cross in a corner."""
+    html, js = _read("index.html"), _read("auth.js")
+    gate = html[html.index('id="entryGate"'):html.index('id="settingsOverlay"')]
+    order = [gate.index(f'id="{i}"') for i in ("welcomeTitle", "welcomeStart", "welcomeLogin", "welcomeGoogle", "welcomeGuest")]
+    assert order == sorted(order)
+    assert "entryGateClose" not in html + js
+    assert gate.count("Continue without signing up") == 2      # the welcome, and under the forms
+    for button in ("welcomeGuest", "entrySkip"):
+        assert f"$('{button}').addEventListener('click', skipEntryGate)" in js
+    # signing out, and coming back signed out, lead here and not to a bare form
+    assert "showForm(isKnown()" not in js
+    assert "showForm('welcome')" in js[js.index("function resetFormsOnLogout"):js.index("function init")]
+    # at the role question the person is already signed in: nothing to skip
+    role = js[js.index("function showRoleChoice"):js.index("function chooseRole")]
+    assert "$('entrySkip').classList.add('hidden')" in role
+
+
 def test_the_role_question_is_asked_where_it_can_be_seen():
     """#roleForm lives inside #entryGate, and signing in closes that gate.
 
@@ -680,7 +704,7 @@ def test_back_goes_to_the_previous_screen():
     """Every view leaves a history entry, and popstate puts the one behind it
     back — otherwise the back button/gesture drops out of the app entirely."""
     js = _read("nav.js")
-    assert "history.pushState({ view }" in js
+    assert "history.pushState({ view, depth: depth + 1 }" in js
     assert "'popstate'" in js
     # a view that no longer exists must not open a blank screen
     assert "knownView(view)" in js
@@ -824,7 +848,7 @@ def test_both_screens_say_which_one_they_are():
 # is also better for the student, who is then told the exact words on screen.
 _MAP_MUST_NAME = [
     # the screens
-    "nav.tutor", "nav.checklist", "nav.history", "nav.focus", "nav.classes", "nav.family", "nav.crew",
+    "nav.home", "nav.tutor", "nav.checklist", "nav.history", "nav.focus", "nav.classes", "nav.family", "nav.crew",
     "nav.week", "nav.myclasses",
     # the ways into ClimbAI
     "entry.cameraTitle", "entry.phoneTitle", "entry.paperTitle",
@@ -947,9 +971,9 @@ def test_github_style_theme_defaults_dark_and_keeps_light_mode():
     css = _read("style.css")
     theme = _read("theme.js")
     html = _read("index.html")
-    # A new student starts on "Match system" (Nov 2026; it was Midnight since
-    # 1.0.24): the device decides between Midnight and Daylight.
-    assert "return BY_ID[saved] ? saved : 'auto';" in theme
+    # Everyone who has not picked a theme starts on Midnight (Dec 2026, the
+    # owner's decision; Nov 2026 had tried the device's own setting).
+    assert "return BY_ID[saved] ? saved : 'midnight';" in theme
     assert "{ id: 'midnight', base: 'dark' }" in theme
     assert "--bg: #0d1117;" in css and "--accent: #8957e5;" in css
     assert '[data-theme="light"] {' in css and "--accent: #8250df;" in css
@@ -1045,7 +1069,7 @@ def test_family_and_class_are_sections_inside_settings_with_role_visibility():
     assert '<div class="nav-group" data-role="teacher">' in sidebar and 'data-view="myclasses"' in sidebar
     nav = _read("nav.js")
     assert "HOMES = { parent: 'week', teacher: 'myclasses' }" in nav
-    assert "const hide = !r || " in nav, "a guest must not see a role's own screen"
+    assert "role() || 'guest'" in nav, "a guest must not see a role's own screen"
     assert 'data-settings-jump="setFamily"' in html and 'data-settings-jump="setClass"' in html
     # the account comes first
     main = html[html.index('<div class="settings-main">'):]
@@ -1515,7 +1539,7 @@ def test_the_screen_does_not_promise_more_privacy_than_the_server_keeps():
     A sentence a child reads about their own data has to be the true one, and it
     has to stay true when the storage changes — hence the tie to the model
     rather than to a form of words. Both copies are checked: index.html carries
-    the Bulgarian inline as the pre-i18n default, so it is what a student reads
+    the English inline as the pre-i18n default, so it is what a student reads
     before i18n.js runs, and all a student ever reads if it fails to load."""
     import models
     assert hasattr(models, "ProblemBrief"), (
@@ -1536,7 +1560,7 @@ def test_the_screen_does_not_promise_more_privacy_than_the_server_keeps():
 
     inline = re.search(r'<span data-i18n="tutor\.howBody">(.*?)</span>', _read("index.html"))
     assert inline, "the inline default for tutor.howBody is gone"
-    assert inline.group(1) == bodies[0], (
+    assert inline.group(1) == bodies[1], (
         "index.html and i18n.js disagree about what is kept; the inline copy is "
         "what is on screen until i18n.js runs"
     )
@@ -1782,10 +1806,11 @@ def test_the_friends_gate_asks_a_parent_by_email_and_waits_for_them():
     code to type on the parent's page, and opens by itself when they say yes."""
     js = _read("crew.js")
     body = js.split("function parentGate(", 1)[1].split("\n  // ---", 1)[0]
-    assert "api('/parent-check', { method: 'POST'" in body and "method: 'DELETE'" in body
+    assert "const path = '/parent-check?purpose=' + ask.purpose" in body
+    assert "api(path, { method: 'POST'" in body and "api(path, { method: 'DELETE' })" in body
     assert 'class="crew-code" role="img"' in body and 'role="status"' in body
     assert "document.visibilityState !== 'visible'" in body, "no polling in a hidden tab"
-    assert "clearInterval(parentPoll)" in js.split("function closeGate(", 1)[1].split("}", 1)[0]
+    assert "if (!card.isConnected) { clearInterval(poll); return; }" in body, "a closed gate stops asking"
     i18n = _read("i18n.js")
     for key in ("parentEmailSub", "parentEmailLabel", "parentEmailHint", "parentSend", "parentBadEmail",
                 "parentHasClimby", "parentInApp", "parentCodeTitle", "parentCodeSub", "parentCodeAria",
@@ -1816,11 +1841,15 @@ def test_google_sign_in_swaps_a_one_time_code_for_the_session():
 
 
 def test_students_are_asked_their_age_and_young_ones_wait_for_a_parent():
-    """PRI-03: one gate, above the app, that cannot be skipped."""
+    """PRI-03, then "block only ClimbAI": the card opens on the way into
+    ClimbAI and can be put away; the ClimbAI page says it waits."""
     read = lambda name: open(os.path.join(FRONTEND, name), encoding="utf-8").read()
     gate = read("agegate.js")
     assert "/account/age" in gate and "/account/birth" in gate and "purpose=account" in gate
-    assert "Escape" not in gate, "the gate is not skippable"
+    assert "blocksAI" in gate and "AgeGate.blocksAI()" in read("chat.js")
+    assert "data-ai-wait-open" in read("index.html")
+    assert ".ai-waiting:not(.is-guest) #view-tutor [data-ai-only]" in read("style.css")
+    assert "'/account/birth'" in read("onboarding.js"), "the first-run questions ask the age"
     html = read("index.html")
     assert 'id="ageGate"' in html and '<script src="agegate.js"></script>' in html
     i18n = read("i18n.js")
@@ -1837,7 +1866,7 @@ def test_guests_see_one_sign_in_button_instead_of_climbai():
         assert f'id="{part}"' in html
         tag = html[html.rindex("<", 0, html.index(f'id="{part}"')):html.index(">", html.index(f'id="{part}"'))]
         assert "data-ai-only" in tag, part
-    assert html.count("data-ai-signin") == 2
+    assert html.count("data-ai-signin") == 4  # Home, the chat, and two on the ClimbAI page
     css = read("style.css")
     assert ".is-guest [data-ai-only]" in css and ".is-guest .ai-signin" in css
     assert "is-guest" in read("auth.js")
@@ -1882,3 +1911,114 @@ def test_heavy_libraries_wait_until_they_are_needed():
     assert "Lazy.load('opencv')" in _read("scanner.js")
     assert "Lazy.load('faceapi')" in _read("focus.js")
     assert "'./lazy.js'" in _read("sw.js")
+
+
+def test_the_opening_never_stands_in_the_way():
+    """The intro plays once per window, can be skipped, respects "animations
+    off", and leaves by itself even if its script fails."""
+    html, js, css = _read("index.html"), _read("intro.js"), _read("stage.css")
+    assert html.index('id="intro"') < html.index('src="intro.js"') < html.index('id="entryGate"')
+    assert "sessionStorage" in js and "prefers-reduced-motion" in js
+    assert "'pointerdown', end" in js and "'keydown', end" in js
+    assert "'climby-look'" in js and "KEY_LOOK = 'climby-look'" in _read("theme.js")
+    assert "intro-failsafe" in css
+    sw = _read("sw.js")
+    for name in ("intro.js", "stage.css", "media/climby-unfold.webm", "media/climby-unfold-poster.webp"):
+        assert f"'./{name}'" in sw
+        assert os.path.exists(os.path.join(FRONTEND, name))
+
+
+def test_every_screen_has_a_way_back():
+    """Sign-in steps lead back to the welcome, app screens lead back home, and
+    the menu can be hidden on a wide window."""
+    html, auth, nav = _read("index.html"), _read("auth.js"), _read("nav.js")
+    assert 'id="entryGateBack"' in html and "BACK_TO[current]" in auth
+    assert html.count("data-nav-back") == 2  # phone bar and wide window
+    assert 'id="menuHide"' in html and "climby-menu-hidden" in nav
+    # beside the menu: hide it, back, forward
+    row = html.split('<div class="shell-controls">')[1].split("</div>")[0]
+    assert row.index("menuHide") < row.index("data-nav-back") < row.index("data-nav-forward")
+
+
+def test_the_climbai_star_keeps_its_colours():
+    """On quiet buttons and badges the star was a one-colour silhouette."""
+    css = _read("stage.css")
+    block = css[css.index("ClimbAI's star keeps its own colours"):]
+    assert "mask: none" in block and "climbai-mark.png" in block
+
+
+def test_home_is_its_own_screen_and_the_menu_is_one_flat_list():
+    """The ClimbAI page used to double as the home screen, and Focus and Done
+    were folded inside other menu rows."""
+    html, nav = _read("index.html"), _read("nav.js")
+    menu = html[html.index('<nav class="side-nav">'):html.index("</nav>", html.index('<nav class="side-nav">'))]
+    assert re.findall(r'data-view="([a-z]+)"', menu) == [
+        "week", "myclasses", "home", "tutor", "checklist", "focus", "history", "crew"]
+    assert "nav-children" not in menu and "nav-chevron" not in menu
+    assert "|| 'home'" in nav
+    home = html[html.index('<main id="view-home"'):html.index('<main id="view-tutor"')]
+    for part in ("mirror", "homeAi", "homeTasks", "routeNext", "homeGoals", "homeWeek", "homeDays", "homeSteps"):
+        assert f'id="{part}"' in home
+    # a parent's and a teacher's home is their own screen, not this one
+    assert '<div class="nav-group" data-role="guest student">' in menu
+    # a phone photo and a pasted picture still arrive while Home is open
+    assert "view === 'home' || view === 'tutor'" in _read("phone.js")
+    assert "['home', 'tutor'].includes" in _read("scanner.js")
+
+
+def test_the_empty_halves_of_home_and_climbai_have_something_in_them():
+    html = _read("index.html")
+    entry = html[html.index('id="entryStage"'):html.index('id="paperPicker"')]
+    assert 'id="recentAsked"' in entry and entry.count("data-ask=") == 4
+    i18n = _read("i18n.js")
+    for key in re.findall(r'data-ask="([^"]+)"', entry):
+        assert i18n.count(f"'{key}':") == 2, key
+    home = _read("home.js")
+    assert "fetch(" not in home, "drawn from what mirror.js already asked for"
+    assert "'./home.js'" in _read("sw.js")
+    # the example is filled in, not sent
+    ask = _read("chat.js").split("function ask(text)")[1].split("function removeThread")[0]
+    assert "send()" not in ask
+    # a guest sees an example that says it is one
+    assert 'data-i18n="demo.tag"' in html and ".is-guest .home-side { display: none; }" in _read("stage.css")
+
+
+def test_the_app_starts_in_english():
+    """English until someone picks Bulgarian, and no Bulgarian in the page
+    itself: it showed for a moment before i18n.js replaced it."""
+    i18n = _read("i18n.js")
+    start = i18n.split("function get() {")[1].split("function t(")[0]
+    assert "return 'en';" in start and "navigator" not in start
+    html = re.sub(r"<!--.*?-->|<(script|style)\b.*?</\1>", "", _read("index.html"), flags=re.S)
+    html = html.replace(">Български</button>", "")      # the language switch names itself
+    # an exam's own name, and the letters on the Bulgarian card
+    html = html.replace("НВО", "").replace(">Аа<", "><")
+    left = re.findall(r"[^<>\n]*[А-Яа-я]+[^<>\n]*", html)
+    assert not left, left[:5]
+
+
+def test_messages_are_written_as_text_and_never_as_markup():
+    """What a friend wrote reaches the page only through textContent. innerHTML in
+    messages.js is for its own icons and the avatar, which crew.js escapes."""
+    js = _read("messages.js")
+    for line in js.splitlines():
+        if "innerHTML" in line:
+            assert ".text" not in line and "m." not in line.replace("Crew.ui.", ""), line
+    assert "el('p', 'msg-text' + (onlyEmoji(m.text) ? ' is-emoji' : ''), m.text)" in js
+
+
+def test_messages_never_interrupt_a_focus_session():
+    """No badge is asked for during Focus or in a hidden tab, and nothing pops up."""
+    js = _read("messages.js")
+    body = js.split("async function askUnread(", 1)[1].split("\n  }", 1)[0]
+    assert "focus-live" in body and "visibilityState !== 'visible'" in body
+    assert "Toast" not in js and "Notification" not in js and "Audio" not in js
+
+
+def test_every_reason_a_message_is_held_back_is_explained(i18n):
+    """messages.py answers with a reason; the chat needs words for each."""
+    import message_check
+    held = {c for c in message_check.CATEGORIES if message_check.decide(c, 13, 17).held}
+    assert held == {"harmful", "personal", "risky"}
+    for lang in ("bg", "en"):
+        assert {f"msg.held.{c}" for c in held} <= _dict_keys(i18n, lang)

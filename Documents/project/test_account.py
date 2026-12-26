@@ -16,7 +16,7 @@ import rate_limit  # noqa: E402
 import server  # noqa: E402
 from db import SessionLocal  # noqa: E402
 from models import (  # noqa: E402
-    Classroom, ClassroomMember, FamilyLink, FocusSession, OAuthIdentity, PairedDevice,
+    Classroom, ClassroomMember, FamilyLink, FocusSession, FriendMessage, MessageFlag, OAuthIdentity, PairedDevice,
     PhonePhoto, ProblemReport, SafetySignal, ScanHistory, Task, User, UserReport,
 )
 
@@ -65,6 +65,11 @@ def _fill(uid):
                       snapshot="{}", interactions="[]"))
     db.add(SafetySignal(user_id=uid, kind="age_grade_mismatch", detail="{}"))
     db.add(SafetySignal(user_id=other.id, other_id=uid, kind="request_to_younger", detail="{}"))
+    # one message each way, and a flagged copy of the chat
+    a, b = sorted((uid, other.id))
+    db.add(FriendMessage(user_a=a, user_b=b, sender_id=uid, client_id="mine-0001", text="Did you get the notes?"))
+    db.add(FriendMessage(user_a=a, user_b=b, sender_id=other.id, client_id="theirs-0001", text="Yes, thanks"))
+    db.add(MessageFlag(user_a=a, user_b=b, about_id=other.id, reason="distress", excerpt="[]"))
     db.commit()
     db.close()
 
@@ -203,6 +208,8 @@ def _count_everything(uid):
         "problem_reports": db.query(ProblemReport).filter(ProblemReport.user_id == uid).count(),
         "signals": db.query(SafetySignal).filter((SafetySignal.user_id == uid) | (SafetySignal.other_id == uid)).count(),
         "user_reports": db.query(UserReport).filter((UserReport.reporter_id == uid) | (UserReport.reported_id == uid)).count(),
+        "messages": db.query(FriendMessage).filter((FriendMessage.user_a == uid) | (FriendMessage.user_b == uid)).count(),
+        "message_flags": db.query(MessageFlag).filter((MessageFlag.user_a == uid) | (MessageFlag.user_b == uid)).count(),
         "links": db.query(FamilyLink).filter((FamilyLink.parent_user_id == uid) | (FamilyLink.student_user_id == uid)).count(),
         "memberships": db.query(ClassroomMember).filter(ClassroomMember.student_user_id == uid).count(),
         "classes": db.query(Classroom).filter(Classroom.teacher_user_id == uid).count(),
@@ -222,6 +229,7 @@ def test_deletion_removes_everything_and_the_session_with_it():
     _fill(uid)
     before = _count_everything(uid)
     assert before["tasks"] == before["scans"] == before["sessions"] == before["devices"] == before["photos"] == before["problem_reports"] == 1
+    assert before["messages"] == 2 and before["message_flags"] == 1
     res = client.request("DELETE", "/account", json={"password": PW}, headers=h)
     assert res.status_code == 200 and res.json() == {"status": "deleted"}
     assert all(v == 0 for v in _count_everything(uid).values()), _count_everything(uid)
@@ -310,3 +318,27 @@ def test_country_and_school_are_saved_and_exported():
     assert client.patch("/account/profile", json={"grade": 8}, headers=h).json()["school"] == "ОУ „Васил Левски“"
     exported = client.get("/account/export", headers=h).json()
     assert "Bulgaria" in str(exported) and "Васил Левски" in str(exported)
+
+
+def test_the_first_run_questions_are_remembered_on_the_account():
+    """They came back on every new device for anyone who skipped them all."""
+    _, h = _login("onboarded@example.com")
+    assert client.get("/auth/me", headers=h).json()["onboarded"] is False
+    res = client.post("/account/onboarded", headers=h)
+    assert res.status_code == 200 and res.json()["onboarded"] is True
+    assert client.post("/account/onboarded", headers=h).status_code == 200      # again is fine
+    assert client.get("/auth/me", headers=h).json()["onboarded"] is True
+
+
+def test_the_profile_editor_changes_the_name_and_the_phone():
+    """Settings › Account used to have no way to change either."""
+    _, h = _login("editor@example.com")
+    res = client.patch("/account/profile", json={"display_name": "  Ани   Петрова ", "phone": "0888 123 456",
+                                                  "city": "Plovdiv", "country": "Bulgaria"}, headers=h)
+    assert res.status_code == 200, res.text
+    me = res.json()
+    assert me["display_name"] == "Ани Петрова" and me["phone"] == "+359888123456"
+    assert me["is_phone_verified"] is False                    # contact only, not confirmed
+    assert client.patch("/account/profile", json={"display_name": "   "}, headers=h).status_code == 422
+    gone = client.patch("/account/profile", json={"phone": None}, headers=h).json()
+    assert gone["phone"] is None and gone["display_name"] == "Ани Петрова" and gone["city"] == "Plovdiv"

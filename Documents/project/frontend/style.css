@@ -333,7 +333,7 @@ body {
   margin-top: 2px;
 }
 
-/* Menu rows the way GitHub draws them: 32px tall, normal-weight text in the
+/* Menu rows the way GitHub draws them, 40px tall, normal-weight text in the
    main text colour, grey icons, a grey wash on hover. The selected row turns
    bold, gets a lighter wash, and a short violet bar at its left edge — the
    one place the menu uses colour. */
@@ -341,16 +341,16 @@ body {
 .nav-link {
   flex: none;
   width: 100%;
-  min-height: 32px;
+  min-height: 40px;
   text-align: left;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   font: inherit;
-  font-size: 14px;
-  font-weight: 400;
+  font-size: 15px;
+  font-weight: 500;
   line-height: 20px;
-  padding: 6px 8px;
+  padding: 8px 10px;
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -359,7 +359,7 @@ body {
   position: relative;
   transition: background 0.12s ease;
 }
-.nav-link .nav-icon { width: 16px; height: 16px; flex: none; margin: 0 1px; color: var(--text-dim); }
+.nav-link .nav-icon { width: 20px; height: 20px; flex: none; margin: 0 1px; color: var(--text-dim); }
 .nav-link:hover { background: var(--nav-hover); }
 .nav-link.active { background: var(--nav-active); font-weight: 600; }
 .nav-link.active .nav-icon { color: var(--text); }
@@ -375,30 +375,11 @@ body {
 }
 
 .nav-group { display: flex; flex-direction: column; }
-.nav-parent { justify-content: flex-start; }
 /* Надписът заема остатъка, така че стрелката и броячът падат вдясно от само себе си. */
 /* Надписът заема остатъка. Знакът на ClimbAI също е <span>, затова се изключва
    изрично — инак се разтяга като надпис и избутва думата надясно, встрани от
    останалите редове. */
-.nav-link > span:not(.nav-badge):not(.nav-ai-mark) { flex: 1; min-width: 0; }
-.nav-chevron { width: 16px; height: 16px; flex-shrink: 0; color: var(--text-dim); transition: transform 0.2s ease; }
-.nav-group.expanded .nav-chevron { transform: rotate(180deg); }
-
-.nav-children {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 0.2s ease;
-}
-.nav-group.expanded .nav-children { grid-template-rows: 1fr; }
-/* A group also opens while the mouse is over it, so the sub-items can be
-   reached without first clicking the parent. Hover only — touch has no hover,
-   and there the click still does it. */
-@media (hover: hover) {
-  .nav-group:hover .nav-children { grid-template-rows: 1fr; }
-  .nav-group:hover .nav-chevron { transform: rotate(180deg); }
-}
-.nav-children-inner { overflow: hidden; min-height: 0; display: flex; flex-direction: column; padding-top: 2px; }
-.nav-child { position: relative; padding-left: 32px; }
+.nav-link > span:not(.nav-badge):not(.nav-ai-mark):not(.msg-count):not(.holds-counter) { flex: 1; min-width: 0; }
 
 .sidebar-spacer { flex: 1; }
 
@@ -547,7 +528,9 @@ body {
     radial-gradient(55vw 45vh at 100% 100%, var(--ambient-b), transparent 70%),
     var(--bg);
   display: flex;
-  align-items: center;
+  /* "safe": a card taller than the window starts at the top and scrolls,
+     instead of being centred with its top cut off above the window */
+  align-items: safe center;
   justify-content: center;
   padding: 24px;
   overflow-y: auto;
@@ -1121,6 +1104,9 @@ a.btn-secondary { display: inline-flex; align-items: center; text-decoration: no
    лентата с миниатюри, появила се грешка) местеше цялата страница и бутонът
    бягаше изпод пръста по средата на натискането. Затова остава само там. */
 .view:has(> .auth-gate-simple:not(.hidden)) { margin-block: auto; }
+/* A phone keeps its page header at the top, like every other screen: centred,
+   it left a third of the screen empty above the title. */
+@media (max-width: 700px) { .view:has(> .auth-gate-simple:not(.hidden)) { margin-block: 0; } }
 
 /* ---------- заглавие на екрана ---------- */
 /* На телефон единственото, което казваше на ученика къде се намира, беше
@@ -1899,7 +1885,7 @@ html[data-motion="calm"] .ai-shimmer {
   text-align: center;
 }
 /* стрелката на разгъване стои най-вдясно, затова броячът не бута нея, а текста */
-.nav-parent .nav-badge { margin-left: auto; margin-right: 8px; }
+.nav-link .nav-badge { margin-left: auto; margin-right: 4px; }
 
 /* ---------- родителски изглед ---------- */
 /* The two halves are plain wrappers inside a centred flex column; without a
@@ -3398,8 +3384,8 @@ body { position: relative; }
 .task-progress-bar { display: block; height: 6px; border-radius: 999px; background: var(--bg-sunken); overflow: hidden; }
 .task-progress-fill {
   display: block; height: 100%; width: 0;
-  background: var(--ai-gradient); background-size: 200% 100%;
-  animation: climby-ai-wave 7s linear infinite;
+  /* the theme's own colour: progress is not ClimbAI, so not its violet wave */
+  background: var(--accent);
   transition: width .5s ease;
 }
 .task-tool { width: auto; white-space: nowrap; padding: 9px 14px; background: transparent; border: 1px solid var(--glass-border); color: var(--text-dim); }
@@ -3527,7 +3513,7 @@ html[data-motion="calm"] *, html[data-motion="calm"] *::before, html[data-motion
 @media (prefers-reduced-motion: reduce) { .chat-panel { animation: none; } }
 
 /* ---------- the mirror line (mirror.js) ----------
-   One sentence above the ClimbAI cards. Quiet on purpose: it is a fact, not a
+   One sentence under the greeting on Home. Quiet on purpose: it is a fact, not a
    banner. The streak carries the only emphasis, and only through the flame. */
 .mirror {
   width: 100%;
@@ -3649,7 +3635,6 @@ html[data-motion="calm"] *, html[data-motion="calm"] *::before, html[data-motion
 .recent-asked-list li:last-child { border-bottom: 1px solid var(--border); }
 .recent-asked-q { color: var(--text); min-width: 0; }
 .recent-asked-when { color: var(--text-faint); font-size: 12.5px; white-space: nowrap; }
-.recent-asked.offstage { display: none; }
 
 /* ---------- the account rows in Settings (account.js) ---------- */
 .account-form { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
@@ -3847,6 +3832,12 @@ body.is-dragging-file #view-tutor:not(.hidden) .entry-paste-hint { color: var(--
   font: inherit; font-weight: 600; cursor: pointer; padding: 4px 6px; border-radius: 8px;
 }
 .toast-action:hover { background: var(--accent-soft); }
+.toast-close {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin: -4px -4px -4px -6px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--text-faint); cursor: pointer;
+}
+.toast-close:hover { background: var(--accent-soft); color: var(--text); }
+.toast-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .toast-good .toast-text { color: var(--accent-fg); }
 @media (prefers-reduced-motion: reduce) {
   .toast { transition: none; opacity: 1; transform: none; }
@@ -4302,20 +4293,6 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
   .entry-choice-hint { font-size: 13px; }
 }
 
-.home-grid {
-  width: 100%;
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 18px 24px;
-  margin-top: 28px;
-}
-.home-grid.offstage { display: none; }
-@media (min-width: 1100px) {
-  /* auto-fit: when only one of the two panels has anything, it takes the
-     whole row instead of leaving the other half of the screen empty */
-  .home-grid { grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); align-items: start; }
-}
-.home-grid > .recent-asked { margin-top: 0; }
 .home-panel {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
@@ -4344,12 +4321,10 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
 .route-next-item:active { transform: none; }
 .route-next-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
-.home-start { grid-column: 1 / -1; }
 .home-start-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 12px;
-  margin-top: 10px;
 }
 @media (max-width: 900px) { .home-start-row { grid-template-columns: 1fr; } }
 .home-start-item {
@@ -4365,7 +4340,6 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
   border-radius: var(--radius-lg);
 }
 .home-start-item:hover { border-color: var(--text-dim); }
-.home-start-item > svg, .home-start-item > .spark { width: 22px; height: 22px; flex: none; color: var(--text-faint); margin-top: 1px; }
 .home-start-item > span:last-child { display: flex; flex-direction: column; gap: 3px; }
 .home-start-item strong { font-size: 14.5px; font-weight: 650; }
 .home-start-item strong + span { font-size: 12.5px; font-weight: 400; line-height: 1.45; color: var(--text-dim); }
@@ -4684,10 +4658,6 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
   .chat-memory-bar { align-items: flex-start; }
 }
 
-/* Once a page is being asked about, the conversation is the screen: the home
-   panels would otherwise sit between the cards and the question, pushing the
-   answer below the fold. */
-#view-tutor:has(#qa:not(.hidden)) .home-grid { display: none; }
 
 /* ---------- ClimbAI test, flashcards and timer cards (smart.js) ---------- */
 .smart-card {
@@ -5261,11 +5231,10 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
     overflow-y: auto;
     align-self: stretch;
   }
-  .settings-nav-link.active { color: var(--text); background: var(--accent-soft); }
   #settingsOverlay .settings-main {
     max-width: none;
     margin: 0;
-    padding: 4px 28px 40px;
+    padding: 22px 28px 40px;
     overflow-y: auto;
     overscroll-behavior: contain;
     scroll-padding-top: 12px;
@@ -5447,8 +5416,24 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
 .profile-card-text .settings-note { margin: 0; overflow: hidden; text-overflow: ellipsis; }
 .profile-card-text .settings-note:empty { display: none; }
 
-/* the red button with white text; the code form only after it */
-.account-pw-btn { align-self: flex-start; margin-top: 10px; background: #dc2626; border-color: #dc2626; color: #fff; }
+/* Changing the password is an everyday thing, not a danger: a plain button.
+   Red is kept for deleting the account. The code form only after it. */
+.account-pw-btn { align-self: flex-start; margin-top: 10px; }
+
+/* -- the profile editor, in place under the card --------------------------- */
+.profile-edit { margin: -6px 24px 18px; padding: 18px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-sunken); }
+.profile-edit-grid { display: grid; grid-template-columns: 1fr 2fr; gap: 14px; }
+.profile-edit-wide { grid-column: 1 / -1; }
+.profile-edit .profile-place { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.profile-edit .settings-note { margin: 2px 0 0; }
+.profile-edit-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+.profile-edit-actions button { width: auto; flex: 0 0 auto; min-width: 120px; }
+#profileEditPlace .onboarding-fields { margin: 0; }
+#profileEditMsg { margin: 12px 0 0; }
+@media (max-width: 560px) {
+  .profile-edit { margin: -6px 12px 16px; padding: 14px; }
+  .profile-edit-grid, .profile-edit .profile-place { grid-template-columns: 1fr; }
+}
 .account-pw-btn-plain { align-self: flex-start; margin-top: 10px; }
 #accountPwForm { margin-top: 12px; }
 #accountPwForm .settings-note { flex-basis: 100%; margin: 0 0 4px; }
@@ -5726,18 +5711,6 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
 @media (prefers-reduced-motion: reduce) { .holds-plus { animation-duration: 1.2s; } .holds-counter.is-bump { animation: none; } }
 
 /* ---------- welcome: the first screen a new person sees ---------- */
-.welcome {
-  width: 100%;
-  max-width: 620px;
-  margin: 32px 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 16px;
-}
-.welcome-logo img { display: block; width: 104px; height: 104px; object-fit: contain; filter: drop-shadow(0 12px 28px color-mix(in srgb, var(--accent) 45%, transparent)); }
-.welcome-logo { animation: welcome-float 6s ease-in-out infinite; }
 .welcome-title {
   margin: 4px 0 0;
   font-family: var(--font-display, inherit);
@@ -5754,62 +5727,19 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
   animation-delay: calc(var(--i) * 90ms + 120ms);
 }
 /* everything under the headline comes in after its last word */
-.welcome-sub, .welcome-points, .welcome-cta, .welcome-small, .welcome .auth-switch, .welcome-guest { opacity: 0; }
-.welcome.is-in .welcome-sub,
-.welcome.is-in .welcome-points,
-.welcome.is-in .welcome-cta,
-.welcome.is-in .welcome-small,
-.welcome.is-in .auth-switch,
-.welcome.is-in .welcome-guest {
+.welcome :is(.welcome-sub, .welcome-menu, .entry-skip, .welcome-notes) { opacity: 0; }
+.welcome.is-in :is(.welcome-sub, .welcome-menu, .entry-skip, .welcome-notes) {
   animation: welcome-rise 0.5s ease forwards;
-  animation-delay: calc(var(--words, 5) * 90ms + 260ms + var(--step, 0) * 110ms);
+  animation-delay: calc(var(--hold, 0ms) + var(--words, 5) * 80ms + 200ms + var(--step, 0) * 90ms);
 }
-.welcome-points { --step: 1; }
-.welcome-cta { --step: 2; }
-.welcome-small { --step: 3; }
-.welcome .auth-switch { --step: 4; }
-.welcome-guest { --step: 5; }
+.welcome-menu { --step: 1; }
+.welcome .entry-skip { --step: 2; }
+.welcome-notes { --step: 3; }
 .welcome-sub { margin: 0; max-width: 460px; font-size: 17px; line-height: 1.55; color: var(--text-dim); }
-.welcome-points { list-style: none; margin: 6px 0 2px; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.welcome-points li {
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 8px 13px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--bg-elevated);
-  color: var(--text);
-  font-size: 13px; font-weight: 600;
-}
-.welcome-points svg { width: 16px; height: 16px; color: var(--accent); flex: none; }
-.welcome-cta {
-  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
-  width: auto;
-  min-width: 240px;
-  margin-top: 10px;
-  padding: 17px 34px;
-  border-radius: 999px;
-  font-size: 18px; font-weight: 800;
-  box-shadow: 0 14px 34px color-mix(in srgb, var(--accent) 40%, transparent);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-.welcome-cta svg { width: 20px; height: 20px; transition: transform 0.2s ease; }
-.welcome-cta:hover { transform: translateY(-2px); box-shadow: 0 18px 40px color-mix(in srgb, var(--accent) 50%, transparent); }
-.welcome-cta:hover svg { transform: translateX(4px); }
-.welcome-cta:active { transform: translateY(0) scale(0.98); }
-.welcome-small { margin: -4px 0 0; font-size: 12.5px; color: var(--text-faint); }
-.welcome .auth-switch { margin: 6px 0 0; }
-.welcome-guest {
-  border: 0; background: none; padding: 6px 8px;
-  color: var(--text-dim); font: inherit; font-size: 13px;
-  text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
-}
-.welcome-guest:hover { color: var(--text); }
 @keyframes welcome-word { to { opacity: 1; transform: none; filter: none; } }
 @keyframes welcome-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-@keyframes welcome-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
 @media (prefers-reduced-motion: reduce) {
-  .welcome-logo { animation: none; }
-  .welcome-word, .welcome-sub, .welcome-points, .welcome-cta, .welcome-small, .welcome .auth-switch, .welcome-guest {
+  .welcome :is(.welcome-word, .welcome-sub, .welcome-menu, .entry-skip, .welcome-notes) {
     opacity: 1 !important; transform: none !important; filter: none !important; animation: none !important;
   }
 }
@@ -6057,6 +5987,16 @@ html[data-reading="easy"] .chat-msg p { max-width: 58ch; }
 .is-guest .ai-signin { display: flex; justify-content: center; }
 .is-guest [data-ai-only] { display: none !important; }
 .tutor-signin { margin: 28px 0 16px; }
+/* Under 14, until a parent says yes: the ClimbAI page says so calmly instead of
+   offering a camera that would only be refused (agegate.js). */
+.ai-wait { display: none; }
+.ai-waiting:not(.is-guest) .ai-wait {
+  display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center;
+  margin: 28px auto 16px; max-width: 460px; padding: 22px 24px;
+  border: 1px solid var(--border); border-radius: 16px; background: var(--bg-elevated);
+}
+.ai-wait-text { margin: 0; color: var(--text-dim); line-height: 1.5; }
+.ai-waiting:not(.is-guest) #view-tutor [data-ai-only] { display: none !important; }
 .ai-signin-btn { min-width: 240px; padding: 14px 26px; font-size: 15.5px; font-weight: 700; border-radius: 14px; }
 .chat-signin { flex: 1; align-items: center; padding: 24px 18px; }
 .chat-signin .ai-signin-btn { flex: 0 0 auto; width: auto; }
@@ -6130,3 +6070,7 @@ html[data-reading="easy"] .chat-msg p { max-width: 58ch; }
   #entryCameraBtn::after { display: none; }
   .entry-paste-hint { text-align: center; }
 }
+
+/* the chosen deadline in words, under the browser's date box */
+.task-deadline-text { display: block; min-height: 1.3em; margin-top: 4px; font-size: 12.5px; color: var(--text-dim); }
+.task-deadline-text::first-letter { text-transform: uppercase; }

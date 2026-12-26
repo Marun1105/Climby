@@ -5,6 +5,7 @@
 #   codes, invites, sign-in handoffs ........ 1 day after they expired
 #   failed-code counters .................... 1 day after the last one
 #   failed-login counters ................... 30 days after the last one
+#   copies of flagged chats ................. 90 days after they were made
 #
 # Page text read from photos (30 days), guests' page text (24 hours), unused
 # parent links (7 days) and phone photos (10 minutes) already have their own
@@ -26,6 +27,7 @@ HISTORY_DAYS = 365
 UNVERIFIED_DAYS = 7
 SPENT_CODE_DAYS = 1
 LOGIN_COUNTER_DAYS = 30
+FLAG_DAYS = 90
 EVERY_SECONDS = 24 * 3600
 
 _lock = threading.Lock()
@@ -35,7 +37,7 @@ _last_started = 0.0
 def sweep(db, now: datetime | None = None) -> dict:
     """Delete what has outlived its use. Returns how many rows of each went."""
     from account import erase_user
-    from models import (CodeAttempt, FamilyInvite, LoginThrottle, ScanHistory,
+    from models import (CodeAttempt, FamilyInvite, LoginThrottle, MessageFlag, ScanHistory,
                         SignInHandoff, User, VerificationCode)
     now = now or datetime.now(timezone.utc)
     gone = {}
@@ -69,6 +71,8 @@ def sweep(db, now: datetime | None = None) -> dict:
         LoginThrottle.updated_at < now - timedelta(days=LOGIN_COUNTER_DAYS),
         (LoginThrottle.blocked_until.is_(None)) | (LoginThrottle.blocked_until < now),
     ).delete(synchronize_session=False)
+    gone["message_flags"] = db.query(MessageFlag).filter(
+        MessageFlag.created_at < now - timedelta(days=FLAG_DAYS)).delete(synchronize_session=False)
 
     db.commit()
     return gone

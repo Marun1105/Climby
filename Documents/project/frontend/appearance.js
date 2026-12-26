@@ -228,35 +228,9 @@ const Appearance = (() => {
     fadeTimer = setTimeout(() => root.classList.remove('theme-fading'), 450);
   }
 
-  // ---------- the section list: show where you are ----------
-  function trackSections() {
-    const main = document.querySelector('#settingsOverlay .settings-main');
-    const links = Array.from(document.querySelectorAll('[data-settings-jump]'));
-    if (!main || !links.length) return;
-    const update = () => {
-      if (!main.clientHeight) return;
-      const top = main.getBoundingClientRect().top + 40;
-      let current = links[0];
-      links.forEach(l => {
-        const sec = document.getElementById(l.dataset.settingsJump);
-        if (sec && !sec.classList.contains('hidden') && sec.getBoundingClientRect().top <= top) current = l;
-      });
-      // at the very bottom the last visible group is the one being read
-      if (main.scrollTop + main.clientHeight >= main.scrollHeight - 4) {
-        const visible = links.filter(l => { const s = document.getElementById(l.dataset.settingsJump); return s && !s.classList.contains('hidden'); });
-        current = visible[visible.length - 1] || current;
-      }
-      links.forEach(l => l.classList.toggle('active', l === current));
-    };
-    main.addEventListener('scroll', update, { passive: true });
-    window.addEventListener('resize', update);
-    // Hidden, every group measures 0 and the last one "wins": measure again
-    // each time Settings opens.
-    const overlay = document.getElementById('settingsOverlay');
-    new MutationObserver(() => { if (!overlay.classList.contains('hidden')) requestAnimationFrame(update); })
-      .observe(overlay, { attributes: true, attributeFilter: ['class'] });
-    update();
-  }
+  // The section list is marked by settings.js (aria-current), one group at a
+  // time. A scroll-spy here marked a second item too: with a short group on
+  // screen it was always "at the bottom" and lit Help & contact.
 
   function refresh() {
     paintCards();
@@ -291,7 +265,6 @@ const Appearance = (() => {
 
     window.addEventListener('climby:theme-changed', refresh);
     window.addEventListener('climby:lang-changed', () => { buildAutoPickers(); renderPreview(); });
-    trackSections();
     refresh();
   }
 

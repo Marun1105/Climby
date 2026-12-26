@@ -6,6 +6,8 @@
 // live state of the three things a student can switch: whether friends see
 // "studying now", points and days in a row, and the photo.
 //
+// It says who can read your messages, and deletes them all (messages.py).
+//
 // It also lists the people you blocked, with Unblock (GAP-01): a block was
 // final, and there was nowhere to see whom it covered.
 const WhoSees = (() => {
@@ -118,11 +120,35 @@ const WhoSees = (() => {
     });
   }
 
+  // "Delete all my messages" is here and not in the chat, because it also
+  // covers chats that are closed: with someone unfriended or blocked.
+  function drawDelete() {
+    const box = $('whoseesMessages');
+    if (!box) return;
+    box.textContent = '';
+    if (!window.Auth || !Auth.isLoggedIn()) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-secondary';
+    btn.textContent = t('whosees.messagesDelete');
+    box.appendChild(btn);
+    InlineConfirm.wire(btn, btn, t('whosees.messagesSure'), t('whosees.messagesWhy'), async () => {
+      const res = await call('/messages', { method: 'DELETE' }).catch(() => null);
+      if (window.Toast) Toast.show(t(res && res.ok ? 'whosees.messagesGone' : 'crew.error'));
+      if (!res || !res.ok) return;          // the question stays, to try again
+      Messages.wiped();
+      drawDelete();
+      box.querySelector('button').focus();
+    });
+  }
+
   function init() {
     window.addEventListener('climby:settings-opened', refresh);
     window.addEventListener('climby:lang-changed', refresh);
     window.addEventListener('climby:settings-opened', refreshBlocked);
     window.addEventListener('climby:lang-changed', refreshBlocked);
+    window.addEventListener('climby:settings-opened', drawDelete);
+    window.addEventListener('climby:lang-changed', drawDelete);
     const btn = $('whoseesFriendsBtn');
     if (btn) btn.addEventListener('click', () => {
       if (window.AccountUI) AccountUI.close();

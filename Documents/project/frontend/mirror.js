@@ -1,7 +1,7 @@
 // mirror.js — the first screen knows what you did.
 //
-// ClimbAI's home looked the same on day 1 and day 100: four cards and a lot of
-// nothing. This is one line above the cards that changes every day — what you
+// The home screen would look the same on day 1 and day 100. This is the
+// greeting, and one line under it that changes every day — what you
 // did yesterday (or today so far), what is due today, and how many days in a
 // row you have shown up. People finish what already looks started; that is the
 // whole trick, and it costs one request.
@@ -102,8 +102,7 @@ const Mirror = (() => {
 
   let seq = 0;
 
-  // The last few questions, under the cards. Only when the cards are showing —
-  // once the camera or a paper is open, the screen is that, not this.
+  // The last few questions, on the ClimbAI page: a way back into each.
   const RECENT_MAX = 3;
   let recentSeq = 0;
 
@@ -122,13 +121,21 @@ const Mirror = (() => {
     list.textContent = '';
     for (const scan of scans) {
       const li = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'recent-card';
       const q = document.createElement('span');
       q.className = 'recent-asked-q';
       q.textContent = scan.question.length > 110 ? scan.question.slice(0, 107) + '…' : scan.question;
       const when = document.createElement('span');
       when.className = 'recent-asked-when';
       when.textContent = window.History && History.relativeAgo ? History.relativeAgo(scan.created_at) : '';
-      li.append(q, when);
+      btn.append(q, when);
+      // the same as "continue" in Done: the chat opens with this question in it
+      btn.addEventListener('click', () => {
+        if (window.Chat) Chat.startFrom([{ role: 'user', text: scan.question }, { role: 'assistant', text: scan.answer }]);
+      });
+      li.appendChild(btn);
       list.appendChild(li);
     }
     box.classList.toggle('hidden', scans.length === 0);
@@ -137,7 +144,7 @@ const Mirror = (() => {
 
   // What is next on the Route: the few open tasks that are most urgent, the
   // same order the Route itself uses. Tapping one goes there.
-  const NEXT_MAX = 3;
+  const NEXT_MAX = 4;
   let nextSeq = 0;
 
   function urgency(task) {
@@ -154,6 +161,7 @@ const Mirror = (() => {
     let tasks;
     try { tasks = await get('/tasks'); } catch { return null; }
     if (my !== nextSeq) return null;
+    if (window.Home) Home.update({ tasks: tasks || [] });
     const open = (tasks || []).filter(x => !x.done).sort((a, b) => urgency(a) - urgency(b)).slice(0, NEXT_MAX);
     list.textContent = '';
     for (const task of open) {
@@ -188,14 +196,13 @@ const Mirror = (() => {
     return open.length;
   }
 
-  // Both panels empty — a new account, or a guest — and the space under the
-  // cards gets three ways in instead of nothing. Unknown is not empty: a
-  // server that did not answer does not turn a regular into a beginner.
-  function renderHome() {
-    Promise.all([renderRecent(), renderNext()]).then(([recent, next]) => {
-      const start = $('homeStart');
-      if (start) start.classList.toggle('hidden', !(recent === 0 && next === 0));
-    });
+  // The greeting: by first name when there is one, plain for a guest.
+  function renderHello() {
+    const h1 = $('homeHello');
+    if (!h1) return;
+    const user = (window.Auth && Auth.isLoggedIn() && Auth.getUser()) || {};
+    const name = (user.display_name || '').trim().split(/\s+/)[0];
+    h1.textContent = name ? t('home.hello', { name }) : t('home.helloGuest');
   }
 
   async function render() {
@@ -205,8 +212,9 @@ const Mirror = (() => {
     // message. Fetching for a line that is inside a hidden view is a wasted
     // request; the view-shown handler redraws it the moment it matters. The
     // recent list is on the same screen and waits the same way.
-    if (window.Nav && Nav.currentView && Nav.currentView() !== 'tutor') return;
-    renderHome();
+    if (window.Nav && Nav.currentView && Nav.currentView() !== 'home') return;
+    renderHello();
+    renderNext();
     if (!window.Auth || !Auth.isLoggedIn()) { el.classList.add('hidden'); return; }
     const my = ++seq;
     let data;
@@ -222,6 +230,7 @@ const Mirror = (() => {
     if (my !== seq) return;
 
     const events = data.events || [];
+    if (window.Home) Home.update({ events });
     const today = summarise(daysAgo(0), events);
     const yesterday = summarise(daysAgo(1), events);
     const dueToday = data.due_today || 0;
@@ -245,15 +254,19 @@ const Mirror = (() => {
       : streak >= 2 ? t('mirror.streak', { n: streak })
       : total >= 3 ? t('mirror.daysSoFar', { n: total, best })
       : null;
-    if (!sentences.length && !tail) { el.classList.add('hidden'); return; }
+    el.textContent = sentences.join(' ');
+    el.classList.toggle('hidden', !sentences.length);
 
-    el.textContent = '';
-    el.append(sentences.join(' '));
+    // the streak closes the week card
+    const run = $('homeStreak');
+    if (!run) return;
+    run.textContent = '';
+    run.classList.toggle('hidden', !tail);
     if (tail && streak < 2) {
       const span = document.createElement('span');
       span.className = 'mirror-streak';
       span.append(tail);
-      el.append(sentences.length ? ' ' : '', span);
+      run.append(span);
     } else if (tail) {
       const flame = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       flame.setAttribute('class', 'streak-flame');
@@ -266,22 +279,19 @@ const Mirror = (() => {
       const span = document.createElement('span');
       span.className = 'mirror-streak';
       span.append(flame, tail);
-      el.append(sentences.length ? ' ' : '', span);
+      run.append(span);
     }
-    el.classList.remove('hidden');
   }
 
   function init() {
     const all = document.querySelector('#recentAsked .recent-asked-all');
     if (all) all.addEventListener('click', () => { if (window.Nav) Nav.activate('history'); });
-    const chat = $('homeStartChat');
-    if (chat) chat.addEventListener('click', () => { if (window.Chat) Chat.open(); });
-    window.addEventListener('climby:view-shown', e => { if (e.detail.view === 'tutor') render(); });
+    window.addEventListener('climby:view-shown', e => { if (e.detail.view === 'home') render(); if (e.detail.view === 'tutor') renderRecent(); });
     window.addEventListener('climby:auth-changed', render);
     window.addEventListener('climby:lang-changed', render);
     // Something just happened on another screen — a task ticked, a session
     // saved, a question asked. The line should already be true when you return.
-    window.addEventListener('climby:activity', render);
+    window.addEventListener('climby:activity', () => { render(); if (window.Nav && Nav.currentView() === 'tutor') renderRecent(); });
     window.addEventListener('climby:tasks-changed', render);
     window.addEventListener('climby:pref-changed', e => { if (e.detail.key === 'streak' || e.detail.key === 'rest') render(); });
     render();

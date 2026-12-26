@@ -108,7 +108,7 @@ const HomeworkReminders = (() => {
       if (!user || (user.role && user.role !== 'student')) return;
       localStorage.setItem(ASKED, '1');
     } catch { return; }
-    Toast.show(t('hw.offer'), { action: { label: t('hw.offerYes'), onClick: () => setEnabled(true) }, timeout: 12000 });
+    Toast.show(t('hw.offer'), { action: { label: t('hw.offerYes'), onClick: () => setEnabled(true) }, timeout: 12000, offer: true });
   }
 
   function paint() {

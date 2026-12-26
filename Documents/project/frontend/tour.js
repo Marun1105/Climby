@@ -195,7 +195,7 @@ const Tour = (() => {
     document.body.classList.remove('tour-open');
     if (onResize) { window.removeEventListener('resize', onResize); onResize = null; }
     index = -1;
-    if (window.Nav) { Nav.closeSidebar(); Nav.activate('tutor', 'replace'); }
+    if (window.Nav) { Nav.closeSidebar(); Nav.activate(Nav.home(), 'replace'); }
   }
 
   function seen() {
@@ -216,7 +216,7 @@ const Tour = (() => {
     // finished. The offer is made once — after that it lives in Settings.
     try { localStorage.setItem(SEEN_KEY, '1'); } catch { /* it will simply be offered again */ }
     if (window.Toast) {
-      Toast.show(t('tour.offer'), { action: { label: t('tour.offerYes'), onClick: start }, timeout: 15000 });
+      Toast.show(t('tour.offer'), { action: { label: t('tour.offerYes'), onClick: start }, timeout: 15000, offer: true });
     }
   }
 

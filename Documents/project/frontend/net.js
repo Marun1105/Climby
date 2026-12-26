@@ -51,11 +51,23 @@ const Net = (() => {
       else outer.addEventListener('abort', onOuter, { once: true });
     }
     try {
-      return await fetch(url, { ...options, signal: controller.signal });
+      const res = await fetch(url, { ...options, signal: controller.signal });
+      if (!res.ok && window.ServerText) translateErrors(res);
+      return res;
     } finally {
       clearTimeout(timer);
       if (outer) outer.removeEventListener('abort', onOuter);
     }
+  }
+
+  // An error's `detail` reaches the screen in the app's language (servertext.js).
+  function translateErrors(res) {
+    const json = res.json.bind(res);
+    res.json = async () => {
+      const data = await json();
+      if (data && typeof data.detail === 'string') data.detail = ServerText.t(data.detail);
+      return data;
+    };
   }
 
   // Здравната проверка е GET и нищо не променя — може да се вика колкото трябва.

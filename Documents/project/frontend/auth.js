@@ -43,12 +43,26 @@ const Auth = (() => {
 
   // ---------- entry gate (full-screen login/register shown before the app) ----------
 
-  // Someone who has signed in on this computer before knows what Climby is:
-  // they get the sign-in form. Everyone else gets the welcome first.
+  // Everyone signed out gets the opening screen. Where somebody has signed in
+  // before, Log in is the big button there; elsewhere it is Create account.
   const KNOWN_KEY = 'climby-known';
   function isKnown() { try { return localStorage.getItem(KNOWN_KEY) === '1'; } catch { return false; } }
 
   function showEntryGate() { $('entryGate').classList.remove('hidden'); }
+
+  // Opening the gate from inside the app. A button that names a form goes
+  // straight to it; the others get the sign-in menu. A code that is on its way
+  // is never thrown away: that step stays where it was.
+  function openGate(form) {
+    if (!['verify', 'verifyPhone', 'reset', 'role'].includes(current)) {
+      showForm(form || 'welcome');
+      if (form === 'register') loadCommonPasswords();
+    }
+    showEntryGate();
+    // after dialog.js has put focus on the dialog's first button
+    const field = { login: 'loginEmail', register: 'registerUsername' }[current];
+    if (field) setTimeout(() => $(field).focus(), 60);
+  }
 
   function hideEntryGate() {
     const wasOpen = !$('entryGate').classList.contains('hidden');
@@ -152,6 +166,17 @@ const Auth = (() => {
   let pendingPhoneEmail = null;
   let pendingResetEmail = null;
 
+  // Where "Back" leads from each step. The role question has none: it has to be
+  // answered, and there is nothing behind it.
+  const BACK_TO = { login: 'welcome', register: 'welcome', verify: 'register', verifyPhone: 'login', forgot: 'login', reset: 'forgot' };
+  let current = null;
+
+  function orderMenu() {
+    const first = isKnown() ? 'welcomeLogin' : 'welcomeStart';
+    ['welcomeStart', 'welcomeLogin'].forEach(id => $(id).classList.toggle('is-main', id === first));
+    $('welcomeMenu').prepend($(first));
+  }
+
   function showForm(name) {
     // 'role' belongs here even though nothing calls showForm('role'): without it
     // the role screen is only ever closed by answering it, so dismissing the gate
@@ -164,11 +189,12 @@ const Auth = (() => {
     const welcome = name === 'welcome';
     $('welcomePanel').classList.toggle('hidden', !welcome);
     $('entryGateCard').classList.toggle('hidden', welcome);
-    if (welcome && window.Welcome) Welcome.reveal();
-    // Sign-up is kept short: the "why" box and the long security note belong
-    // to the sign-in form. Sign-up has its own one-line promise by the checkbox.
-    $('authIntro').classList.toggle('hidden', name !== 'login');
-    $('authSecurityNote').classList.toggle('hidden', name !== 'login');
+    if (welcome) { orderMenu(); if (window.Welcome) Welcome.reveal(); }
+    // The way past: the welcome has its own, and at the role question the
+    // person is already signed in.
+    $('entrySkip').classList.toggle('hidden', welcome || name === 'role');
+    current = name;
+    $('entryGateBack').classList.toggle('hidden', !BACK_TO[name]);
     clearError();
   }
 
@@ -579,7 +605,7 @@ const Auth = (() => {
     pendingVerifyPassword = null;
     pendingPhoneEmail = null;
     pendingResetEmail = null;
-    showForm('login');
+    showForm('welcome');
   }
 
   function init() {
@@ -603,13 +629,22 @@ const Auth = (() => {
       if (!btn) return;
       const chat = $('chatPanel');
       if (chat && !chat.classList.contains('hidden') && window.Chat && Chat.close) Chat.close();
-      showEntryGate();
+      openGate(btn.dataset.aiSignin);
     });
     renewIfOld();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) renewIfOld(); });
     setInterval(renewIfOld, 6 * 60 * 60 * 1000);   // a window left open for days
 
-    $('entryGateClose').addEventListener('click', skipEntryGate);
+    $('entrySkip').addEventListener('click', skipEntryGate);
+    $('entryGateBack').addEventListener('click', () => { 
+      if (!BACK_TO[current]) return;
+      showForm(BACK_TO[current]);
+      // the button may just have hidden itself: the keyboard goes on from the
+      // first thing on the step it led to
+      const step = current === 'welcome' ? 'welcomeMenu' : `${current}Form`;
+      const next = $(step).querySelector('button, input');
+      if (next) next.focus();
+    });
     // Typing into a field marked invalid takes the mark off it; the message
     // stays until the next attempt.
     $('entryGate').addEventListener('input', e => {
@@ -617,11 +652,11 @@ const Auth = (() => {
         e.target.removeAttribute('aria-invalid');
       }
     });
-    $('checklistLoginBtn').addEventListener('click', showEntryGate);
+    $('checklistLoginBtn').addEventListener('click', () => openGate('login'));
 
     $('showRegister').addEventListener('click', e => { e.preventDefault(); showForm('register'); loadCommonPasswords(); });
     $('showLogin').addEventListener('click', e => { e.preventDefault(); showForm('login'); });
-    $('showForgot').addEventListener('click', e => { e.preventDefault(); showForm('forgot'); });
+    $('showForgot').addEventListener('click', e => { e.preventDefault(); showForm('forgot'); $('forgotEmail').focus(); });
     $('showLoginFromForgot').addEventListener('click', e => { e.preventDefault(); showForm('login'); });
     $('resendCodeLink').addEventListener('click', e => { e.preventDefault(); handleResend(); });
     $('resendPhoneCodeLink').addEventListener('click', e => { e.preventDefault(); handleResendPhoneCode(); });
@@ -636,9 +671,10 @@ const Auth = (() => {
     $('logoutBtn').addEventListener('click', handleLogout);
 
     $('welcomeStart').addEventListener('click', () => { showForm('register'); loadCommonPasswords(); $('registerUsername').focus(); });
-    $('welcomeLogin').addEventListener('click', e => { e.preventDefault(); showForm('login'); $('loginEmail').focus(); });
+    $('welcomeLogin').addEventListener('click', () => { showForm('login'); $('loginEmail').focus(); });
     $('welcomeGuest').addEventListener('click', skipEntryGate);
-    showForm(isKnown() ? 'login' : 'welcome');
+    $('welcomeGoogle').addEventListener('click', startGoogle);
+    showForm('welcome');
 
     _submitOnEnter('loginForm', 'loginBtn');
     // A different account is a fresh start: the emailed code belonged to the last one.
@@ -698,7 +734,7 @@ const Auth = (() => {
     if (!(window.CLIMBY_DESKTOP && window.CLIMBY_DESKTOP.onSignIn)) return;
     fetch(BACKEND + '/auth/providers')
       .then(res => (res.ok ? res.json() : Promise.reject(res.status)))
-      .then(info => { if (info && info.google) block.classList.remove('hidden'); })
+      .then(info => { if (info && info.google) { block.classList.remove('hidden'); $('welcomeGoogle').classList.remove('hidden'); } })
       .catch(() => { /* asleep or unreachable: leave it hidden */ });
   }
 
@@ -744,7 +780,7 @@ const Auth = (() => {
           if (data.is_new) showRoleChoice();
           else hideEntryGate();
         })
-        .catch(() => setError(window.t ? t('auth.googleFailed') : 'Google sign-in did not work.'));
+        .catch(googleFailed);
       return;
     }
 
@@ -756,16 +792,26 @@ const Auth = (() => {
         if (payload.isNew) showRoleChoice();
         else hideEntryGate();
       })
-      .catch(() => setError(window.t ? t('auth.googleFailed') : 'Google sign-in did not work.'));
+      .catch(googleFailed);
+  }
+
+  // The message has its place in the sign-in card, which the menu hides.
+  function googleFailed() {
+    if (current === 'welcome') showForm('login');
+    setError(t('auth.googleFailed'));
   }
 
   function showRoleChoice() {
+    current = 'role';
+    clearError();
+    $('entrySkip').classList.add('hidden');
     ['loginForm', 'registerForm', 'verifyForm'].forEach(id => {
       if ($(id)) $(id).classList.add('hidden');
     });
     if ($('roleForm')) $('roleForm').classList.remove('hidden');
     // the role question lives in the card, which the welcome screen hides
     $('welcomePanel').classList.add('hidden');
+    $('entryGateBack').classList.add('hidden');
     $('entryGateCard').classList.remove('hidden');
     // The gate has to be re-opened, not merely left alone. _setSession fires
     // climby:auth-changed, whose listener sees a signed-in user and closes the
@@ -865,7 +911,7 @@ const Auth = (() => {
     window.dispatchEvent(new CustomEvent('climby:user-updated', { detail: { user } }));
   }
 
-  return { getToken, getUser, getRole, isLoggedIn, logout, init, openEntryGate: showEntryGate, replaceSession, swapToken, updateUser };
+  return { getToken, getUser, getRole, isLoggedIn, logout, init, openEntryGate: openGate, replaceSession, swapToken, updateUser };
 })();
 
 // Модулите се пишат като `const X = (() => {...})()`, а `const` на най-горно ниво

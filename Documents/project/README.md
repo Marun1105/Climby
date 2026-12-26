@@ -111,8 +111,8 @@ paid code-signing certificate; it is not a virus. Click **More info → Run anyw
 
 From then on Climby updates itself: it checks on launch, downloads quietly, and
 asks when to restart. You can sign in with an email address or username. A new
-account confirms its email with a code; a phone number is optional and is
-confirmed by SMS only when you add one. Google sign-in is available too.
+account confirms its email with a code; a phone number is optional and can be
+added or changed in Settings › Account. Google sign-in is available too.
 
 ---
 
@@ -134,7 +134,7 @@ This is an app for young people, so the lines are drawn deliberately and in one 
 - **No trackers, no advertising.** The only things stored in the browser are the
   sign-in and the settings on this device.
 
-A phone number is optional and is confirmed by SMS when added. Passwords are
+A phone number is optional contact information. Passwords are
 stored as one-way hashes, and remote PostgreSQL connections use TLS. Account
 content is not end-to-end encrypted; at-rest protection depends on the database
 provider and is not added by the app itself.
