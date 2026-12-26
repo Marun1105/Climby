@@ -737,7 +737,9 @@ html.settings-open { overflow: hidden; }
   }
   .sidebar.open { transform: translateX(0); visibility: visible; transition-delay: 0s; }
   .sidebar-overlay.hidden { display: none; }
-  .mobile-bar { display: flex; }
+  /* stays on top while the page scrolls: the menu, Back and your points */
+  .mobile-bar { display: flex; position: sticky; top: 0; z-index: 20; box-sizing: border-box; }
+  html { scroll-padding-top: calc(env(safe-area-inset-top) + 84px); }
 }
 @media (min-width: 861px) {
   .sidebar-overlay { display: none !important; }

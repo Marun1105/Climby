@@ -94,6 +94,8 @@
   background: var(--accent); color: var(--on-accent); font: 700 14px var(--font-body);
 }
 .crew-add:hover:not(:disabled) { background: var(--accent-strong); }
+.crew-add.is-quiet { border: 1px solid var(--border); background: transparent; color: var(--text); }
+.crew-add.is-quiet:hover:not(:disabled) { background: var(--nav-hover); }
 .crew-add.is-sent { opacity: 1; background: var(--bg-sunken); color: var(--text-dim); }
 .crew-x { flex: none; width: 40px; height: 40px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--text-dim); }
 .crew-x:hover { background: var(--accent-soft); color: var(--text); }

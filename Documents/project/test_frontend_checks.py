@@ -1670,6 +1670,14 @@ def test_the_friends_layout_is_measured_on_what_holds_the_page():
     assert js.count("new ResizeObserver(") == 1
 
 
+def test_a_request_shows_its_warnings_wherever_it_can_be_accepted():
+    """In the list, and in Find friends when the person found has asked already."""
+    js = _read("crew.js")
+    assert "personRow(p, warningsHtml(p) + requestButtons(p))" in js
+    assert "personRow(p, addBtn(p), p.request === 'incoming' && !nowFriends.has(p.username) ? warningsHtml(p) : '')" in js
+    assert "${action}${after}</div>`" in js
+
+
 def test_points_are_in_the_frame_around_every_page():
     page = _read("index.html")
     frame, views = page.split('<main id="view-home"', 1)
@@ -1677,6 +1685,7 @@ def test_points_are_in_the_frame_around_every_page():
     assert 'class="points' not in views
     css = _read("style.css")
     assert ".main-area > .points { position: fixed;" in css
+    assert ".mobile-bar { display: flex; position: sticky; top: 0;" in css
 
 
 def test_the_climbai_page_carries_its_logo():

@@ -162,10 +162,7 @@ const Crew = (() => {
     const host = $('crewRequests');
     host.classList.toggle('hidden', !data.incoming.length);
     if (!put(host, `<h2 id="crewRequestsTitle" class="crew-h2">${esc(t('crew.wantsYou'))}</h2>
-      <div role="list">${data.incoming.map(p => personRow(p,
-        `${warningsHtml(p)}<span class="crew-pair"><button class="crew-add" type="button" data-key="yes-${esc(p.username)}" data-accept="${esc(p.username)}"${describedBy(p)}>${esc(t('crew.accept'))}</button>
-         <button class="crew-x" type="button" data-key="no-${esc(p.username)}" data-decline="${esc(p.username)}" aria-label="${esc(t('crew.decline'))}" title="${esc(t('crew.decline'))}">${CLOSE}</button>
-         <button class="crew-x crew-flag" type="button" data-key="flag-${esc(p.username)}" data-report="${esc(p.username)}" aria-label="${esc(t('crew.reportAria', { name: p.name }))}" title="${esc(t('crew.report'))}">${FLAG}</button></span>`)).join('')}</div>
+      <div role="list">${data.incoming.map(p => personRow(p, warningsHtml(p) + requestButtons(p))).join('')}</div>
       <p class="crew-card-msg" role="status"></p>`)) return;
     host.querySelectorAll('[data-accept]').forEach(b => b.addEventListener('click', () => answer('accept', b.dataset.accept, b, host)));
     host.querySelectorAll('[data-decline]').forEach(b => b.addEventListener('click', () => answer('decline', b.dataset.decline, b, host)));
@@ -173,6 +170,18 @@ const Crew = (() => {
       const p = data.incoming.find(x => x.username === b.dataset.report);
       if (p) reportPerson(p, 'crew-request', b, host);
     }));
+  }
+
+  // With a warning, yes and no weigh the same: neither is the bright one.
+  function requestButtons(p) {
+    const who = esc(p.username);
+    const no = esc(t('crew.decline'));
+    const warned = !!describedBy(p);
+    return `<span class="crew-pair">
+      <button class="crew-add${warned ? ' is-quiet' : ''}" type="button" data-key="yes-${who}" data-accept="${who}"${describedBy(p)}>${esc(t('crew.accept'))}</button>
+      ${warned ? `<button class="crew-add is-quiet" type="button" data-key="no-${who}" data-decline="${who}">${no}</button>`
+        : `<button class="crew-x" type="button" data-key="no-${who}" data-decline="${who}" aria-label="${no}" title="${no}">${CLOSE}</button>`}
+      <button class="crew-x crew-flag" type="button" data-key="flag-${who}" data-report="${who}" aria-label="${esc(t('crew.reportAria', { name: p.name }))}" title="${esc(t('crew.report'))}">${FLAG}</button></span>`;
   }
 
   // Yes or no to a request. One that did not reach the server must not look done.
