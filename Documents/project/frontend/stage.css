@@ -377,11 +377,6 @@
 
 /* ---------- small repairs that came with the light ---------- */
 .entry-gate { --blue: #c9a8ff; --purple: #c9a8ff; --pink: #c9a8ff; }
-/* Friends fills the window: its headline starts under the two buttons. */
-@media (min-width: 861px) {
-  #view-crew { padding-top: 0; }
-  .crew-hud > .crew-top { padding-top: 64px; }
-}
 /* First-run questions: air between the count and the picture. */
 .onboarding-count { margin-bottom: 18px; line-height: 1.45; }
 /* High contrast stays flat on purpose. */

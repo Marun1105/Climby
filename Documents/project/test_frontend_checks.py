@@ -1652,17 +1652,36 @@ def test_a_failed_fetch_keeps_the_homework_list_on_screen():
     assert "api(" not in draw
 
 
-def test_the_friends_heading_stays_put_and_the_slogan_is_not_live():
+def test_the_friends_heading_stays_put():
     """A11Y-01: the H1 itself rotated every 5.2 s inside aria-live, so screen
     readers announced it forever and the page heading kept changing."""
+    page = _read("index.html").split('id="view-crew"', 1)[1].split("</main>", 1)[0]
+    assert page.count("<h1") == 1 and '<h1 data-i18n="nav.crew">Friends</h1>' in page
+    assert "aria-live" not in page
+    assert "<h1" not in _read("crew.js"), "the script draws under the heading, never the heading"
+
+
+def test_the_friends_layout_is_measured_on_what_holds_the_page():
+    """Measured on the page itself, opening a chat changed the width that had
+    chosen the layout, and the two layouts took turns on every frame."""
     js = _read("crew.js")
-    assert '<h1 class="visually-hidden" data-i18n="nav.crew">' in js
-    assert '<p id="crewHeadline" class="crew-headline"></p>' in js
-    assert 'id="crewHeadline" class="crew-headline" aria-live' not in js
-    start = js.split("function startHeadlines()", 1)[1].split("function stopHeadlines()", 1)[0]
-    assert "if (calm()) return;" in start, "no rotation with reduced motion"
-    assert "if (!headlineHeld)" in start, "held while hovered or keyboard-focused"
-    assert ".visually-hidden" in _read("style.css")
+    assert "const room = $('view-crew').parentElement;" in js
+    assert "room.clientWidth >= WIDE)).observe(room);" in js
+    assert js.count("new ResizeObserver(") == 1
+
+
+def test_points_are_in_the_frame_around_every_page():
+    page = _read("index.html")
+    frame, views = page.split('<main id="view-home"', 1)
+    assert len(re.findall(r'<button class="points hidden"', frame)) == 2, "one for a wide window, one for the phone's bar"
+    assert 'class="points' not in views
+    css = _read("style.css")
+    assert ".main-area > .points { position: fixed;" in css
+
+
+def test_the_climbai_page_carries_its_logo():
+    rule = _read("style.css").split("#view-tutor.view > .page-header h1::before {", 1)[1].split("}", 1)[0]
+    assert "climbai-mark.png" in rule
 
 
 def _ratio(a, b):

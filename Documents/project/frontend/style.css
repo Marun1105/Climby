@@ -379,7 +379,7 @@ body {
 /* Надписът заема остатъка. Знакът на ClimbAI също е <span>, затова се изключва
    изрично — инак се разтяга като надпис и избутва думата надясно, встрани от
    останалите редове. */
-.nav-link > span:not(.nav-badge):not(.nav-ai-mark):not(.msg-count):not(.holds-counter) { flex: 1; min-width: 0; }
+.nav-link > span:not(.nav-badge):not(.nav-ai-mark):not(.msg-count) { flex: 1; min-width: 0; }
 
 .sidebar-spacer { flex: 1; }
 
@@ -3020,6 +3020,13 @@ body.tour-open .sidebar { transition: none; }
 /* 1.0.24 flattened these three into a one-colour silhouette; the star is
    ClimbAI's face and stays in its own colours, at the size it reads at. */
 .nav-ai-mark.climbai-mark.climbai-mark--color { width: 22px; height: 22px; }
+
+/* The ClimbAI page carries its logo in front of its name, in every theme. */
+:root #view-tutor.view > .page-header h1::before {
+  content: ""; display: inline-block; width: 1em; height: 1em; margin: 0 0.24em 0 0; vertical-align: -0.14em;
+  background: url('climbai-mark.png?v=17') center / contain no-repeat;
+  clip-path: none; transform: none; filter: none;
+}
 
 /* ---------- ClimbAI in the corner ---------- */
 .ai-fab {
@@ -5679,39 +5686,44 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
 }
 
 
-/* -- holds, earned anywhere: the counter by Crew, the "+20", the flyers ------ */
-.holds-counter {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 5px;
-  padding: 2px 9px 2px 5px; border-radius: 999px;
-  background: color-mix(in srgb, var(--accent-fg) 14%, transparent);
-  color: var(--text); font: 800 12.5px var(--font-heading); font-variant-numeric: tabular-nums;
-  transition: transform .18s cubic-bezier(.2, 1.6, .4, 1);
+/* -- points, on every page: the counter, the "+20", the stars that fly to it -- */
+.points {
+  flex: none; width: auto; min-height: 40px; box-sizing: border-box;
+  display: inline-flex; align-items: center; gap: 6px; padding: 0 13px 0 10px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--bg-elevated); color: var(--text);
+  font: 700 15px/1 var(--font-body); font-variant-numeric: tabular-nums;
 }
-.holds-counter.hidden { display: none; }
-.holds-counter-dot { width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff8 0 25%, transparent 26%), linear-gradient(135deg, #8b5cf6, #f72585); }
-.holds-counter.is-rolling { color: var(--accent-fg); }
-.holds-counter.is-bump { animation: holds-bump .22s cubic-bezier(.2, 1.6, .4, 1); }
-@keyframes holds-bump { 50% { transform: scale(1.22); } }
+.points.hidden { display: none; }
+.points:hover { border-color: var(--text-dim); }
+.points b { font-weight: inherit; }
+.points-star { width: 18px; height: 18px; flex: none; fill: #f0b43c; }
+.points.is-bump { animation: holds-bump .22s ease; }
+.main-area > .points { position: fixed; z-index: 20; top: 16px; right: 20px; }
+/* a long name on Home stops before the counter */
+@media (min-width: 1240px) { #view-home.view .page-header h1 { padding-right: 90px; } }
+.mobile-bar .points { margin-left: auto; min-height: var(--tap); }
+@media (max-width: 860px) { .main-area > .points { display: none; } }
+@media (min-width: 861px) { .mobile-bar .points { display: none; } }
+@keyframes holds-bump { 50% { transform: scale(1.08); } }
 .holds-plus {
   position: fixed; z-index: 1500; pointer-events: none;
   display: flex; align-items: center; gap: 6px;
-  padding: 6px 14px 6px 8px; border-radius: 999px;
-  background: #fff; color: #1a1238; box-shadow: 0 12px 30px rgba(0,0,0,.3);
-  font: 900 italic 20px var(--font-heading);
+  padding: 6px 14px 6px 10px; border-radius: 999px;
+  background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow-overlay);
+  font: 700 17px var(--font-body);
   transform: translate(-50%, -50%);
-  animation: holds-plus 1.6s cubic-bezier(.2, 1.2, .4, 1) forwards;
+  animation: holds-plus 1.6s ease forwards;
 }
-.holds-plus svg { width: 24px; height: 24px; }
-.holds-plus.is-big { font-size: 26px; background: linear-gradient(135deg, #7c3aed, #ec4899); color: #fff; }
+.holds-plus.is-big { font-size: 21px; }
 @keyframes holds-plus {
   0% { opacity: 0; transform: translate(-50%, -30%) scale(.5); }
   18% { opacity: 1; transform: translate(-50%, -90%) scale(1.15); }
   70% { opacity: 1; transform: translate(-50%, -140%) scale(1); }
   100% { opacity: 0; transform: translate(-50%, -190%) scale(.95); }
 }
-.holds-fly { position: fixed; z-index: 1500; width: 26px; height: 26px; pointer-events: none; filter: drop-shadow(0 4px 8px rgba(0,0,0,.3)); }
+.holds-fly { position: fixed; z-index: 1500; width: 20px; height: 20px; pointer-events: none; }
 .holds-fly svg { width: 100%; height: 100%; display: block; }
-@media (prefers-reduced-motion: reduce) { .holds-plus { animation-duration: 1.2s; } .holds-counter.is-bump { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .holds-plus { animation-duration: 1.2s; } .points.is-bump { animation: none; } }
 
 /* ---------- welcome: the first screen a new person sees ---------- */
 .welcome-title {

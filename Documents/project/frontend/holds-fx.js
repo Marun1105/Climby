@@ -1,9 +1,12 @@
-// holds-fx.js — the feel of earning holds, everywhere in the app.
+// holds-fx.js: points (called holds in the code), everywhere in the app.
+//
+// The counter is in the frame around every page: top right, and in the bar at
+// the top on a phone. Pressing it says how points are earned (crew.js).
 //
 // Holds are earned where the studying happens — a tick in Homework, a step
 // solved with ClimbAI, a focus session — not on the Crew screen. So the
-// celebration happens there too: a "+20" pops where you clicked, holds fly to
-// the counter beside Crew in the menu, the counter rolls up number by number,
+// celebration happens there too: a "+20" pops where you clicked, stars fly to
+// the counter, the counter rolls up number by number,
 // and each hold lands with a clink a little higher than the last. A big win
 // ends with a short fanfare.
 //
@@ -17,9 +20,8 @@ const HoldsFx = (() => {
   const $ = id => document.getElementById(id);
   const t = (k, v) => (window.t ? window.t(k, v) : k);
   const BACKEND = window.CLIMBY_BACKEND;
-  const SEEN = 'climby-holds-seen:';       // shared with crew.js: one "last shown" per account
+  const SEEN = 'climby-holds-seen:';       // the total last shown, per account
   const SOUND_KEY = 'climby-sounds';
-  const COLORS = ['#ff5a5f', '#ffb703', '#2ec4b6', '#8b5cf6', '#3a86ff', '#f72585', '#06d6a0'];
 
   const calm = () => {
     const m = document.documentElement.getAttribute('data-motion');
@@ -71,38 +73,28 @@ const HoldsFx = (() => {
   function loadSeen() { try { const o = owner(); const v = o && localStorage.getItem(SEEN + o); return v == null ? null : Number(v); } catch { return null; } }
   function saveSeen(n) { try { const o = owner(); if (o) localStorage.setItem(SEEN + o, String(n)); } catch { /* shown again */ } }
 
-  function counterEl() {
-    let el = $('holdsCounter');
-    if (el) return el;
-    const link = document.querySelector('.nav-link[data-view="crew"]');
-    if (!link) return null;
-    el = document.createElement('span');
-    el.id = 'holdsCounter';
-    el.className = 'holds-counter hidden';
-    el.setAttribute('aria-live', 'polite');
-    el.innerHTML = '<i class="holds-counter-dot" aria-hidden="true"></i><b>0</b>';
-    link.appendChild(el);
-    return el;
-  }
+  // one in the frame of a wide window, one in the bar of a phone
+  const counters = () => [...document.querySelectorAll('.points')];
+  const counterEl = () => counters().find(el => el.getClientRects().length) || null;
 
   const fmt = n => Number(n).toLocaleString(window.I18n && I18n.get() === 'bg' ? 'bg-BG' : 'en-GB');
 
   function paint(n) {
-    const el = counterEl();
-    if (!el) return;
     shown = n;
-    el.querySelector('b').textContent = fmt(n);
-    el.classList.toggle('hidden', !(window.Auth && Auth.isLoggedIn()));
-    el.setAttribute('aria-label', t('holds.counterAria', { n }));
+    const on = !!(window.Auth && Auth.isLoggedIn()) && (Auth.getRole() || 'student') === 'student';
+    counters().forEach(el => {
+      el.querySelector('b').textContent = fmt(n);
+      el.classList.toggle('hidden', !on);
+      el.setAttribute('aria-label', t('holds.counterAria', { n: fmt(n) }));
+    });
   }
 
   // The number rolls up rather than jumping: fast at first, slowing at the end.
   let rolling = 0;
   function roll(to, ms = 1100) {
     const el = counterEl();
-    if (!el) return;
     const from = shown;
-    if (calm() || to <= from) { paint(to); return; }
+    if (!el || calm() || to <= from) { paint(to); return; }
     const run = ++rolling;
     const t0 = performance.now();
     let last = from;
@@ -121,6 +113,7 @@ const HoldsFx = (() => {
   }
 
   // ---------------------------------------------------------------- the pop
+  const STAR = '<svg class="points-star" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.8 2.8 5.9 6.4.8-4.7 4.4 1.2 6.4-5.7-3.1-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg>';
   let lastPoint = null;  // where the person last clicked: that is where it happened
   document.addEventListener('pointerdown', e => { lastPoint = { x: e.clientX, y: e.clientY, at: Date.now() }; }, true);
 
@@ -133,31 +126,21 @@ const HoldsFx = (() => {
     return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
   }
 
-  function holdSvg(i) {
-    const shapes = [
-      'M16 3c6 0 12 4 13 10 1 7-4 15-12 16-8 1-14-4-14-11C3 10 9 3 16 3z',
-      'M6 9c3-5 11-7 17-4s7 11 4 16-10 9-16 6S3 14 6 9z',
-      'M16 2c5 1 9 5 11 10s1 12-5 15-14 2-17-4S7 3 16 2z',
-    ];
-    return `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="${shapes[i % 3]}" fill="${COLORS[i % COLORS.length]}"/>
-      <circle cx="12" cy="11" r="3" fill="rgba(255,255,255,.45)"/></svg>`;
-  }
-
-  // "+n" where it happened, holds flying to the counter, the counter rolling.
+  // "+n" where it happened, stars flying to the counter, the counter rolling.
   function celebrate(n, anchor, target) {
     if (!(n > 0)) return;
     const p = from(anchor);
     const big = n >= 20;
     const plus = document.createElement('div');
     plus.className = 'holds-plus' + (big ? ' is-big' : '');
-    plus.innerHTML = `${holdSvg(3)}<b>+${fmt(n)}</b>`;
+    plus.innerHTML = `${STAR}<b>+${fmt(n)}</b>`;
     plus.style.left = p.x + 'px';
     plus.style.top = p.y + 'px';
     document.body.appendChild(plus);
     setTimeout(() => plus.remove(), 1700);
 
     const counter = counterEl();
-    const end = counter && !counter.classList.contains('hidden') && counter.offsetParent ? counter.getBoundingClientRect() : null;
+    const end = counter ? counter.getBoundingClientRect() : null;
     const flyers = calm() || !end ? 0 : Math.min(10, Math.max(3, Math.round(n / 5)));
     if (!flyers) {
       clink(0);
@@ -171,7 +154,7 @@ const HoldsFx = (() => {
     for (let i = 0; i < flyers; i++) {
       const el = document.createElement('div');
       el.className = 'holds-fly';
-      el.innerHTML = holdSvg(i);
+      el.innerHTML = STAR;
       el.style.left = p.x + 'px';
       el.style.top = p.y + 'px';
       document.body.appendChild(el);
@@ -206,7 +189,7 @@ const HoldsFx = (() => {
         const before = known === null ? loadSeen() : known;
         known = total;
         saveSeen(total);
-        if (before === null || opts.silent) { if (shown !== total) paint(total); return; }
+        if (before === null || opts.silent) { paint(total); return; }
         const gained = total - before - ahead;
         ahead = Math.max(0, ahead - Math.max(0, total - before));
         if (gained > 0) celebrate(gained, opts.anchor, total);
@@ -236,8 +219,14 @@ const HoldsFx = (() => {
   }, 5000);
 
   function init() {
-    sync({ silent: true });
-    window.addEventListener('climby:auth-changed', () => { known = null; ahead = 0; sync({ silent: true }); });
+    counters().forEach(el => {
+      el.insertAdjacentHTML('afterbegin', STAR);
+      el.addEventListener('click', () => Crew.openPoints(fmt(shown)));
+    });
+    // the last total is there at once, also without a connection; then the real one
+    const start = () => { known = null; ahead = 0; paint(loadSeen() || 0); sync({ silent: true }); };
+    start();
+    window.addEventListener('climby:auth-changed', start);
     window.addEventListener('climby:lang-changed', () => paint(shown));
     // the moments that may have earned something
     ['climby:activity', 'climby:tasks-changed', 'climby:holds-maybe'].forEach(ev =>
@@ -253,7 +242,7 @@ const HoldsFx = (() => {
   }
 
   document.addEventListener('DOMContentLoaded', init);
-  return { sync, celebrate, clink, fanfare, roll, soundOn, markSeen: n => { known = n; saveSeen(n); paint(n); } };
+  return { sync, celebrate, clink, fanfare, roll, soundOn };
 })();
 
 window.HoldsFx = HoldsFx;
