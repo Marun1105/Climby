@@ -174,14 +174,13 @@ const Crew = (() => {
 
   // With a warning, yes and no weigh the same: neither is the bright one.
   function requestButtons(p) {
-    const who = esc(p.username);
     const no = esc(t('crew.decline'));
     const warned = !!describedBy(p);
     return `<span class="crew-pair">
-      <button class="crew-add${warned ? ' is-quiet' : ''}" type="button" data-key="yes-${who}" data-accept="${who}"${describedBy(p)}>${esc(t('crew.accept'))}</button>
-      ${warned ? `<button class="crew-add is-quiet" type="button" data-key="no-${who}" data-decline="${who}">${no}</button>`
-        : `<button class="crew-x" type="button" data-key="no-${who}" data-decline="${who}" aria-label="${no}" title="${no}">${CLOSE}</button>`}
-      <button class="crew-x crew-flag" type="button" data-key="flag-${who}" data-report="${who}" aria-label="${esc(t('crew.reportAria', { name: p.name }))}" title="${esc(t('crew.report'))}">${FLAG}</button></span>`;
+      <button class="crew-add${warned ? ' is-quiet' : ''}" type="button" data-key="yes-${esc(p.username)}" data-accept="${esc(p.username)}"${describedBy(p)}>${esc(t('crew.accept'))}</button>
+      ${warned ? `<button class="crew-add is-quiet" type="button" data-key="no-${esc(p.username)}" data-decline="${esc(p.username)}">${no}</button>`
+        : `<button class="crew-x" type="button" data-key="no-${esc(p.username)}" data-decline="${esc(p.username)}" aria-label="${no}" title="${no}">${CLOSE}</button>`}
+      <button class="crew-x crew-flag" type="button" data-key="flag-${esc(p.username)}" data-report="${esc(p.username)}" aria-label="${esc(t('crew.reportAria', { name: p.name }))}" title="${esc(t('crew.report'))}">${FLAG}</button></span>`;
   }
 
   // Yes or no to a request. One that did not reach the server must not look done.
