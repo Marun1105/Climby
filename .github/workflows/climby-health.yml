@@ -58,9 +58,13 @@ jobs:
           # спираш да го гледаш, което е по-лошо от никакъв наблюдател.
           for i in 1 2 3; do
             echo "--- опит $i ---"
-            code=$(curl -s -o body.txt -w '%{http_code}' --max-time 90 "$URL" || echo 000)
+            # When nothing answers, curl writes no body.txt. The shell stops at the
+            # first failing command, so a bare `cat` of the missing file ended the
+            # whole check on try 1: a sleeping server never got its other two.
+            : > body.txt
+            code=$(curl -s -o body.txt -w '%{http_code}' --max-time 90 "$URL" || true)
             echo "HTTP $code"
-            cat body.txt 2>/dev/null; echo
+            cat body.txt; echo
 
             if [ "$code" = "200" ] && grep -q '"db"[[:space:]]*:[[:space:]]*"ok"' body.txt; then
               echo "✅ сървърът и базата отговарят"
@@ -69,12 +73,14 @@ jobs:
 
             # 503 значи "процесът е жив, базата не е" — това няма да се оправи
             # от чакане. Няма смисъл да опитваме пак.
-            if [ "$code" = "503" ]; then
+            # Only when Climby itself says so: Render can answer 503 on its own,
+            # with an empty page, and that one is worth another try.
+            if [ "$code" = "503" ] && grep -q '"db"' body.txt; then
               echo "❌ базата не отговаря (сървърът е жив)"
               exit 1
             fi
 
-            [ "$i" -lt 3 ] && sleep 30
+            if [ "$i" -lt 3 ]; then sleep 30; fi
           done
 
           echo "❌ сървърът не отговори след три опита"
@@ -131,13 +137,13 @@ jobs:
           # deploy-backend.yml наблюдава. Подаване в docs или frontend не тръгва
           # към Render, така че не трябва да отлага проверката — иначе при равномерна
           # работа по хранилището тя не се случва никога.
-          LAST=$(git log -1 --format=%ct -- \
-                   "Documents/project" \
-                   ":(exclude)Documents/project/frontend" \
-                   ":(exclude)Documents/project/site" \
-                   ":(exclude)Documents/project/docs" \
-                   ":(exclude)Documents/project/desktop" \
-                   ":(exclude)Documents/project/*.md" 2>/dev/null || true)
+          SERVER_FILES=("Documents/project"
+                        ":(exclude)Documents/project/frontend"
+                        ":(exclude)Documents/project/site"
+                        ":(exclude)Documents/project/docs"
+                        ":(exclude)Documents/project/desktop"
+                        ":(exclude)Documents/project/*.md")
+          LAST=$(git log -1 --format=%ct -- "${SERVER_FILES[@]}" 2>/dev/null || true)
           if [ -n "$LAST" ]; then
             AGE=$(( $(date +%s) - LAST ))
             if [ "$AGE" -lt 1800 ]; then
@@ -167,6 +173,15 @@ jobs:
 
           if [ "$WANT" = "$GOT" ]; then
             echo "✅ сървърът върви с кода от main"
+            exit 0
+          fi
+
+          # A merge that only touches the app's screens, the site, the desktop
+          # app or the docs deploys nothing, so the server rightly stays on an
+          # older commit. It is behind only if one of its own files changed. A
+          # commit main has never heard of makes git fail, and that is an alarm.
+          if git diff --quiet "$GOT" "$WANT" -- "${SERVER_FILES[@]}"; then
+            echo "✅ по-стар commit, но файловете на сървъра са същите като в main"
             exit 0
           fi
 
