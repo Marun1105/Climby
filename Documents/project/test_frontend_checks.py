@@ -2024,6 +2024,15 @@ def test_every_reason_a_message_is_held_back_is_explained(i18n):
         assert {f"msg.held.{c}" for c in held} <= _dict_keys(i18n, lang)
 
 
+def test_the_pressed_day_stays_pointed_at():
+    """The list draws twice on the way in; a mark made on the first drawing
+    only lived for 15 ms. It goes when another page opens."""
+    js = _read("checklist.js")
+    point = js[js.index("function pointAtDay"):js.index("function restoreFocus")]
+    assert "dayToShow = null" not in point and "scrollToDay = false" in point
+    assert "else dayToShow = null;" in js[js.index("addEventListener('climby:view-shown'"):]
+
+
 def test_every_animation_that_is_used_exists():
     """The "aurora" background asked for an animation and a layer nobody drew
     any more, so the choice in Settings did nothing."""

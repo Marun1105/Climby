@@ -3747,6 +3747,8 @@ body.is-dragging-file #view-tutor:not(.hidden) .entry-paste-hint { color: var(--
 .has-eye { position: relative; }
 /* the wrapper the script makes when a field has none of its own */
 .eye-wrap { display: block; width: 100%; }
+/* no field, no eye: an account without a password types a word instead */
+.eye-wrap:has(> input.hidden) { display: none; }
 .has-eye input[type="password"], .has-eye input[type="text"] { padding-right: 44px; }
 .password-eye {
   position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
@@ -5591,6 +5593,7 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
 
 /* -- Done & dusted: chats to open again ----------------------------------- */
 .history-chats { margin-bottom: 8px; }
+.history-chats .history-section-title { margin-bottom: 10px; }
 .history-chat-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-bottom: 18px; }
 .history-chat {
   display: flex; align-items: center; gap: 12px; text-align: left; min-width: 0;
@@ -5852,6 +5855,8 @@ html[data-reading="easy"] .answer > p, html[data-reading="easy"] .answer > ul,
 html[data-reading="easy"] .answer > ol, html[data-reading="easy"] .read-body > p,
 html[data-reading="easy"] .chat-msg p { max-width: 58ch; }
 .answer em, .chat-msg em { font-style: normal; font-weight: 600; }
+/* step numbers belong inside the card, not on its border */
+:is(.scan-answer, .chat-msg) :is(ol, ul):not([class]) { padding-left: 1.6em; }
 
 .ai-note { width: 100%; margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-faint); }
 

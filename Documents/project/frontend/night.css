@@ -167,6 +167,11 @@
 /* a deadline that is close is amber, one that has passed is coral */
 :root[data-palette="midnight"] .main-area .task:has(.deadline.soon) { box-shadow: inset 4px 0 0 var(--paper-amber); }
 :root[data-palette="midnight"] .main-area .task:has(.deadline.overdue) { box-shadow: inset 4px 0 0 var(--paper-coral); }
+/* The day pressed in "The next 7 days" points at its tasks. An outline, because
+   the panels and the deadline bars above already own border and shadow. */
+:root[data-palette="midnight"] .main-area .task.is-pointed { outline: 3px solid var(--paper-sky); outline-offset: 2px; }
+/* the past paper that is open keeps its moving ClimbAI edge */
+:root[data-palette="midnight"] .main-area .paper-card.is-active { border-color: transparent; box-shadow: inset 0 1px 0 var(--edge-light), 0 14px 40px -12px var(--ai-glow); }
 :root[data-palette="midnight"] .deadline.soon { color: var(--paper-amber); border-color: color-mix(in srgb, var(--paper-amber) 60%, transparent); }
 :root[data-palette="midnight"] .deadline.overdue { color: var(--ink); background: var(--paper-coral); border-color: var(--paper-coral); }
 
@@ -192,11 +197,15 @@
 :root[data-palette="midnight"] .focus-ring::after { background: linear-gradient(118deg, var(--paper-leaf) 56%, #35a56a 56.5%); opacity: 1; }
 
 :root[data-palette="midnight"] .stat-value { color: var(--sheet); }
+:root[data-palette="midnight"] .age-gate:not(.is-done) .age-gate-icon svg { color: var(--ink); }
+/* What deletes for good is red, and nothing like the coral of the main buttons. */
+:root[data-palette="midnight"] :is(.btn-danger, .btn-danger-outline:hover),
+:root[data-palette="midnight"] #settingsOverlay :is(.btn-danger, .btn-danger-outline:hover) { background: #d1242f; border-color: #d1242f; color: #fff; }
 /* the card in Settings that stands for this theme shows its paper too */
-[data-palette="midnight"] .tc-acc { background: linear-gradient(90deg, var(--paper-pink) 18%, var(--paper-coral) 18% 82%, var(--paper-amber) 82%); }
-[data-palette="midnight"] .tc-side i:nth-child(2) { background: var(--paper-sky); }
-[data-palette="midnight"] .tc-side i:nth-child(3) { background: var(--paper-leaf); }
-[data-palette="midnight"] .tc-side i:nth-child(4) { background: var(--paper-amber); }
+.tc-art[data-palette="midnight"] .tc-acc { background: linear-gradient(90deg, var(--paper-pink) 18%, var(--paper-coral) 18% 82%, var(--paper-amber) 82%); }
+.tc-art[data-palette="midnight"] .tc-side i:nth-child(2) { background: var(--paper-sky); }
+.tc-art[data-palette="midnight"] .tc-side i:nth-child(3) { background: var(--paper-leaf); }
+.tc-art[data-palette="midnight"] .tc-side i:nth-child(4) { background: var(--paper-amber); }
 
 /* ---------- what opens over the page ---------- */
 /* the edge of the same stack of paper as on the sign-in card */

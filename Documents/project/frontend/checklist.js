@@ -497,9 +497,14 @@ const Checklist = (() => {
   }
 
   // From a day on Home: open Homework at what is due then, and mark it.
+  // The day stays pointed at until another page opens: the list is drawn more
+  // than once on the way in, and a mark set on the first drawing only is gone
+  // before anyone sees it. The scroll happens once.
   let dayToShow = null;
+  let scrollToDay = false;
   function showDay(day) {
     dayToShow = day;
+    scrollToDay = true;
     // a subject filter left on could hide exactly these tasks
     if (subjectFilter && window.Subjects) Subjects.clear();
     if (window.Nav) Nav.activate('checklist');
@@ -508,9 +513,8 @@ const Checklist = (() => {
     if (!dayToShow || (window.Nav && Nav.currentView() !== 'checklist')) return;
     const ids = new Set(tasks.filter(x => x.deadline === dayToShow).map(x => String(x.id)));
     const rows = [...list.children].filter(li => ids.has(li.dataset.id));
-    dayToShow = null;
     rows.forEach(li => li.classList.add('is-pointed'));
-    if (rows[0]) rows[0].scrollIntoView({ block: 'center' });
+    if (scrollToDay && rows[0]) { scrollToDay = false; rows[0].scrollIntoView({ block: 'center' }); }
   }
 
   function restoreFocus(list) {
@@ -580,6 +584,7 @@ const Checklist = (() => {
     window.addEventListener('climby:auth-changed', updateGate);
     window.addEventListener('climby:view-shown', e => {
       if (e.detail.view === 'checklist') updateGate();
+      else dayToShow = null;
     });
     window.addEventListener('climby:subject-filter-changed', e => {
       subjectFilter = e.detail.subject;
