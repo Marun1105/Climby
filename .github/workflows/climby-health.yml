@@ -104,10 +104,11 @@ jobs:
           echo "❌ $CONFIG. Render → Environment → set it, then restart the service."
           exit 1
 
-      - name: The day's numbers (private)
-        # /healthz is public and shows health only (SEC-21). Spend, sign-ups and
-        # mail delivery come from /admin/stats with ADMIN_STATS_KEY, the same
-        # value as on Render. Without the secret this step just says so.
+      - name: Are emails going out
+        # Mail delivery is in /admin/stats, behind ADMIN_STATS_KEY (the same
+        # value as on Render). Without the secret this step just says so.
+        # The answer also holds spend and sign-ups (SEC-21) and is never printed:
+        # the repository is public, and so is this log.
         env:
           ADMIN_STATS_KEY: ${{ secrets.ADMIN_STATS_KEY }}
         run: |
@@ -122,9 +123,10 @@ jobs:
             echo "⚠️ /admin/stats answered $code: is ADMIN_STATS_KEY the same on Render and GitHub?"
             exit 0
           fi
-          python3 -m json.tool stats.json
           if grep -q '"email"[[:space:]]*:[[:space:]]*"failing"' stats.json; then
             echo "::warning::Email delivery is failing (see Render logs)."
+          else
+            echo "✅ no failed emails"
           fi
 
       - name: А върви ли вътре това, което е в main
