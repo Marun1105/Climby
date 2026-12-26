@@ -155,6 +155,7 @@ const Theme = (() => {
     el.setAttribute('data-theme', palette.base);
     el.setAttribute('data-palette', palette.id);
     Object.keys(LOOK_VALUES).forEach(k => el.setAttribute('data-' + (k === 'ai' ? 'aicolor' : k), look[k]));
+    el.toggleAttribute('data-own-accent', !!look.accent);   // night.css: a chosen colour wins over the paper
     ACCENT_PROPS.forEach(p => el.style.removeProperty(p));
     if (look.accent) {
       const vars = accentVars(look.accent, palette.base);

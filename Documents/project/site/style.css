@@ -1,17 +1,25 @@
-/* Climby public pages: charcoal surfaces, violet actions, lavender detail. */
+/* Climby public pages: the app's own night and coloured paper (frontend/stage.css, night.css). */
 
 :root {
-  --night: #0b0911;
-  --day: #100d17;
-  --paper: #191522;
-  --ink: #f7f3fc;
-  --soft: #c1b7d1;
+  --night: #0a0618;
+  --day: #0a0618;
+  --paper: #180f33;
+  --ink: #f7f4ff;
+  --soft: #c3b9dc;
   --line: rgba(222, 207, 250, 0.16);
   --violet: #7c3aed;
   --violet-bright: #c4a7ff;
   --violet-ink: #d4bdff;
   --violet-hover: #6d28d9;
   --focus: #e0ceff;
+  /* the paper, always written on in dark ink */
+  --on-paper: #1b0c30;
+  --pink: #ff6fb0;
+  --coral: #ff8a5c;
+  --amber: #ffc24a;
+  --leaf: #56d68f;
+  --sky: #45cdf5;
+  --violet-paper: #a78bfa;
   --display: "Manrope", "Inter", system-ui, sans-serif;
   --text: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --measure: 66ch;
@@ -45,16 +53,34 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline
   position: relative;
   overflow: hidden;
 }
-/* The aurora from the app, one wash, low and to the right, so the sentence
-   sits in front of something rather than on a flat slab. */
+/* The light of the opening screen: violet behind the bird, with the corners in
+   other colours. */
 .hero::before {
   content: "";
-  position: absolute; inset: auto -20% -40% 30%;
-  height: 90%;
-  background: radial-gradient(60% 60% at 60% 60%, rgba(124, 58, 237, .45), transparent 70%);
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(48vw 90% at 76% 34%, rgba(124, 58, 237, .6), transparent 72%),
+    radial-gradient(40vw 70% at 104% 108%, rgba(244, 98, 58, .36), transparent 72%),
+    radial-gradient(46vw 60% at 60% 118%, rgba(217, 70, 239, .28), transparent 72%),
+    radial-gradient(44vw 80% at 0% 112%, rgba(37, 99, 235, .4), transparent 72%),
+    radial-gradient(36vw 60% at 6% -14%, rgba(14, 159, 184, .36), transparent 72%);
   pointer-events: none;
 }
 .hero > .wrap { position: relative; }
+
+/* The bird from the app's opening. It is on black, so "screen" leaves only the
+   paper; "color" dyes it and keeps the folds. */
+.bird {
+  position: absolute; right: -2rem; top: 50%; translate: 0 -46%;
+  width: min(48vw, 640px); aspect-ratio: 1;
+  mix-blend-mode: screen; pointer-events: none;
+  clip-path: inset(2%); filter: brightness(1.55) contrast(1.06);
+}
+.bird video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.bird::after {
+  content: ""; position: absolute; inset: 0; mix-blend-mode: color;
+  background: conic-gradient(from 250deg at 50% 54%, #ff4f9a, #ff7a45 14%, #ffb42e 30%, #41cf86 46%, #2bb8f0 60%, #8b5cf6 78%, #ff4f9a);
+}
 
 .brand {
   display: flex; align-items: center; gap: .8rem;
@@ -72,16 +98,18 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline
 }
 
 .hero h1 {
-  font: 500 clamp(2.4rem, 7vw, 5.4rem)/1.02 var(--display);
+  position: relative;
+  font: 800 clamp(2.5rem, 6vw, 4.9rem)/1.02 var(--display);
   letter-spacing: -.035em;
   margin: 4.5rem 0 1.4rem;
-  max-width: 16ch;
+  max-width: 11ch;
   text-wrap: balance;
 }
 .hero p.lede {
   font-size: clamp(1.1rem, 1.5vw, 1.3rem);
+  position: relative;
   color: #d8cce9;
-  max-width: 46ch;
+  max-width: 40ch;
   margin: 0 0 2.4rem;
 }
 
@@ -89,16 +117,25 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline
 
 .button {
   display: inline-flex; align-items: center; gap: .6rem;
-  background: var(--violet); color: #fff;
-  font: 600 1.05rem/1 var(--text);
-  padding: 1rem 1.5rem;
-  border-radius: 999px;
+  position: relative;
+  background:
+    linear-gradient(112deg, var(--pink) 3.2rem, transparent calc(3.2rem + 1px)),
+    linear-gradient(68deg, transparent calc(100% - 2rem), var(--amber) calc(100% - 2rem + 1px)),
+    var(--coral);
+  color: var(--on-paper);
+  font: 750 1.1rem/1 var(--text);
+  padding: 1.25rem 3.2rem 1.25rem 1.25rem;
+  border-radius: 12px;
+  box-shadow: 0 20px 54px -18px rgba(255, 122, 80, .75);
   text-decoration: none;
   border: 0;
+  transition: transform .16s ease;
 }
-.button:hover { background: var(--violet-hover); }
+.button svg { margin-right: 1.3rem; }
+.button:hover { color: var(--on-paper); transform: translateY(-3px) rotate(-.5deg); }
+@media (prefers-reduced-motion: reduce) { .button { transition: none; } .button:hover { transform: none; } }
 .button svg { width: 18px; height: 18px; }
-.actions .quiet { color: #d8cce9; font-size: .95rem; }
+.actions .quiet { position: relative; color: #d8cce9; font-size: .95rem; }
 .actions .quiet a { color: var(--ink); }
 
 /* ---------- sections ---------- */
@@ -107,7 +144,7 @@ section { padding: 4.5rem 0; }
 section + section { border-top: 1px solid var(--line); }
 
 h2 {
-  font: 500 clamp(1.6rem, 3vw, 2.2rem)/1.15 var(--display);
+  font: 750 clamp(1.7rem, 3vw, 2.4rem)/1.15 var(--display);
   letter-spacing: -.025em;
   margin: 0 0 1.2rem;
   max-width: 30ch;
@@ -118,7 +155,9 @@ p:last-child { margin-bottom: 0; }
 
 /* The three ways in — a list, because it is one, not three cards. */
 .ways { list-style: none; padding: 0; margin: 1.5rem 0 0; display: grid; gap: 1.4rem; max-width: var(--measure); }
-.ways li { padding-left: 1.4rem; border-left: 3px solid var(--violet); }
+.ways li { padding-left: 1.4rem; border-left: 5px solid var(--sky); }
+.ways li:nth-child(2) { border-color: var(--pink); }
+.ways li:nth-child(3) { border-color: var(--amber); }
 .ways strong { font-family: var(--display); font-weight: 600; letter-spacing: -.01em; }
 
 .shot {
@@ -134,7 +173,13 @@ p:last-child { margin-bottom: 0; }
 
 /* ---------- the promise ----------
    Set large. This is what a parent is actually deciding on. */
-.promise { background: var(--paper); }
+.promise { background: var(--paper); position: relative; }
+/* the edge of the stack of paper, as on the sign-in card */
+.promise::before, .topbar::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 8px;
+  background: linear-gradient(115deg, var(--pink) 18%, var(--coral) 18.1% 36%, var(--amber) 36.1% 52%, var(--leaf) 52.1% 67%, var(--sky) 67.1% 84%, var(--violet-paper) 84.1%);
+}
+section.promise { border-top: 0; }
 .promise ol {
   list-style: none; padding: 0; margin: 1.5rem 0 0;
   display: grid; gap: 1.6rem;
@@ -161,9 +206,10 @@ p:last-child { margin-bottom: 0; }
   content: counter(step);
   font: 600 1rem/2.2rem var(--display);
   width: 2.2rem; height: 2.2rem; text-align: center;
-  border-radius: 50%;
-  background: var(--violet); color: #fff;
+  border-radius: 9px;
+  background: linear-gradient(118deg, var(--violet-paper) 58%, #8068c4 58.5%); color: var(--on-paper);
 }
+.steps li:nth-child(2)::before { background: linear-gradient(118deg, var(--leaf) 58%, #46ab74 58.5%); }
 
 /* The warning, drawn: a parent should recognise it before they see it. */
 .warn {
@@ -199,17 +245,20 @@ footer a { color: var(--violet-ink); }
 /* ---------- privacy page ---------- */
 
 .doc { padding: 3rem 0 4rem; }
-.doc h1 { font: 500 clamp(2rem, 5vw, 3rem)/1.1 var(--display); letter-spacing: -.03em; margin: 0 0 .5rem; }
+.doc h1 { font: 800 clamp(2rem, 5vw, 3rem)/1.1 var(--display); letter-spacing: -.03em; margin: 0 0 .5rem; }
 .doc .date { color: var(--soft); margin-bottom: 2.5rem; }
 .doc h2 { font-size: 1.35rem; margin-top: 2.6rem; }
 .doc ul { padding-left: 1.2rem; }
 .doc li { margin-bottom: .4rem; }
-.topbar { padding: 1.2rem 0; border-bottom: 1px solid var(--line); background: var(--paper); }
+.topbar { position: relative; padding: 1.7rem 0 1.2rem; border-bottom: 1px solid var(--line); background: var(--paper); }
 .topbar .brand { color: var(--ink); }
 
+@media (max-width: 56rem) {
+  .bird { position: relative; right: auto; top: auto; translate: none; width: min(78vw, 340px); margin: -.5rem auto -3.5rem; }
+  .hero h1 { margin-top: 0; }
+}
 @media (max-width: 40rem) {
   .hero { padding-bottom: 3.5rem; }
-  .hero h1 { margin-top: 3rem; }
   section { padding: 3.2rem 0; }
 }
 

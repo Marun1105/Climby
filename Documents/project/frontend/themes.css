@@ -15,11 +15,48 @@
  * Settings carry the same attributes, which is how they show a palette without
  * applying it.
  *
- * midnight and daylight have no block: they are the original Climby dark and
- * light themes, exactly as style.css defines them.
+ * daylight has no block: it is the original light theme, exactly as style.css
+ * defines it. midnight is the night of the opening screen (stage.css); what its
+ * pages look like beyond the colours is in night.css.
  */
 
 /* ---------- palettes ---------- */
+[data-palette="midnight"] {
+  --bg: #0a0618;
+  --bg-elevated: #180f33;
+  --bg-sunken: #070412;
+  --border: rgba(196, 181, 253, 0.18);
+  --edge-light: rgba(255, 255, 255, 0.08);
+  --text: #f7f4ff;
+  --text-dim: #c3b9dc;
+  --text-faint: #a99fc6;
+  --accent: #8b4df0;
+  --accent-strong: #9a63f4;
+  --accent-fg: #c9a8ff;
+  --accent-soft: rgba(139, 77, 240, 0.2);
+  --blue: #c9a8ff;
+  --blue-soft: rgba(139, 77, 240, 0.16);
+  --purple: #c9a8ff;
+  --pink: #c9a8ff;
+  --tint: #8b4df0;
+  --warn: #ffc24a;
+  --warn-soft: rgba(255, 194, 74, 0.14);
+  --danger: #ff8a8f;
+  --danger-strong: #ffa9ac;
+  --danger-soft: rgba(248, 81, 73, 0.16);
+  --on-danger: #1b0c30;
+  --success: #5fd98a;
+  --success-soft: rgba(46, 160, 67, 0.18);
+  --nav-hover: rgba(196, 181, 253, 0.1);
+  --nav-active: rgba(196, 181, 253, 0.14);
+  --shadow: rgba(4, 1, 14, 0.7);
+  --shadow-overlay: 0 30px 90px -20px rgba(4, 1, 14, 0.85), 0 0 110px -30px rgba(168, 60, 240, 0.55);
+  --scrim: rgba(7, 4, 18, 0.72);
+  --glass: rgba(24, 15, 51, 0.78);
+  --glass-strong: rgba(24, 15, 51, 0.92);
+  --glass-border: rgba(196, 181, 253, 0.18);
+}
+
 [data-palette="ocean"] {
   --bg: #061521;
   --bg-elevated: #0c2131;

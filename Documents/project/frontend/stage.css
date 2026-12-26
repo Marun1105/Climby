@@ -58,7 +58,7 @@
 .stage-light i:nth-child(4) { right: -30vmax; bottom: -34vmax; width: 60vmax; height: 60vmax; background: radial-gradient(closest-side, #f4623a, transparent); opacity: 0.42; animation-duration: 26s; }
 .stage-light i:nth-child(5) { left: -26vmax; top: -30vmax; width: 56vmax; height: 56vmax; background: radial-gradient(closest-side, #0e9fb8, transparent); opacity: 0.36; animation-duration: 31s; animation-direction: alternate-reverse; }
 /* Offcuts of the same paper, adrift along the edges, never behind the words. */
-.stage-light b {
+.stage-light b, .page-scraps b {
   --c: var(--paper-pink);
   position: absolute; width: 30px; height: 30px;
   background: linear-gradient(118deg, var(--c) 50%, color-mix(in srgb, var(--c) 62%, #1b0c30) 50.5%);

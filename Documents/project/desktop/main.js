@@ -126,7 +126,7 @@ function createWindow() {
       : path.join(FRONTEND_DIR, 'icon-512.png'),
     // Същият почти черен фон като на тъмната тема — иначе прозорецът мига в бяло,
     // докато страницата се зарежда.
-    backgroundColor: '#0d1117',
+    backgroundColor: '#0a0618',
     title: 'Climby',
     autoHideMenuBar: true,
     webPreferences: {

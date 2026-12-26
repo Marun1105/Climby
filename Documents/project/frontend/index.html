@@ -42,7 +42,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Climby — Your way</title>
 <meta name="description" content="Climby helps students in grades 1–12 understand their homework and keep it in order. Photograph a problem, and ClimbAI works through it with you, step by step.">
-<meta name="theme-color" content="#0d1117">
+<meta name="theme-color" content="#0a0618">
 <link rel="icon" href="logo-128.webp" type="image/webp">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.json">
@@ -56,6 +56,7 @@
 <link rel="stylesheet" href="stage.css">
 <link rel="stylesheet" href="messages.css">
 <link rel="stylesheet" href="themes.css">
+<link rel="stylesheet" href="night.css">
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
 </head>
 <body>
@@ -913,6 +914,7 @@
   </div>
 
   <div class="main-area">
+    <div class="page-scraps" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></div>
     <div class="shell-controls">
       <button id="menuHide" class="shell-btn" type="button" aria-controls="sidebar" aria-expanded="true" data-i18n-aria="menu.hide" aria-label="Hide menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg></button>
       <button class="shell-btn" type="button" data-nav-back data-i18n-aria="nav.back" aria-label="Back" title="Back" aria-disabled="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></button>

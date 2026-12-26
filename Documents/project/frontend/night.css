@@ -1,0 +1,230 @@
+/* night.css — the opening's look on every page of the app, for the Midnight theme.
+
+   The opening (stage.css) is coloured paper on a lit night. Here the same light
+   lies behind the pages and every section has its own sheet of paper: the menu
+   row, the page's mark, its notes and its tabs share one colour, so the colour
+   says where you are. Warm paper (coral) is always "do it"; violet is ClimbAI.
+
+   Everything is scoped to the palette: the other themes keep their own look.
+   The colours themselves are in themes.css, the paper in stage.css. */
+
+/* ---------- a sheet for each section ---------- */
+:root[data-palette="midnight"] {
+  --sheet: var(--paper-violet);
+  --fold: var(--paper-pink);
+  --panel: rgba(27, 17, 58, 0.74);
+}
+[data-palette="midnight"] :is(#view-home, [data-view="home"]) { --sheet: var(--paper-coral); --fold: var(--paper-pink); }
+[data-palette="midnight"] :is(#view-tutor, [data-view="tutor"]) { --sheet: var(--paper-violet); --fold: #e58bff; }
+[data-palette="midnight"] :is(#view-checklist, [data-view="checklist"], #homeTasks, #entryCameraBtn) { --sheet: var(--paper-sky); --fold: var(--paper-violet); }
+[data-palette="midnight"] :is(#view-focus, [data-view="focus"], #homeFocus) { --sheet: var(--paper-leaf); --fold: var(--paper-sky); }
+[data-palette="midnight"] :is(#view-history, [data-view="history"], #entryPaperBtn) { --sheet: var(--paper-amber); --fold: var(--paper-coral); }
+[data-palette="midnight"] :is(#view-crew, [data-view="crew"], #homeCrew, #entryPhoneBtn) { --sheet: var(--paper-pink); --fold: var(--paper-violet); }
+[data-palette="midnight"] :is(#view-week, [data-view="week"]) { --sheet: var(--paper-sky); --fold: var(--paper-violet); }
+[data-palette="midnight"] :is(#view-myclasses, [data-view="myclasses"]) { --sheet: var(--paper-leaf); --fold: var(--paper-sky); }
+
+/* ---------- the light ---------- */
+:root[data-palette="midnight"][data-bg="glow"] .app-shell {
+  background:
+    radial-gradient(64vw 66vh at 80% -8%, rgba(124, 58, 237, 0.52), transparent 72%),
+    radial-gradient(46vw 52vh at 104% 106%, rgba(244, 98, 58, 0.3), transparent 72%),
+    radial-gradient(52vw 46vh at 62% 114%, rgba(217, 70, 239, 0.26), transparent 72%),
+    radial-gradient(50vw 62vh at 16% 110%, rgba(37, 99, 235, 0.36), transparent 72%),
+    radial-gradient(42vw 46vh at 20% -12%, rgba(14, 159, 184, 0.3), transparent 72%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+/* Offcuts along the edges of the page, behind everything. */
+.page-scraps { display: none; }
+@media (min-width: 861px) {
+  :root[data-palette="midnight"][data-bg="glow"] .main-area > .page-scraps {
+    display: block; position: fixed; inset: 0 0 0 256px; z-index: 0;
+    overflow: hidden; pointer-events: none;
+  }
+  :root[data-palette="midnight"].menu-hidden .main-area > .page-scraps { left: 0; }
+  .main-area:has(> #view-crew:not(.hidden)) > .page-scraps { display: none !important; }   /* Friends has its own sky */
+}
+.page-scraps b:nth-child(1) { right: 3.5%; top: 15%; width: 34px; height: 34px; --c: var(--paper-leaf); animation-duration: 19s; }
+.page-scraps b:nth-child(2) { right: 9%; top: 5%; width: 18px; height: 18px; --c: var(--paper-amber); clip-path: polygon(0 0, 100% 30%, 38% 100%); animation-duration: 23s; animation-direction: alternate-reverse; }
+.page-scraps b:nth-child(3) { right: 2.5%; top: 54%; width: 24px; height: 24px; --c: var(--paper-coral); clip-path: polygon(0 40%, 100% 0, 66% 100%); animation-duration: 21s; }
+.page-scraps b:nth-child(4) { left: 3%; top: 46%; width: 26px; height: 26px; --c: var(--paper-pink); animation-duration: 26s; animation-direction: alternate-reverse; }
+.page-scraps b:nth-child(5) { left: 6%; bottom: 7%; width: 20px; height: 20px; --c: var(--paper-sky); clip-path: polygon(20% 0, 100% 42%, 0 100%); animation-duration: 24s; }
+@media (prefers-reduced-motion: reduce) { .page-scraps b { animation: none; } }
+:root[data-motion="calm"] .page-scraps b { animation: none !important; }
+
+/* ---------- the menu ---------- */
+:root[data-palette="midnight"] .sidebar {
+  background-color: rgba(9, 5, 22, 0.72);
+  box-shadow: none;
+}
+:root[data-palette="midnight"] .nav-link { min-height: 44px; padding-inline: 12px; gap: 14px; border-radius: 10px; }
+:root[data-palette="midnight"] .nav-link:not(.active) .nav-icon { color: var(--sheet); }
+:root[data-palette="midnight"] .nav-link.active {
+  color: var(--ink); font-weight: 750;
+  background:
+    linear-gradient(112deg, var(--fold) 44px, transparent 45px),
+    linear-gradient(68deg, transparent calc(100% - 26px), color-mix(in srgb, var(--sheet) 62%, #fff) calc(100% - 25px)),
+    var(--sheet);
+  box-shadow: 0 12px 30px -14px var(--sheet);
+}
+:root[data-palette="midnight"] .nav-link.active::before { display: none; }
+:root[data-palette="midnight"] .nav-link.active .nav-icon { color: var(--ink); }
+:root[data-palette="midnight"] .nav-link.nav-ai.active > span:not(.nav-ai-mark) { background: none; -webkit-text-fill-color: currentColor; color: var(--ink); animation: none; }
+:root[data-palette="midnight"] .nav-link.nav-ai.active .nav-ai-mark { filter: brightness(0.32) saturate(1.4); }
+:root[data-palette="midnight"] .shell-btn { background: var(--panel); }
+
+/* ---------- the page's name ---------- */
+:root[data-palette="midnight"] .view > .page-header h1 {
+  font-weight: 800; font-size: clamp(32px, 3.5vw, 44px); line-height: 1.05; letter-spacing: -0.035em;
+}
+:root[data-palette="midnight"] .view > .page-header .page-subtitle,
+:root[data-palette="midnight"] .view > .page-header .mirror { font-size: 15.5px; }
+/* a folded offcut in the section's colour, in front of the name */
+:root[data-palette="midnight"] .view > .page-header h1::before {
+  content: ""; display: inline-block;
+  width: 0.72em; height: 0.72em; margin-right: 0.34em;
+  background: linear-gradient(118deg, var(--sheet) 50%, color-mix(in srgb, var(--sheet) 62%, #1b0c30) 50.5%);
+  clip-path: polygon(0 18%, 62% 0, 100% 74%, 30% 100%);
+}
+:root[data-palette="midnight"] .help-toggle { border-color: transparent; background: var(--panel); color: var(--sheet); }
+:root[data-palette="midnight"] .help-toggle.is-open { background: var(--sheet); color: var(--ink); }
+
+/* ---------- panels ---------- */
+:root[data-palette="midnight"] .main-area :is(.card, .task, .home-panel, .home-start-item, .entry-choice, .ask-card, .recent-card, .family-card, .class-card, .paper-card) {
+  background-color: var(--panel);
+  border-color: var(--border);
+  box-shadow: inset 0 1px 0 var(--edge-light), 0 18px 44px -30px #000;
+}
+:root[data-palette="midnight"]:is([data-corners="soft"]) .main-area :is(.card, .home-panel, .home-start-item, .entry-choice, .ask-card, .recent-card, .family-card, .class-card) { border-radius: 18px; }
+:root[data-palette="midnight"] .main-area :is(.home-start-item, .entry-choice, .ask-card, .recent-card, .paper-card):hover {
+  border-color: color-mix(in srgb, var(--sheet) 70%, transparent);
+  box-shadow: inset 0 1px 0 var(--edge-light), 0 18px 46px -18px color-mix(in srgb, var(--sheet) 60%, transparent);
+}
+:root[data-palette="midnight"] .main-area .explainer {
+  background: color-mix(in srgb, var(--sheet) 13%, rgba(16, 9, 36, 0.8));
+  border-color: color-mix(in srgb, var(--sheet) 28%, transparent);
+  border-left: 4px solid var(--sheet);
+}
+:root[data-palette="midnight"] .main-area .explainer strong { color: var(--sheet); }
+:root[data-palette="midnight"] .history-section-title { color: var(--text-dim); }
+
+/* a tile is a small sheet folded once; what it says is written in ink */
+:root[data-palette="midnight"] :is(.home-tile, .entry-choice .entry-choice-icon, .ask-tile, .step:not(.is-done) .step-num, .empty-icon) {
+  color: var(--ink); border: 0;
+  background: linear-gradient(118deg, var(--sheet) 58%, color-mix(in srgb, var(--sheet) 74%, #1b0c30) 58.5%);
+  box-shadow: 0 10px 26px -10px var(--sheet);
+}
+:root[data-palette="midnight"] :is(.ask-card, .steps-list > li):nth-child(4n + 1) { --sheet: var(--paper-sky); }
+:root[data-palette="midnight"] :is(.ask-card, .steps-list > li):nth-child(4n + 2) { --sheet: var(--paper-pink); }
+:root[data-palette="midnight"] :is(.ask-card, .steps-list > li):nth-child(4n + 3) { --sheet: var(--paper-amber); }
+:root[data-palette="midnight"] :is(.ask-card, .steps-list > li):nth-child(4n + 4) { --sheet: var(--paper-leaf); }
+:root[data-palette="midnight"] .entry-choice .entry-choice-icon svg { color: var(--ink); stroke: currentColor; }
+:root[data-palette="midnight"] .step-num { border-radius: 9px; }
+:root[data-palette="midnight"] .empty-icon { width: 72px; height: 72px; border-radius: 20px; }
+:root[data-palette="midnight"] .empty-icon svg { width: 32px; height: 32px; }
+:root[data-palette="midnight"] .entry-choice.entry-choice-ai .entry-choice-title { color: var(--text); }
+
+/* ---------- what you press ---------- */
+/* The same warm sheet as "Create account". A colour chosen in Settings wins. */
+:root[data-palette="midnight"]:not([data-own-accent]) :is(.btn-primary, .empty-cta) {
+  background:
+    linear-gradient(112deg, var(--paper-pink) 22px, transparent 23px),
+    linear-gradient(68deg, transparent calc(100% - 22px), var(--paper-amber) calc(100% - 21px)),
+    var(--paper-coral);
+  color: var(--ink); font-weight: 750;
+  padding-inline: 34px;                 /* the words stay clear of the folds */
+}
+:root[data-palette="midnight"]:not([data-own-accent])[data-bg] :is(.btn-primary, .empty-cta) { box-shadow: 0 14px 38px -16px rgba(255, 122, 80, 0.8); }
+:root[data-palette="midnight"]:not([data-own-accent]) :is(.btn-primary, .empty-cta):hover:not(:disabled) { filter: brightness(1.07); }
+:root[data-palette="midnight"] .empty-cta { border-radius: 12px; font-size: 14.5px; }
+:root[data-palette="midnight"] :is(.btn-primary, .empty-cta, .nav-link, .pill-tab):focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+:root[data-palette="midnight"] .main-area .pill-tab.active { background: var(--sheet); color: var(--ink); font-weight: 700; }
+:root[data-palette="midnight"] .main-area :is(.task-progress-fill) { background: linear-gradient(90deg, var(--fold), var(--sheet)); }
+:root[data-palette="midnight"] .main-area .switch input:checked + .switch-track { background: var(--sheet); }
+
+/* chips: the picked one is the section's sheet */
+:root[data-palette="midnight"] .main-area .subject-chip.active { background: var(--sheet); border-color: var(--sheet); color: var(--ink); }
+:root[data-palette="midnight"] .task-check input {
+  appearance: none; display: grid; place-items: center;
+  width: 22px; height: 22px;
+  border: 2px solid var(--text-faint); border-radius: 7px; background: transparent;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+:root[data-palette="midnight"] .task-check:hover input { border-color: var(--sheet); }
+:root[data-palette="midnight"] .task-check input:checked { background: var(--sheet); border-color: var(--sheet); }
+:root[data-palette="midnight"] .task-check input:checked::before {
+  content: ""; width: 6px; height: 11px; margin-top: -3px;
+  border: solid var(--ink); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg);
+}
+:root[data-palette="midnight"] .task-check input:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+/* a deadline that is close is amber, one that has passed is coral */
+:root[data-palette="midnight"] .main-area .task:has(.deadline.soon) { box-shadow: inset 4px 0 0 var(--paper-amber); }
+:root[data-palette="midnight"] .main-area .task:has(.deadline.overdue) { box-shadow: inset 4px 0 0 var(--paper-coral); }
+:root[data-palette="midnight"] .deadline.soon { color: var(--paper-amber); border-color: color-mix(in srgb, var(--paper-amber) 60%, transparent); }
+:root[data-palette="midnight"] .deadline.overdue { color: var(--ink); background: var(--paper-coral); border-color: var(--paper-coral); }
+
+/* ---------- numbers wear the colour of what they count ---------- */
+/* homework is sky, focus is leaf, ClimbAI is violet: as in the menu */
+:root[data-palette="midnight"] .goal { --sheet: var(--paper-sky); }
+:root[data-palette="midnight"] .goals-list > :nth-child(2) .goal { --sheet: var(--paper-leaf); }
+:root[data-palette="midnight"] .goals-list > :nth-child(3) .goal { --sheet: var(--paper-violet); }
+:root[data-palette="midnight"] .goal-ring { background: radial-gradient(closest-side, #180f33 74%, transparent 76%), conic-gradient(var(--sheet) calc(var(--part) * 1turn), var(--border) 0); color: var(--ink); }
+:root[data-palette="midnight"] .goal.is-done .goal-ring { background: var(--sheet); }
+:root[data-palette="midnight"] .week-bar { background: var(--paper-leaf); }
+:root[data-palette="midnight"] .week-tasks { color: var(--paper-sky); }
+:root[data-palette="midnight"] .day-cell.has-due { background: rgba(69, 205, 245, 0.14); }
+:root[data-palette="midnight"] .day-cell.has-due:hover { border-color: var(--paper-sky); }
+:root[data-palette="midnight"] .has-due .day-due { background: var(--paper-sky); color: var(--ink); }
+:root[data-palette="midnight"] .nav-badge { background: var(--sheet); color: var(--ink); }
+:root[data-palette="midnight"] .nav-link.active .nav-badge { background: var(--ink); color: #fff; }
+:root[data-palette="midnight"] .nav-link.active .holds-counter { background: var(--ink); color: #fff; }
+:root[data-palette="midnight"] .paper-year { color: var(--paper-amber); }
+:root[data-palette="midnight"] .focus-streak-pill { background: color-mix(in srgb, var(--paper-amber) 16%, transparent); color: var(--paper-amber); }
+:root[data-palette="midnight"] .focus-ring::after { background: linear-gradient(118deg, var(--paper-leaf) 56%, #35a56a 56.5%); opacity: 1; }
+
+:root[data-palette="midnight"] .stat-value { color: var(--sheet); }
+/* the card in Settings that stands for this theme shows its paper too */
+[data-palette="midnight"] .tc-acc { background: linear-gradient(90deg, var(--paper-pink) 18%, var(--paper-coral) 18% 82%, var(--paper-amber) 82%); }
+[data-palette="midnight"] .tc-side i:nth-child(2) { background: var(--paper-sky); }
+[data-palette="midnight"] .tc-side i:nth-child(3) { background: var(--paper-leaf); }
+[data-palette="midnight"] .tc-side i:nth-child(4) { background: var(--paper-amber); }
+
+/* ---------- what opens over the page ---------- */
+/* the edge of the same stack of paper as on the sign-in card */
+:root[data-palette="midnight"] :is(.onboarding-card, .settings-card, .chat-panel)::after {
+  content: ""; position: absolute; inset: 0 0 auto; height: 6px; z-index: 3; pointer-events: none;
+  background: linear-gradient(115deg, var(--paper-pink) 18%, var(--paper-coral) 18.3% 36%, var(--paper-amber) 36.3% 52%, var(--paper-leaf) 52.3% 67%, var(--paper-sky) 67.3% 84%, var(--paper-violet) 84.3%);
+}
+
+/* first-run questions: sheets to pick from, like the sign-in menu */
+:root[data-palette="midnight"] .onboarding-icon {
+  display: grid; place-items: center; width: 76px; height: 76px; margin-inline: auto;
+  color: var(--ink); border-radius: 20px;
+  background: linear-gradient(118deg, var(--paper-violet) 58%, #8068c4 58.5%);
+  box-shadow: 0 14px 34px -14px var(--paper-violet);
+}
+:root[data-palette="midnight"] .onboarding-icon:empty { display: none; }
+:root[data-palette="midnight"] .onboarding-choice { min-height: 48px; background: rgba(196, 181, 253, 0.1); }
+:root[data-palette="midnight"] .onboarding-choice:hover { border-color: var(--paper-violet); background: rgba(196, 181, 253, 0.18); }
+:root[data-palette="midnight"] .onboarding-choice.is-picked {
+  color: var(--ink); font-weight: 750; border-color: transparent;
+  background: linear-gradient(112deg, var(--paper-violet) 18px, transparent 19px), var(--paper-sky);
+}
+
+/* Settings: the control grey and the section list, in the same paper */
+:root[data-palette="midnight"] #settingsOverlay {
+  --control-bg: rgba(196, 181, 253, 0.12);
+  --control-hover: rgba(196, 181, 253, 0.2);
+  --control-selected: #45307a;
+}
+:root[data-palette="midnight"] .settings-nav-link { --sheet: var(--paper-violet); --fold: var(--paper-pink); }
+:root[data-palette="midnight"] .settings-nav-link[aria-current="location"] {
+  color: var(--ink); font-weight: 750;
+  background: linear-gradient(112deg, var(--fold) 14px, transparent 15px), var(--sheet);
+  padding-left: 26px;
+}
+:root[data-palette="midnight"] .settings-nav-link[aria-current="location"]::before { display: none; }
+:root[data-palette="midnight"] .settings-nav-link[aria-current="location"] > * { background: none; -webkit-text-fill-color: currentColor; color: inherit; animation: none; }
