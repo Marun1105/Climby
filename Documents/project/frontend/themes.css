@@ -587,7 +587,18 @@
     transparent;
   background-attachment: fixed;
 }
-:root[data-bg="aurora"] body::before { opacity: 1; }
+/* the light itself: slow and out of the way, under the shell (z-index 1) */
+:root[data-bg="aurora"] body::before {
+  content: ""; position: fixed; inset: -20%; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(42% 38% at 30% 20%, var(--aurora), transparent 70%),
+    radial-gradient(36% 34% at 76% 74%, var(--aurora-2), transparent 70%),
+    radial-gradient(30% 30% at 66% 14%, var(--aurora), transparent 70%);
+  animation: climby-aurora 26s ease-in-out infinite alternate;
+}
+@keyframes climby-aurora { from { transform: translate3d(-3%, -2%, 0) scale(1); } to { transform: translate3d(4%, 3%, 0) scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { :root[data-bg="aurora"] body::before { animation: none; } }
+:root[data-motion="calm"][data-bg="aurora"] body::before { animation: none; }
 :root[data-bg="dots"] .app-shell {
   background:
     radial-gradient(color-mix(in srgb, var(--text) 14%, transparent) 1px, transparent 1.5px) 0 0 / 22px 22px,

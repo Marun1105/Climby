@@ -35,9 +35,13 @@
   background-attachment: fixed;
 }
 
-/* Offcuts along the edges of the page, behind everything. */
+/* "aurora" (themes.css) drifts light behind the page: here, the stage's */
+:root[data-palette="midnight"][data-bg="aurora"] { --aurora: rgba(124, 58, 237, 0.5); --aurora-2: rgba(217, 70, 239, 0.3); }
+
+/* Offcuts along the edges of the page, behind everything. Only where the page
+   has edges to spare: in a narrower window they would drift under the labels. */
 .page-scraps { display: none; }
-@media (min-width: 861px) {
+@media (min-width: 1200px) {
   :root[data-palette="midnight"][data-bg="glow"] .main-area > .page-scraps {
     display: block; position: fixed; inset: 0 0 0 256px; z-index: 0;
     overflow: hidden; pointer-events: none;
@@ -112,7 +116,7 @@
 /* a tile is a small sheet folded once; what it says is written in ink */
 :root[data-palette="midnight"] :is(.home-tile, .entry-choice .entry-choice-icon, .ask-tile, .step:not(.is-done) .step-num, .empty-icon) {
   color: var(--ink); border: 0;
-  background: linear-gradient(118deg, var(--sheet) 58%, color-mix(in srgb, var(--sheet) 74%, #1b0c30) 58.5%);
+  background: linear-gradient(118deg, var(--sheet) 58%, color-mix(in srgb, var(--sheet) 80%, #1b0c30) 58.5%);
   box-shadow: 0 10px 26px -10px var(--sheet);
 }
 :root[data-palette="midnight"] :is(.ask-card, .steps-list > li):nth-child(4n + 1) { --sheet: var(--paper-sky); }
@@ -181,6 +185,8 @@
 :root[data-palette="midnight"] .nav-badge { background: var(--sheet); color: var(--ink); }
 :root[data-palette="midnight"] .nav-link.active .nav-badge { background: var(--ink); color: #fff; }
 :root[data-palette="midnight"] .nav-link.active .holds-counter { background: var(--ink); color: #fff; }
+/* the teacher's list */
+:root[data-palette="midnight"] .cls-flag { background: var(--paper-coral); color: var(--ink); }
 :root[data-palette="midnight"] .paper-year { color: var(--paper-amber); }
 :root[data-palette="midnight"] .focus-streak-pill { background: color-mix(in srgb, var(--paper-amber) 16%, transparent); color: var(--paper-amber); }
 :root[data-palette="midnight"] .focus-ring::after { background: linear-gradient(118deg, var(--paper-leaf) 56%, #35a56a 56.5%); opacity: 1; }

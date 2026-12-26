@@ -211,6 +211,11 @@ section.promise { border-top: 0; }
 }
 .steps li:nth-child(2)::before { background: linear-gradient(118deg, var(--leaf) 58%, #46ab74 58.5%); }
 
+@media (prefers-reduced-motion: reduce) {
+  .bird video { display: none; }
+  .bird { background: url(bird.webp) center / contain no-repeat; }
+}
+
 /* The warning, drawn: a parent should recognise it before they see it. */
 .warn {
   margin: 2rem 0 0;

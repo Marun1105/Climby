@@ -2022,3 +2022,29 @@ def test_every_reason_a_message_is_held_back_is_explained(i18n):
     assert held == {"harmful", "personal", "risky"}
     for lang in ("bg", "en"):
         assert {f"msg.held.{c}" for c in held} <= _dict_keys(i18n, lang)
+
+
+def test_every_animation_that_is_used_exists():
+    """The "aurora" background asked for an animation and a layer nobody drew
+    any more, so the choice in Settings did nothing."""
+    css = "".join(_read(n) for n in ("style.css", "stage.css", "crew.css", "messages.css", "themes.css", "night.css", "classes.css", "subjects.css"))
+    used = set(re.findall(r"animation(?:-name)?:\s*([a-z][\w-]*)", css)) - {"none", "inherit"}
+    assert used <= set(re.findall(r"@keyframes\s+([\w-]+)", css)), used - set(re.findall(r"@keyframes\s+([\w-]+)", css))
+    assert re.search(r'data-bg="aurora"\] body::before \{\s*content: ""', css)
+
+
+def test_the_default_theme_carries_the_opening_look_and_only_it():
+    """night.css puts the opening's paper on every page of Midnight. The other
+    themes must not change with it, and a colour chosen in Settings wins."""
+    night, html, sw = _read("night.css"), _read("index.html"), _read("sw.js")
+    assert '<link rel="stylesheet" href="night.css">' in html and "'./night.css'" in sw
+    assert html.index("themes.css") < html.index("night.css"), "it has to win over the palettes"
+    rules = re.sub(r"/\*.*?\*/", "", night, flags=re.S)
+    unscoped = ("page-scraps", "#view-crew", "@media", "@keyframes")
+    for selector in re.findall(r"(?:^|\})\s*([^{}@]+)\{", rules):
+        assert '[data-palette="midnight"]' in selector or any(u in selector for u in unscoped), selector.strip()
+    assert ":not([data-own-accent]) :is(.btn-primary" in night
+    assert "toggleAttribute('data-own-accent'" in _read("theme.js")
+    # one colour for the window, the browser bar and the first paint
+    for text in (html, _read("manifest.json"), open(os.path.join(os.path.dirname(__file__), "desktop", "main.js"), encoding="utf-8").read()):
+        assert "#0a0618" in text and "#0d1117" not in text
