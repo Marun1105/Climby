@@ -403,7 +403,7 @@ def test_holds_pay_once_per_reason_and_ref():
 
 def test_a_task_done_on_time_pays_once_however_often_it_is_ticked():
     uid, h = _login("crew-task@example.com")
-    task = client.post("/tasks", json={"text": "Read chapter 3", "deadline": date.today().isoformat()}, headers=h).json()
+    task = client.post("/tasks", json={"text": "Read chapter 3", "deadline": holds.local_date().isoformat()}, headers=h).json()
     for done in (True, False, True):
         client.patch(f"/tasks/{task['id']}", json={"done": done}, headers=h)
     db = SessionLocal()
