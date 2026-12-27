@@ -19,6 +19,7 @@ import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from conftest import phone_for_test_account  # noqa: E402
+import holds  # noqa: E402
 import rate_limit  # noqa: E402
 import server  # noqa: E402
 from db import SessionLocal  # noqa: E402
@@ -179,8 +180,9 @@ def test_a_signed_in_chat_is_invited_to_offer(monkeypatch):
     seen = _answers(monkeypatch, "Fine.")
     assert _ask(h).status_code == 200
     assert "Adding to Homework" in seen["system"]
-    assert date.today().isoformat() in seen["system"], "it needs today to read 'tomorrow'"
-    assert (date.today() + timedelta(days=1)).isoformat() in seen["system"]
+    today = holds.local_date()      # where the students are, not the computer's own date
+    assert today.isoformat() in seen["system"], "it needs today to read 'tomorrow'"
+    assert (today + timedelta(days=1)).isoformat() in seen["system"]
 
 
 def test_a_guest_is_not_answered_at_all(monkeypatch):
