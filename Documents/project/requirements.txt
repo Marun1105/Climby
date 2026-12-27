@@ -5,7 +5,7 @@
 fastapi==0.163.0
 uvicorn[standard]==0.54.0
 anthropic==1.17.0  # tested on 0.117 locally and 1.9 in a clean prod-like venv; the relay uses beta params
-sqlalchemy==2.1.8
+sqlalchemy==2.1.10
 psycopg2-binary==2.9.13
 bcrypt==5.0.0  # used directly (security.py); passlib is gone
 pyjwt[crypto]==2.15.1  # [crypto] pulls in `cryptography`; without it Google's RS256 raises NotImplementedError
