@@ -212,7 +212,7 @@ const Support = (() => {
     // leaves the focus on the page, and Escape would close the chat behind.
     document.addEventListener('keydown', e => {
       if ($('reportPanel').classList.contains('hidden')) return;
-      if (e.key === 'Escape') { e.stopPropagation(); closeReport(); }
+      if (e.key === 'Escape') { e.stopImmediatePropagation(); closeReport(); }   // crew.js listens here too
       else if (e.key === 'Tab' && !$('reportPanel').contains(document.activeElement)) { e.preventDefault(); $('reportClose').focus(); }
     }, true);
     who = userId();
