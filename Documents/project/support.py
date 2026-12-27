@@ -7,7 +7,6 @@
 #
 # Reports are kept for the dev console (solutions, Design 3). If SUPPORT_INBOX
 # is set, each one is also emailed there so nothing waits for the console.
-import html
 import os
 import re
 from datetime import datetime, timedelta, timezone
@@ -17,6 +16,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
+import email_design
 import email_service
 import rate_limit
 from auth import get_current_user_optional
@@ -60,26 +60,29 @@ class ProblemNoteIn(BaseModel):
 SCREEN_NAMES = {
     "home": "Home", "tutor": "ClimbAI", "checklist": "Homework", "focus": "Focus mode",
     "history": "Done & dusted", "crew": "Friends", "week": "This week", "myclasses": "My classes",
+    # where a person was reported from
+    "crew-card": "their card in Friends", "crew-request": "a friend request", "messages": "the chat",
 }
+LANGUAGES = {"en": "English", "bg": "Bulgarian"}
 
 
 def screen_name(view: str) -> str:
     return SCREEN_NAMES.get(view, view)
 
 
-def _notify(report_id: str, subject: str, lines: list[str]) -> None:
+def _notify(report_id: str, subject: str, **parts) -> None:
+    """Email the developer. `parts` are those of email_design.report."""
     inbox = os.environ.get("SUPPORT_INBOX", "").strip()
     if not inbox:
         return
-    text = "\n".join(lines)
-    body = "<br>".join(html.escape(line) for line in lines)
-    email_service.send_email(inbox, f"{subject} [{report_id[:8]}]", f"<p>{body}</p>", text)
+    page, text = email_design.report(**parts)
+    email_service.send_email(inbox, f"{subject} [{report_id[:8]}]", page, text)
 
 
-def _who(user: Optional[User]) -> str:
+def _who(user: Optional[User]) -> list:
     if user is None:
-        return "a guest"
-    return f"@{user.username or '-'} ({user.role}), account {user.id}"
+        return [("From", "a guest, not signed in")]
+    return [("From", f"@{user.username or '-'} ({user.role})"), ("Account", user.id)]
 
 
 @router.post("/problem", status_code=201)
@@ -93,12 +96,13 @@ def report_problem(body: ProblemIn, request: Request, background: BackgroundTask
                            app_version=body.app_version, platform=body.platform, lang=body.lang)
     db.add(report)
     db.commit()
-    background.add_task(_notify, report.id, f"Climby problem report: {screen_name(report.screen)}", [
-        f"From {_who(user)}",
-        f"Screen: {screen_name(report.screen)}",
-        f"App: {report.app_version} on {report.platform}",
-        f"Language: {report.lang or '-'}",
-    ])
+    screen = screen_name(report.screen)
+    background.add_task(
+        _notify, report.id, f"Climby problem report: {screen}",
+        title=f"A problem in {screen}",
+        intro="Someone pressed Report in Settings. If they also write what happened, it comes in a second email.",
+        facts=[*_who(user), ("Screen", screen), ("App", f"{report.app_version} on {report.platform}"),
+               ("Language", LANGUAGES.get(report.lang, report.lang or "-"))])
     return {"id": report.id}
 
 
@@ -117,6 +121,9 @@ def add_problem_note(report_id: str, body: ProblemNoteIn, request: Request, back
         raise HTTPException(409, "That report is closed. Please send a new one.")
     report.note = body.note.strip()
     db.commit()
-    background.add_task(_notify, report.id, "Climby problem report: more detail",
-                        [f"From {_who(user)}", f"Screen: {screen_name(report.screen)}", "", report.note])
+    screen = screen_name(report.screen)
+    background.add_task(
+        _notify, report.id, "Climby problem report: more detail",
+        title=f"What happened in {screen}", intro="They added this to the report they sent.",
+        facts=[*_who(user), ("Screen", screen)], note=report.note)
     return {"ok": True}

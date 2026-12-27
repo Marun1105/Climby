@@ -1,17 +1,12 @@
-# email_service.py — verification and password-reset email (Resend)
+# email_service.py — sends every email, and the words in them (Resend)
 #
-# These messages are deliberately on a LIGHT background even though the app is
-# dark. Mail clients are not browsers: Outlook drops half of any stylesheet, and
-# Gmail in dark mode inverts colours on its own, which turns dark layouts into
-# a patchwork. A message that cannot be read is a student who cannot get in, so
-# predictability wins here over matching the product.
-#
-# The layout is table-based for the same reason. Flexbox and grid simply do not
-# exist in half of the mail clients in use.
+# How they look is in email_design.py.
 import logging
 import os
 
 import resend
+
+import email_design as design
 
 log = logging.getLogger("climby.email")
 
@@ -23,66 +18,6 @@ RESEND_API_KEY = os.environ.get("RESEND_API_KEY")
 # Once verified:
 #     Render → Environment → RESEND_FROM = Climby <noreply@climby.com>
 FROM_EMAIL = os.environ.get("RESEND_FROM", "Climby <onboarding@resend.dev>")
-
-# The single accent colour in the product means "AI is working here". There is
-# no AI in an email, so there is almost no colour: only the code is violet,
-# because the code is the one thing the reader is hunting for.
-_INK = "#16161a"
-_SOFT = "#5c5c66"
-_LINE = "#e4e4e7"
-_ACCENT = "#7c3aed"
-
-
-def _shell(title: str, intro: str, middle: str, footer: str, lang: str = "en") -> str:
-    """The shared frame. `middle` is ready-made HTML — a code block, or nothing."""
-    return f"""\
-<!doctype html>
-<html lang="{lang}">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:0;background:#f4f4f6;">
-  <!-- The preview line shown in the inbox list, before the message is opened. -->
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">{intro}</div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
-         style="background:#f4f4f6;padding:32px 16px;">
-    <tr><td align="center">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
-             style="max-width:440px;background:#ffffff;border:1px solid {_LINE};border-radius:16px;">
-        <tr><td style="padding:30px 30px 8px;">
-          <p style="margin:0 0 22px;font:600 12px/1 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;
-                    letter-spacing:.16em;text-transform:uppercase;color:{_SOFT};">Climby</p>
-          <h1 style="margin:0 0 10px;font:650 21px/1.3 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;
-                     color:{_INK};">{title}</h1>
-          <p style="margin:0;font:400 15px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;
-                    color:{_SOFT};">{intro}</p>
-        </td></tr>
-        {middle}
-        <tr><td style="padding:8px 30px 30px;">
-          <p style="margin:0;padding-top:18px;border-top:1px solid {_LINE};
-                    font:400 13px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;
-                    color:{_SOFT};">{footer}</p>
-        </td></tr>
-      </table>
-      <p style="margin:16px 0 0;font:400 12px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;
-                color:#9a9aa4;">Climby — your way.</p>
-    </td></tr>
-  </table>
-</body>
-</html>"""
-
-
-def _code_block(code: str) -> str:
-    """The code is the only thing being hunted for, so it stands alone and large."""
-    return f"""\
-        <tr><td style="padding:22px 30px 6px;">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
-                 style="background:#faf7ff;border:1px solid #e6d9ff;border-radius:12px;">
-            <tr><td align="center" style="padding:18px 12px;">
-              <span style="font:700 32px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-                           letter-spacing:.28em;color:{_ACCENT};padding-left:.28em;">{code}</span>
-            </td></tr>
-          </table>
-        </td></tr>"""
-
 
 # The code NEVER goes in the subject line. Subjects appear in lock-screen
 # notifications, and a password-reset code is on its own enough to take over an
@@ -156,10 +91,10 @@ def send_email(to: str, subject: str, html: str, text: str = "") -> None:
 
 
 def send_verification_email(to: str, code: str) -> None:
-    html = _shell(
+    html = design.page(
         "Confirm your email address",
         "One more step and you are in. Enter this code in Climby:",
-        _code_block(code),
+        design.code(code),
         "The code is valid for 15 minutes. If you did not create this account, "
         "you can safely delete this message — nothing will happen.",
     )
@@ -179,11 +114,10 @@ def send_account_exists_email(to: str) -> None:
     But a child who has forgotten they already signed up should not be left
     without an answer: they receive this and learn what to do.
     """
-    html = _shell(
+    html = design.page(
         "You already have an account",
         "Someone — most likely you — tried to create a new account with this address.",
-        "",  # no code here: an empty block left a gap in the older design
-        "Your account is untouched. Sign in with your password, or use "
+        footer="Your account is untouched. Sign in with your password, or use "
         "“Forgot password” in Climby if you no longer remember it. If this "
         "was not you, you can safely delete this message — nothing has changed.",
     )
@@ -197,10 +131,10 @@ def send_account_exists_email(to: str) -> None:
 
 
 def send_reset_email(to: str, code: str) -> None:
-    html = _shell(
+    html = design.page(
         "Set a new password",
         "It happens to everyone. Enter this code in Climby and choose a new one:",
-        _code_block(code),
+        design.code(code),
         "The code is valid for 15 minutes. If you did not ask for a new password, "
         "your current one is unchanged and you can delete this message.",
     )
@@ -216,11 +150,11 @@ def send_sign_in_code_email(to: str, code: str) -> None:
     """SEC-05: someone typed many wrong passwords for this account in a row.
     The right password now also needs this code, so a guessed password alone
     is not enough."""
-    html = _shell(
+    html = design.page(
         "Your sign-in code",
         "There were many wrong passwords for your account in a row, so signing in "
         "now also needs this code:",
-        _code_block(code),
+        design.code(code),
         "The code is valid for 15 minutes. If that was not you, someone may be "
         "guessing your password: it was not enough on its own, and you may want "
         "to change it in Settings.",
@@ -234,8 +168,7 @@ def send_sign_in_code_email(to: str, code: str) -> None:
 
 
 # The parent check (parent_check.py). Written for a parent who may never have
-# heard of Climby, in the language the child uses the app in. The child's name
-# is typed by a child, so it is escaped before it goes anywhere near the HTML.
+# heard of Climby, in the language the child uses the app in.
 _PARENT = {
     "bg": {
         "ask_subject": "{name} иска разрешение за Приятели в Climby",
@@ -319,29 +252,19 @@ _PARENT_MESSAGES = {
 _PARENT_OWN = {"account": _PARENT_ACCOUNT, "messages": _PARENT_MESSAGES}
 
 
-def _button(href: str, label: str) -> str:
-    return f"""\
-        <tr><td style="padding:22px 30px 6px;">
-          <a href="{href}" style="display:inline-block;padding:14px 22px;border-radius:12px;background:{_INK};color:#ffffff;
-             text-decoration:none;font:600 15px/1 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">{label}</a>
-        </td></tr>"""
-
-
 def _parent_mail(to: str, lang: str, child: str, link: str, kind: str, purpose: str = "friends") -> None:
-    import html as _html
     words = _PARENT.get(lang, _PARENT["bg"])
     if purpose in _PARENT_OWN:
         words = {**words, **_PARENT_OWN[purpose].get(lang, _PARENT_OWN[purpose]["bg"])}
-    name = _html.escape((child or "").strip()[:60] or "—")
-    raw_name = (child or "").strip()[:60] or "—"
+    name = (child or "").strip()[:60] or "—"
     w = {k: v.format(name=name) for k, v in words.items()}
-    href = _html.escape(link, quote=True)
-    page = _shell(w[f"{kind}_title"], w[f"{kind}_intro"], _button(href, w[f"{kind}_btn"]), w[f"{kind}_foot"],
-                  lang if lang in _PARENT else "bg")
-    text = "\n\n".join([words[f"{kind}_title"].format(name=raw_name), words[f"{kind}_intro"],
-                        f"{words[f'{kind}_btn']}: {link}", words[f"{kind}_foot"].format(name=raw_name)])
+    title, intro, label, foot = (w[f"{kind}_{part}"] for part in ("title", "intro", "btn", "foot"))
+    # Allowing is what the first email is for; switching off is only offered.
+    page = design.page(title, intro, design.button(link, label, quiet=kind == "ok"), foot,
+                       lang if lang in _PARENT else "bg")
+    text = "\n\n".join([title, intro, f"{label}: {link}", foot])
     # The subject is plain text in every client; it is not HTML-escaped, only kept short.
-    send_email(to, words[f"{kind}_subject"].format(name=raw_name), page, text)
+    send_email(to, w[f"{kind}_subject"], page, text)
 
 
 def send_parent_check_email(to: str, lang: str, child: str, link: str, purpose: str = "friends") -> None:

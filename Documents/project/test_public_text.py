@@ -18,7 +18,8 @@ PUBLIC = [
     PROJECT / "frontend" / "i18n.js",
     PROJECT / "frontend" / "index.html",
     *sorted((PROJECT / "site").glob("*.html")),
-    PROJECT / "email_service.py",          # every email's footer
+    PROJECT / "email_service.py",          # the words of every email
+    PROJECT / "email_design.py",           # and what stands around them
 ]
 
 # phrase (a regex, case-insensitive) -> why it is banned

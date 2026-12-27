@@ -673,6 +673,11 @@ def unblock(body: UsernameIn, request: Request,
 
 REPORT_MERGE = timedelta(days=1)
 REPORT_REASONS = ("mean", "personal", "pretending", "other")
+# the same, as the emails to the developer say them
+REASON_NAMES = {"mean": "Being mean", "personal": "Personal info", "pretending": "Pretending to be someone",
+                "other": "Something else"}
+RELATIONS = {"friend": "friends", "request_in": "a waiting request from the reported person",
+             "request_out": "a waiting request to the reported person", "stranger": "not connected"}
 
 
 class ReportIn(BaseModel):
@@ -778,15 +783,19 @@ def report(body: ReportIn, request: Request, background: BackgroundTasks,
         _apply_block(db, user, other)
     _commit(db)
     if new or messages:
-        background.add_task(support._notify, row.id, "Climby: someone was reported in Friends", [
-            f"Reported: @{other.username} ({other.display_name}), account {other.id}",
-            f"By: @{user.username or '-'}, account {user.id}",
-            f"How they were connected: {row.relation}; screen: {row.screen}",
-            f"Blocked as well: {'yes' if body.block else 'no'}",
-            f"Recent requests and cheers: {len(json.loads(row.interactions))}",
-            *(["", "Their messages:"] if messages else []),
-            *(f"{m['at'][:16].replace('T', ' ')}  {m['by']}: {m['text']}" for m in messages),
-        ])
+        by = {"reporter": f"@{user.username or '-'}", "them": f"@{other.username}"}
+        background.add_task(
+            support._notify, row.id, "Climby: someone was reported in Friends",
+            title=f"@{other.username} was reported",
+            intro="Someone reported them in Friends. If they also say why, it comes in a second email.",
+            facts=[("Reported", f"@{other.username} ({other.display_name})"), ("Account", other.id),
+                   ("Reported by", by["reporter"]), ("Account", user.id),
+                   ("Connection", RELATIONS.get(row.relation, row.relation)),
+                   ("From", support.screen_name(row.screen)),
+                   ("Blocked too", "yes" if body.block else "no"),
+                   ("Lately", f"{len(json.loads(row.interactions))} requests or cheers between them")],
+            chat=[{**m, "by": by[m["by"]]} for m in messages],
+            footer="Times are in UTC." if messages else "")
     return {"status": "ok", "id": row.id, "blocked": body.block}
 
 
@@ -804,7 +813,12 @@ def report_reason(report_id: str, body: ReportReasonIn, request: Request, backgr
     row.updated_at = _now()
     _commit(db)
     if body.reason:
-        background.add_task(support._notify, row.id, "Climby: report reason", [f"Reason: {body.reason}"])
+        other = db.get(User, row.reported_id)
+        background.add_task(
+            support._notify, row.id, "Climby: report reason",
+            title=f"Why @{other.username if other else '-'} was reported",
+            intro="The person who reported them chose a reason.",
+            facts=[("Reason", REASON_NAMES[body.reason])])
     return {"status": "ok", "reason": row.reason}
 
 

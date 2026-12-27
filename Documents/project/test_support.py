@@ -97,7 +97,7 @@ def test_the_email_calls_every_screen_by_its_name_in_the_menu(mail):
     assert mail[0][1].startswith("Climby problem report: Friends")
     assert "Screen: Friends" in mail[0][2] and "crew" not in mail[0][2].lower()
     page = (Path(__file__).resolve().parent / "frontend" / "index.html").read_text(encoding="utf-8")
-    assert set(re.findall(r'id="view-([a-z]+)"', page)) == set(support.SCREEN_NAMES)
+    assert set(re.findall(r'id="view-([a-z]+)"', page)) <= set(support.SCREEN_NAMES)
 
 
 def test_the_note_window_closes_after_an_hour():
