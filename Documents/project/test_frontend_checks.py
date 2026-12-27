@@ -532,9 +532,12 @@ def test_read_aloud_is_attached_after_maths_is_rendered():
     And never innerText: KaTeX renders every formula twice, a hidden MathML copy
     and the visible one, so innerText would speak each equation twice.
     """
-    tutor = _read("tutor.js")
     speak = _read("speak.js")
-    assert tutor.index("renderMathInElement(el") < tutor.index("Speak.attach(el)")
+    assert "Speak.attach(target" in _read("answer.js")
+    for screen, drawn in (("tutor.js", "show(data.answer, target, took)"), ("chat.js", "show(data.answer, theirs, took)")):
+        js = _read(screen)
+        assert "renderMathInElement(el" in js
+        assert js.index(drawn) < js.index("Answer.finish(t", js.index(drawn)), screen
     # The property, not the word: the comment in speak.js names innerText to say why not.
     assert ".katex-mathml" in speak and ".innerText" not in speak
 
@@ -782,7 +785,11 @@ def test_a_restored_answer_has_both_buttons():
     assert "draw(history)" in restore
     draw = js[js.index("function draw(turns)"):]
     draw = draw[:draw.index("\n  }")]
-    assert "Speak.attach" in draw and "Copy.attach" in draw
+    assert "Answer.finish(el" in draw and "quiet: true" in draw
+    finish = _read("answer.js")
+    finish = finish[finish.index("function finish("):]
+    finish = finish[:finish.index("\n  }")]
+    assert "Speak.attach" in finish and "Copy.attach" in finish
 
 
 def test_only_a_file_drop_is_cancelled():
@@ -1148,7 +1155,7 @@ def test_a_typed_yes_costs_no_ai_call():
     answer that says "done"."""
     chat = _read("chat.js")
     send = chat[chat.index("async function send()"):chat.index("function clearView()")]
-    yes_branch = send[:send.index("busy = true")]
+    yes_branch = send[:send.index("setFlight({")]
     assert "Suggest.looksLikeYes(text)" in yes_branch
     assert "Suggest.acceptPending()" in yes_branch
     assert "return;" in yes_branch, "the yes path must not fall through to the tutor"

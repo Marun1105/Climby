@@ -78,13 +78,9 @@ const Tutor = (() => {
     }
   }
 
-  function renderAnswer(text, el) {
-    el.classList.remove('error');
+  function show(text, el, took) {
     renderMarkdown(text, el, window.aiBadgeHtml());
-    // The speaker goes on after the maths is rendered, so what it reads is
-    // what is on screen — and it removes anything still speaking.
-    if (window.Speak) Speak.attach(el);
-    if (window.Copy) Copy.attach(el);
+    AIActivity.sign(el, took);
   }
 
   // What the stronger model read off the photographs, folded shut above the
@@ -131,12 +127,15 @@ const Tutor = (() => {
     clearSteps();
     el.classList.remove('hidden', 'error', 'reading');
     el.classList.add('thinking');
-    el.replaceChildren(AIActivity.create('thinking', t('scanner.thinking'), false, { phases: 'followup' }));
-    const aside = document.createElement('span');
-    aside.className = 'thinking-quip';
-    aside.setAttribute('aria-hidden', 'true');
-    aside.textContent = I18n.loadingAside();
-    el.append(aside, cancelButton());
+    el.replaceChildren(AIActivity.create('thinking', t('scanner.thinking'), false, { phases: 'answer' }));
+    if (!document.querySelector('#answer .msg-help, #thread .msg-help')) {      // no jokes to someone who is in trouble
+      const aside = document.createElement('span');
+      aside.className = 'thinking-quip';
+      aside.setAttribute('aria-hidden', 'true');
+      aside.textContent = I18n.loadingAside();
+      el.append(aside);
+    }
+    el.append(cancelButton());
   }
 
   // The first question about a page is two real requests: the page is read,
@@ -253,26 +252,23 @@ const Tutor = (() => {
   // withPages: send the photographs (no brief to name: the read failed, or the
   // server is older than /read). mode: "full" for one reply, when the student
   // asked for the whole solution after trying.
-  function post(question, withPages, signal, mode, skipRead) {
+  function post(target, question, withPages, signal, mode, skipRead) {
     const token = Auth.getToken();
     const reading = withPages && !history.length;
-    return Net.fetch(BACKEND + '/ask', {
+    return Answer.ask({
+      images: withPages ? scannedImages : [],
+      brief_id: withPages ? null : briefId,
+      skip_read: !!skipRead,
+      question, history: Net.trimHistory(history),
+      mode: mode || (window.Prefs ? Prefs.get('tutor') : 'hints'),
+      surface: 'tutor',
+      memory: token && window.Memory ? Memory.request() : null,
+    }, target, show, {
       // Тук отиват снимани страници и се чака дълго обяснение. Първият въпрос
       // чака и прочитането на страницата, затова срокът му е по-дълъг.
       timeout: reading ? Net.AI_READ_TIMEOUT_MS : Net.AI_TIMEOUT_MS,
       loadingKey: reading ? 'loading.reading' : 'loading.ai',
-      method: 'POST',
       signal,
-      headers: headers(),
-      body: JSON.stringify({
-        images: withPages ? scannedImages : [],
-        brief_id: withPages ? null : briefId,
-        skip_read: !!skipRead,
-        question, lang: I18n.get(), history: Net.trimHistory(history),
-        mode: mode || (window.Prefs ? Prefs.get('tutor') : 'hints'),
-        surface: 'tutor',
-        memory: token && window.Memory ? Memory.request() : null,
-      }),
     });
   }
 
@@ -285,6 +281,8 @@ const Tutor = (() => {
   function cancel() {
     if (!inFlight) return;
     const { controller, target, question, first, bubble } = inFlight;
+    // Part of the answer is there: stop it, and send() keeps what is written.
+    if (target.classList.contains('is-writing')) { controller.abort(); return; }
     inFlight = null;
     epoch++;
     busy = false;
@@ -340,7 +338,7 @@ const Tutor = (() => {
     const progress = first ? showReading(target) : (showThinking(target), null);
     target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     try {
-      let res = null;
+      let out = null;
       if (first) {
         // Read first. Anything but a clear refusal falls back to the single
         // request that reads and answers together, which is what older
@@ -352,7 +350,7 @@ const Tutor = (() => {
         }
         if (asked !== epoch) return false;
         if (read && (read.status === 429 || read.status === 413 || read.status === 422)) {
-          res = read;
+          out = { res: read, data: await read.json().catch(() => ({})) };
         } else if (read && read.ok) {
           const page = await read.json().catch(() => ({}));
           if (asked !== epoch) return false;
@@ -363,7 +361,7 @@ const Tutor = (() => {
           if (page.read) showRead(page.read);
           Net.noteSession(read);
         }
-        if (!res) {
+        if (!out) {
           progress.next();
           // What the student typed while the page was being read goes with the
           // question. After this point the box is closed: it can no longer be sent.
@@ -374,18 +372,18 @@ const Tutor = (() => {
           // Together they must fit the server's 2000 characters for a question.
           const extra = '\n\n' + t('scanner.triedPrefix') + ' ' + tried;
           if (tried) question = (question + extra).slice(0, 2000);
-          res = await post(question, !briefId, controller.signal, opts.mode, readFailed);
+          out = await post(target, question, !briefId, controller.signal, opts.mode, readFailed);
         }
       } else {
-        res = await post(question, !briefId, controller.signal, opts.mode);
+        out = await post(target, question, !briefId, controller.signal, opts.mode);
         // 410: the server no longer has the page it read. The photographs are
         // still here — send them instead, once, and carry on without a brief.
-        if (res.status === 410) {
+        if (out.res.status === 410) {
           briefId = null;
-          res = await post(question, true, controller.signal, opts.mode);
+          out = await post(target, question, true, controller.signal, opts.mode);
         }
       }
-      const data = await res.json().catch(() => ({}));
+      const { res, data, took, cut } = out;
       if (asked !== epoch) return false;
       clearSteps();
       target.classList.remove('thinking', 'reading');
@@ -403,10 +401,9 @@ const Tutor = (() => {
         if (data.read) showRead(data.read);
       }
       window.dispatchEvent(new CustomEvent('climby:activity'));
-      const took = AIActivity.seconds(target);
-      renderAnswer(data.answer, target);
-      AIActivity.sign(target, took);
-      if (data.help) Answer.help(target);
+      target.classList.remove('error');
+      show(data.answer, target, took);
+      Answer.finish(target, { ...data, cut });
       history.push({ role: 'user', text: question }, { role: 'assistant', text: data.answer });
       if (attempted) triedFirst = true;
       $('followUp').classList.remove('hidden');

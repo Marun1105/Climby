@@ -19,7 +19,7 @@ import os
 import re
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import List, Optional, Literal
+from typing import List, NamedTuple, Optional, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -59,6 +59,7 @@ import tasks
 import relay
 import usage
 import client_errors
+from answer_stream import LiveAnswer, strip_marked_blocks as _strip_marked_blocks
 from db import Base, SessionLocal, engine, get_db
 from models import FocusSession, MessageFlag, ProblemBrief, ScanHistory, Task, User
 from schemas import image_media_type
@@ -329,6 +330,9 @@ class Ask(BaseModel):
     # /read already tried this page and could not read it: do not try again,
     # let the tutor read the photographs.
     skip_read: bool = False
+    # Send the answer while it is being written (answer_stream.py). Installed
+    # copies from before it exist do not ask, and get one JSON answer as always.
+    stream: bool = False
 
     @field_validator("images")
     @classmethod
@@ -579,35 +583,8 @@ def _build_messages(images: list, history: list, question: str) -> list:
     return messages
 
 
-# The fence, as the model was asked to write it — and as it sometimes writes it
-# anyway: with or without a language tag it invented, and occasionally unclosed
-# because the answer ran into the token ceiling mid-block.
-_MARKED_BLOCK = re.compile(
-    r"\n?```[ \t]*climby-(?P<tag>[a-z-]+)[ \t]*\r?\n(?P<body>.*?)(?:```|\Z)",
-    re.DOTALL | re.IGNORECASE,
-)
-
 TASK_LANGUAGE = {"en": "English", "bg": "български"}
 MAX_SUGGESTED_TASKS = 3
-
-
-def _strip_marked_blocks(answer: str):
-    """Take every climby- block out of the answer.
-
-    Returns (clean answer, {tag: raw body}). Always called, for every answer on
-    every screen. Whether any block is then read is a separate decision — but an
-    answer carrying a fenced lump of JSON must never reach a student, however it
-    got there, and that must not depend on remembering to add each new marker to
-    a list.
-    """
-    found = {}
-
-    def take(match):
-        found.setdefault(match.group("tag").lower(), match.group("body"))
-        return ""
-
-    clean = _MARKED_BLOCK.sub(take, answer).strip()
-    return clean, found
 
 
 def _parse_task_block(raw: str, lang: str, limit: int = MAX_SUGGESTED_TASKS):
@@ -1028,6 +1005,193 @@ def read_pages(
     return {"brief_id": brief.id, "read": brief.read_text}
 
 
+class _Asked(NamedTuple):
+    """What has to be remembered from a question until its answer is finished."""
+    user_id: Optional[str]
+    question: str
+    lang: str
+    offering_tasks: bool        # may the answer offer homework to add
+    smart: bool                 # …a quiz, a plan, a timer
+    brief_id: Optional[str]     # the page this conversation is about
+    read: Optional[str]         # what was read off it, on the first question
+
+
+def _tutor_call(db: Session, body: Ask, user: Optional[User], lang: str, brief) -> tuple:
+    """The request to the model, and what to remember about the question."""
+    # Типът се взима от самата снимка, а не се предполага: приложението праща JPEG,
+    # но качен от компютър файл спокойно може да е PNG и тогава "image/jpeg" е лъжа.
+    messages = _build_messages([] if brief else body.images, body.history, body.question)
+    system = SYSTEM[lang] + (FULL_SOLUTIONS[lang] if body.mode == "full" else "")
+    system += NOTATION[lang]                    # how a Bulgarian exercise book is written
+    system += APP_MAP[lang]                     # what the app around it is
+    system += SURFACE[body.surface][lang]       # and which room this is
+    system += WELLBEING[lang]                   # and when to stop teaching
+    # Everything above is the same for every student on this screen; everything
+    # below is about this one. The first part is cached (see the call).
+    fixed_len = len(system)
+    # New clients make profile context an explicit choice too. Older clients
+    # keep the prior grade-tailoring behavior.
+    if body.memory is None or body.memory.learning_level:
+        system += _grade_register(user, lang)
+    if body.memory is not None:
+        if user:
+            system += _memory_context(db, user, lang, body.memory)
+    elif body.context and user:
+        system += _student_context(db, user, lang)
+    if brief is not None:
+        system += relay.brief_block(brief, lang)   # the page, as Opus read it
+    system += relay.TOOL_RULES[lang]              # when to ask Opus, what to search
+    # Offered only where it could be acted on: the chat, signed in. A guest has
+    # no Homework list to add to, and the photo screen is one problem rather than an
+    # assignment. The block is stripped from the answer regardless of this.
+    # Отбелязва се само за влязъл ученик: без акаунт няма къде да се брои.
+    # И на двата екрана — решена сама стъпка по снимана задача брои също.
+    if user:
+        system += SOLVED_MARK[lang]
+    offering_tasks = bool(user and (body.context or body.memory is not None) and body.surface == "chat")
+    if offering_tasks:
+        today = holds.local_date()
+        system += TASK_OFFER[lang].format(
+            today=today.isoformat(),
+            tomorrow=(today + timedelta(days=1)).isoformat(),
+            language=TASK_LANGUAGE.get(lang, "English"),
+        )
+    smart = bool(user and body.surface == "chat")
+    if smart:
+        today = holds.local_date()
+        system += SMART_ACTIONS[lang].format(
+            today=today.isoformat(),
+            tomorrow=(today + timedelta(days=1)).isoformat(),
+        )
+    # The fixed part (teaching rules, notation, the app map, this screen) is
+    # cached; the student's grade, memory and today's date come after it, so
+    # they never break the cache.
+    system_blocks = [{"type": "text", "text": system[:fixed_len], "cache_control": {"type": "ephemeral"}}]
+    if system[fixed_len:].strip():
+        system_blocks.append({"type": "text", "text": system[fixed_len:]})
+    call = dict(
+        model=TUTOR_MODEL,
+        # Room to finish: an answer cut at the limit reached the student
+        # mid-sentence. Only the tokens actually written are billed.
+        max_tokens=6000 if smart else 4000,
+        betas=[relay.ADVISOR_BETA],
+        # Web search is for signed-in students: a guest's question would put
+        # whatever a web page says in front of a child with nobody to answer for it,
+        # and it is the costliest part of an anonymous call.
+        tools=relay.tutor_tools(search=user is not None),
+        system=system_blocks,
+        messages=messages,
+    )
+    return call, dict(offering_tasks=offering_tasks, smart=smart)
+
+
+def _keep(db: Session, asked: _Asked, answer: str, solved: bool = False) -> None:
+    """The question and its answer go to Done & dusted.
+
+    Best effort, like the token count: the answer is already bought, and a
+    database hiccup here must not throw it away as a 500."""
+    if not asked.user_id:
+        return
+    # Пазим само текста на въпроса/отговора за историята — снимките, стигнали дотук, не се записват.
+    try:
+        scan = ScanHistory(user_id=asked.user_id, question=asked.question, answer=answer,
+                           lang=asked.lang, solved_unaided=solved)
+        db.add(scan)
+        db.flush()
+        if solved:
+            # +3 holds, in a savepoint: the question is kept even if this fails
+            holds.safely(db, "solved", holds.on_solved, asked.user_id, scan.id)
+        db.commit()
+    except Exception as err:  # noqa: BLE001
+        db.rollback()
+        log.warning(f"could not save to history: {err!r}")
+
+
+def _finish(db: Session, resp, asked: _Asked) -> dict:
+    """The model's finished message, as the app gets it."""
+    lang = asked.lang
+    usage.record(db, resp)
+    # How the answer ended matters: a refusal or an answer with nothing in it
+    # used to go out as HTTP 200 with empty text and was saved to history.
+    stop = getattr(resp, "stop_reason", None)
+    if stop == "refusal":
+        log.warning("the model declined to answer")
+        raise HTTPException(422, REFUSED_MESSAGE[lang])
+    # Only what comes after the last tool round-trip: the model sometimes announces
+    # the consultation first ("let me consult on the best method"), and that
+    # sentence is not for the student.
+    answer = relay.answer_text(resp)
+    if not answer.strip():
+        log.warning(f"tutor gave no usable answer (stop_reason={stop})")
+        raise HTTPException(502, TUTOR_ERROR_MESSAGE[lang])
+    # Unconditionally: whatever the model put in the answer, the student reads
+    # the answer and not the machinery.
+    answer, marks = _strip_marked_blocks(answer)
+    # A child in trouble: the app shows the helpline. Read on every screen and
+    # in every mode, and nothing else rides along with it.
+    needs_help = "help" in marks
+    if needs_help:
+        marks = {}
+    solved = bool(asked.user_id) and "solved" in marks
+    sources = relay.sources(resp)
+    # Not kept in the account when it was about more than homework: it would
+    # sit in Done & dusted on a computer the family shares, and come back as a
+    # "recent question" the next time the student asks about fractions.
+    if not needs_help:
+        _keep(db, asked, relay.with_sources(answer, sources, lang), solved)
+    return {
+        "answer": answer,
+        "suggestions": _parse_task_block(marks.get("task"), lang) if asked.offering_tasks else [],
+        "solved": solved,
+        "quiz": _parse_quiz_block(marks.get("quiz")) if asked.smart else None,
+        "plan": _parse_task_block(marks.get("plan"), lang, MAX_PLAN_TASKS) if asked.smart else [],
+        "timer": _parse_timer_block(marks.get("timer")) if asked.smart else None,
+        "help": needs_help,
+        # The web pages the answer cites: whoever reads it must be able to see
+        # where it came from.
+        "sources": sources,
+        "brief_id": asked.brief_id,
+        # What was read — shown once, on the first answer, so a misreading can be
+        # caught. Never the solution: that stays on the server.
+        "read": asked.read,
+    }
+
+
+def _trouble(err: Exception, body: Ask, lang: str) -> HTTPException:
+    """A failure on the way to an answer, as the student reads it."""
+    if isinstance(err, HTTPException):
+        return err
+    if isinstance(err, APIError):
+        log.warning(f"tutor call failed: {err!r}")
+        # "Try a different photo" only to somebody who sent one
+        return HTTPException(502, (ASK_ERROR_MESSAGE if body.images else TUTOR_ERROR_MESSAGE)[lang])
+    log.error(f"tutor call failed: {err!r}", exc_info=err)
+    return HTTPException(502, TUTOR_ERROR_MESSAGE[lang])
+
+
+def _live(call: dict, asked: _Asked, body: Ask, response: Response) -> LiveAnswer:
+    """The same answer, sent while it is written.
+
+    Everything here runs after ask() has returned, so it opens database
+    sessions of its own: the request's one is closed by then."""
+    def finish(resp):
+        with SessionLocal() as db:
+            return _finish(db, resp, asked)
+
+    def stopped(stream, shown):
+        with SessionLocal() as db:
+            usage.record_stopped(db, stream)
+            if shown:
+                _keep(db, asked, shown)
+
+    return LiveAnswer(
+        open_stream=lambda: client.beta.messages.stream(**call),
+        finish=finish, stopped=stopped,
+        trouble=lambda err: _trouble(err, body, asked.lang).detail,
+        # headers set on the injected response are not carried over by themselves
+        headers=dict(response.headers))
+
+
 @app.post("/ask")
 def ask(
     body: Ask,
@@ -1075,136 +1239,23 @@ def ask(
             # The page is gone (or is somebody else's). The client still holds the
             # photographs and resends them; 410 is the signal to do so.
             raise HTTPException(410, BRIEF_GONE_MESSAGE[lang])
-    # Типът се взима от самата снимка, а не се предполага: приложението праща JPEG,
-    # но качен от компютър файл спокойно може да е PNG и тогава "image/jpeg" е лъжа.
-    messages = _build_messages([] if brief else body.images, body.history, body.question)
-    system = SYSTEM[lang] + (FULL_SOLUTIONS[lang] if body.mode == "full" else "")
-    system += NOTATION[lang]                    # how a Bulgarian exercise book is written
-    system += APP_MAP[lang]                     # what the app around it is
-    system += SURFACE[body.surface][lang]       # and which room this is
-    system += WELLBEING[lang]                   # and when to stop teaching
-    # Everything above is the same for every student on this screen; everything
-    # below is about this one. The first part is cached (see the call).
-    fixed_len = len(system)
-    # New clients make profile context an explicit choice too. Older clients
-    # keep the prior grade-tailoring behavior.
-    if body.memory is None or body.memory.learning_level:
-        system += _grade_register(user, lang)
-    if body.memory is not None:
-        if user:
-            system += _memory_context(db, user, lang, body.memory)
-    elif body.context and user:
-        system += _student_context(db, user, lang)
-    if brief is not None:
-        system += relay.brief_block(brief, lang)   # the page, as Opus read it
-    system += relay.TOOL_RULES[lang]              # when to ask Opus, what to search
-    # Offered only where it could be acted on: the chat, signed in. A guest has
-    # no Homework list to add to, and the photo screen is one problem rather than an
-    # assignment. The block is stripped below regardless of this.
-    # Отбелязва се само за влязъл ученик: без акаунт няма къде да се брои.
-    # И на двата екрана — решена сама стъпка по снимана задача брои също.
-    marking_solves = bool(user)
-    if marking_solves:
-        system += SOLVED_MARK[lang]
-    offering_tasks = bool(user and (body.context or body.memory is not None) and body.surface == "chat")
-    if offering_tasks:
-        today = holds.local_date()
-        system += TASK_OFFER[lang].format(
-            today=today.isoformat(),
-            tomorrow=(today + timedelta(days=1)).isoformat(),
-            language=TASK_LANGUAGE.get(lang, "English"),
-        )
-    smart = bool(user and body.surface == "chat")
-    if smart:
-        today = holds.local_date()
-        system += SMART_ACTIONS[lang].format(
-            today=today.isoformat(),
-            tomorrow=(today + timedelta(days=1)).isoformat(),
-        )
-    # The fixed part (teaching rules, notation, the app map, this screen) is
-    # cached; the student's grade, memory and today's date come after it, so
-    # they never break the cache.
-    system_blocks = [{"type": "text", "text": system[:fixed_len], "cache_control": {"type": "ephemeral"}}]
-    if system[fixed_len:].strip():
-        system_blocks.append({"type": "text", "text": system[fixed_len:]})
+    call, offers = _tutor_call(db, body, user, lang, brief)
+    asked = _Asked(
+        user_id=user.id if user else None, question=body.question, lang=lang, **offers,
+        # The page this conversation is about, for the follow-ups to name.
+        brief_id=brief.id if brief is not None else None,
+        read=brief.read_text if fresh else None)
     # Give the connection back before the long wait: with it held through a
     # slow model call, a dozen slow questions emptied the pool and login, tasks
     # and /healthz failed for everyone.
     db.commit()
+    if body.stream:
+        return _live(call, asked, body, response)
     try:
-        resp = client.beta.messages.create(
-            model=TUTOR_MODEL,
-            # Room to finish: an answer cut at the limit reached the student
-            # mid-sentence. Only the tokens actually written are billed.
-            max_tokens=6000 if smart else 4000,
-            betas=[relay.ADVISOR_BETA],
-            # Web search is for signed-in students: a guest's question would put
-            # whatever a web page says in front of a child with nobody to answer for it,
-            # and it is the costliest part of an anonymous call.
-            tools=relay.tutor_tools(search=user is not None),
-            system=system_blocks,
-            messages=messages,
-        )
-    except APIError:
-        raise HTTPException(502, ASK_ERROR_MESSAGE[lang])
+        resp = client.beta.messages.create(**call)
     except Exception as err:  # noqa: BLE001 — a timeout, a broken connection: same kind answer
-        log.exception(f"tutor call failed: {err!r}")
-        raise HTTPException(502, TUTOR_ERROR_MESSAGE[lang])
-    usage.record(db, resp)
-    # How the answer ended matters: a refusal or an answer with nothing in it
-    # used to go out as HTTP 200 with empty text and was saved to history.
-    stop = getattr(resp, "stop_reason", None)
-    if stop == "refusal":
-        log.warning("the model declined to answer")
-        raise HTTPException(422, REFUSED_MESSAGE[lang])
-    if not relay.answer_text(resp).strip():
-        log.warning(f"tutor gave no usable answer (stop_reason={stop})")
-        raise HTTPException(502, TUTOR_ERROR_MESSAGE[lang])
-    # Only what comes after the last tool round-trip: the model sometimes announces
-    # the consultation first ("let me consult on the best method"), and that
-    # sentence is not for the student.
-    answer = relay.answer_text(resp)
-    # Unconditionally: whatever the model put in the answer, the student reads
-    # the answer and not the machinery.
-    answer, marks = _strip_marked_blocks(answer)
-    suggestions = _parse_task_block(marks.get("task"), lang) if offering_tasks else []
-    # A child in trouble: the app shows the helpline. Read on every screen and
-    # in every mode, and nothing else rides along with it.
-    needs_help = "help" in marks
-    if needs_help:
-        marks = {}
-        suggestions = []
-    solved = marking_solves and "solved" in marks
-    quiz = _parse_quiz_block(marks.get("quiz")) if smart else None
-    plan = _parse_task_block(marks.get("plan"), lang, MAX_PLAN_TASKS) if smart else []
-    timer = _parse_timer_block(marks.get("timer")) if smart else None
-
-    # Not kept in the account when it was about more than homework: it would
-    # sit in Done & dusted on a computer the family shares, and come back as a
-    # "recent question" the next time the student asks about fractions.
-    if user and not needs_help:
-        # Пазим само текста на въпроса/отговора за историята — снимките, стигнали дотук, не се записват.
-        # Best effort, like the token count above it: the answer is already
-        # bought, and a database hiccup here must not throw it away as a 500.
-        try:
-            scan = ScanHistory(user_id=user.id, question=body.question, answer=answer,
-                               lang=lang, solved_unaided=solved)
-            db.add(scan)
-            db.flush()
-            if solved:
-                # +3 holds, in a savepoint: the question is kept even if this fails
-                holds.safely(db, "solved", holds.on_solved, user.id, scan.id)
-            db.commit()
-        except Exception as err:  # noqa: BLE001
-            db.rollback()
-            log.warning(f"could not save to history: {err!r}")
-
-    return {
-        "answer": answer, "suggestions": suggestions, "solved": solved,
-        "quiz": quiz, "plan": plan, "timer": timer, "help": needs_help,
-        # The page this conversation is about, for the follow-ups to name.
-        "brief_id": brief.id if brief is not None else None,
-        # What was read — shown once, on the first answer, so a misreading can be
-        # caught. Never the solution: that stays on the server.
-        "read": brief.read_text if fresh else None,
-    }
+        raise _trouble(err, body, lang)
+    out = _finish(db, resp, asked)
+    # These copies of the app have no place for the sources, so they are in the text.
+    out["answer"] = relay.with_sources(out["answer"], out["sources"], lang)
+    return out

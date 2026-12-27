@@ -54,13 +54,41 @@ const Net = (() => {
       if (outer.aborted) controller.abort();
       else outer.addEventListener('abort', onOuter, { once: true });
     }
+    let live = false;
     try {
       const res = await fetch(url, { ...options, signal: controller.signal });
       if (!res.ok && window.ServerText) translateErrors(res);
+      // An answer that is still being written has only begun: the caller's
+      // Stop has to go on reaching it, and so does the limit in readEvents.
+      live = isLive(res);
+      if (live) hangUp.set(res, onOuter);
       return res;
     } finally {
       clearTimeout(timer);
-      if (outer) outer.removeEventListener('abort', onOuter);
+      if (outer && !live) outer.removeEventListener('abort', onOuter);
+    }
+  }
+
+  // ---- an answer sent while it is being written (server: answer_stream.py)
+  const hangUp = new WeakMap();      // response -> closes its connection
+  const isLive = res => (res.headers.get('content-type') || '').includes('event-stream');
+
+  // Calls onEvent for every event as it arrives and returns when there are no
+  // more. Throws when the connection breaks, when the caller's signal is
+  // aborted, or when nothing at all has come for `silence`.
+  async function readEvents(res, onEvent, silence = AI_TIMEOUT_MS) {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let rest = '';
+    for (;;) {
+      const timer = setTimeout(() => (hangUp.get(res) || (() => reader.cancel()))(), silence);
+      let part;
+      try { part = await reader.read(); } finally { clearTimeout(timer); }
+      if (part.done) return;
+      rest += decoder.decode(part.value, { stream: true });
+      const events = rest.split('\n\n');
+      rest = events.pop();
+      for (const e of events) if (e.startsWith('data: ')) onEvent(JSON.parse(e.slice(6)));
     }
   }
 
@@ -209,6 +237,6 @@ const Net = (() => {
   }
 
   return {
-    trimHistory,
+    trimHistory, isLive, readEvents,
     noteSession, fetch: request, guardSubmit, guardClick, AI_TIMEOUT_MS, AI_READ_TIMEOUT_MS };
 })();

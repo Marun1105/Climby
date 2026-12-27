@@ -1578,6 +1578,21 @@ button.is-working .ai-activity { color: inherit; }
 .ai-badge + .ai-thought { margin-bottom: 12px; }
 .ai-thought--block { display: block; margin: 0 0 6px; }
 
+/* An answer while it is written (answer.js): the words, and the button that
+   stops them. What the wait looked like is hidden beside them, in case ClimbAI
+   goes back to thinking. */
+.is-writing > :not(.ai-live):not(.wait-cancel):not(.msg-help) { display: none; }
+.ai-live > :last-child { margin-bottom: 0; }
+
+/* Around a finished answer: that it ended early, and where it comes from. */
+.ai-cut { margin: 10px 0 0; font-size: var(--fs-meta); color: var(--text-dim); }
+.ai-sources { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--glass-border); font-size: var(--fs-meta); }
+.ai-sources p { margin: 0 0 4px; font-weight: 700; color: var(--text-dim); }
+.ai-sources-list { list-style: none; margin: 0; padding: 0; }
+.ai-sources li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 3px 0; }
+.ai-sources a { color: var(--accent-fg); text-underline-offset: 3px; overflow-wrap: anywhere; }
+.ai-sources span { color: var(--text-dim); }
+
 /* the "server is waking up" notice and the Focus camera getting ready */
 .net-wake-loop.ai-activity-artwork { width: 30px; height: 30px; border-radius: 7px; border: 0; }
 .focus-loop.ai-activity-artwork { width: 60px; height: 60px; border-radius: var(--radius-lg); }
@@ -3514,6 +3529,7 @@ html[data-motion="calm"] *, html[data-motion="calm"] *::before, html[data-motion
 .chat-input-row textarea:focus { outline: none; border-color: var(--purple); box-shadow: 0 0 0 3px var(--accent-soft); }
 .chat-send { width: 42px; height: 42px; min-width: 0; padding: 0; border-radius: 50%; flex: none; }
 .chat-send svg { width: 20px; height: 20px; }
+.chat-send:not(.is-stop) .chat-send-stop, .chat-send.is-stop .chat-send-go { display: none; }
 .ai-fab.is-open { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), 0 0 0 2px var(--purple), 0 0 34px -6px var(--ai-glow); }
 .ai-fab.is-open::after { display: none; }
 @media (max-width: 560px) {
@@ -3808,7 +3824,7 @@ body.is-dragging-file #view-tutor:not(.hidden) .entry-paste-hint { color: var(--
 /* sharing the corner with the read-aloud button: copy steps to its left, and
    the card makes room for two instead of one */
 .answer:has(.speak-btn) .copy-btn { right: 54px; }
-.answer:has(.copy-btn):has(.speak-btn) { padding-right: 104px; }
+.answer:has(.copy-btn):has(.speak-btn), .answer.will-speak { padding-right: 104px; }
 
 /* In a chat bubble everything is smaller, and the bubble reserves its own
    right-hand strip. Without these the button landed on the first line of text
@@ -3816,7 +3832,7 @@ body.is-dragging-file #view-tutor:not(.hidden) .entry-paste-hint { color: var(--
 .chat-ai .copy-btn { top: 6px; right: 6px; width: 30px; height: 30px; }
 .chat-ai .copy-btn svg { width: 15px; height: 15px; }
 .chat-ai:has(.speak-btn) .copy-btn { right: 40px; }
-.chat-ai:has(.copy-btn):has(.speak-btn) { padding-right: 78px; }
+.chat-ai:has(.copy-btn):has(.speak-btn), .chat-ai.will-speak { padding-right: 78px; }
 
 /* ---------- a line at the bottom, with a way back (toast.js) ---------- */
 .toast-host {
@@ -5864,9 +5880,9 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
    to follow, most of all for readers with dyslexia; the easy-reading setting
    shortens it further instead of only spacing it out. Maths blocks and tables
    keep the full width. */
-.answer > p, .answer > ul, .answer > ol, .answer > blockquote, .read-body > p { max-width: 72ch; }
-html[data-reading="easy"] .answer > p, html[data-reading="easy"] .answer > ul,
-html[data-reading="easy"] .answer > ol, html[data-reading="easy"] .read-body > p,
+:is(.answer, .answer .ai-live) > :is(p, ul, ol, blockquote), .read-body > p { max-width: 72ch; }
+html[data-reading="easy"] :is(.answer, .answer .ai-live) > :is(p, ul, ol),
+html[data-reading="easy"] .read-body > p,
 html[data-reading="easy"] .chat-msg p { max-width: 58ch; }
 .answer em, .chat-msg em { font-style: normal; font-weight: 600; }
 /* step numbers belong inside the card, not on its border */

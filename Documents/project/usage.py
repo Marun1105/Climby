@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from fastapi import HTTPException, Request
 
 import rate_limit
+import relay
 from sqlalchemy import Column, Date, Integer, text
 from sqlalchemy.orm import Session
 
@@ -195,6 +196,38 @@ def record(db: Session, resp, share: int = 1) -> None:
         log.warning(f"could not record tokens ({_record_failures} so far): {err!r}")
 
 
+def record_stopped(db: Session, stream) -> None:
+    """An answer the student stopped, or that broke off halfway.
+
+    What was written until then is billed, but the final count comes with the
+    last event, which never came. The input is known from the first one; the
+    rest is estimated from what is there, a little high rather than low.
+    """
+    try:
+        message = stream.current_message_snapshot
+    except Exception:  # noqa: BLE001 — it ended before it began: nothing was bought
+        return
+    try:
+        _add(db, _estimate(message))
+        log.info(f"model={getattr(message, 'model', '?')} stop=stopped early counted={_estimate(message)}")
+    except Exception as err:  # noqa: BLE001
+        db.rollback()
+        log.warning(f"could not record a stopped answer: {err!r}")
+
+
+def _estimate(message) -> int:
+    usage = getattr(message, "usage", None)
+    written = sum(len(getattr(b, "text", None) or "") for b in message.content)
+    used = [getattr(b, "name", "") for b in message.content if getattr(b, "type", "") == "server_tool_use"]
+    read = _tokens(usage) - _n(usage, "output_tokens")
+    # two characters a token: Bulgarian is close to that, English is cheaper
+    total = (read + max(written // 2, _n(usage, "output_tokens"))) * weight(getattr(message, "model", None))
+    # the advisor reads the whole conversation, without a cache, and writes up to its limit
+    advice = (_n(usage, "input_tokens") + _n(usage, "cache_creation_input_tokens")
+              + _n(usage, "cache_read_input_tokens") + relay.ADVISOR_MAX_TOKENS) * weight(relay.ADVISOR_MODEL)
+    return total + used.count("advisor") * advice + used.count("web_search") * SEARCH_TOKENS
+
+
 def _record(db: Session, resp, share: int) -> None:
     used = billable_tokens(resp) // share
     usage = getattr(resp, "usage", None)
@@ -205,6 +238,10 @@ def _record(db: Session, resp, share: int) -> None:
              f"cache_write={_n(usage, 'cache_creation_input_tokens')} "
              f"cache_read={_n(usage, 'cache_read_input_tokens')} "
              f"advisor={sum(_tokens(i) for i in _advice(usage))} searches={_searches(usage)} counted={used}")
+    _add(db, used)
+
+
+def _add(db: Session, used: int) -> None:
     day = _today()
     # insert-if-missing, then a relative UPDATE, so two workers adding at the
     # same moment both land instead of one overwriting the other
