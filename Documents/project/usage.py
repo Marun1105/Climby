@@ -22,9 +22,12 @@ from db import Base
 
 log = logging.getLogger("climby.usage")
 
-# Haiku 4.5 is roughly $1 per million input tokens and $5 per million output.
-# Three million tokens a day is on the order of ten dollars a day at the very
-# worst mix, and far more questions than the app has ever seen in a week.
+# The budget is counted in Haiku 4.5 tokens: about $1 per million in, $5 per
+# million out. Three million of them are $3 to $15 a day, whatever the mix.
+# That is only true if a token of a dearer model counts for more than one (see
+# WEIGHTS): until December 2026 every model counted the same, and what the
+# advisor used was not counted at all, so a day at the limit could cost several
+# times what it said here.
 def _cap_from_env(default: int = 3_000_000) -> int:
     # A blank value (saved when "clearing" it in Render) or a stray character
     # must not stop the app from booting on the next deploy. A spend knob is
@@ -41,12 +44,40 @@ def _cap_from_env(default: int = 3_000_000) -> int:
 
 DAILY_TOKEN_CAP = _cap_from_env()
 
+# What one token of each family costs next to Haiku 4.5. Rounded up to the
+# dearest model of the family, so a model change errs towards stopping early.
+WEIGHTS = {"haiku": 1, "sonnet": 2, "opus": 5, "fable": 10, "mythos": 10}
+# A web search is $10 per thousand: one cent, the price of 10,000 tokens.
+SEARCH_TOKENS = 10_000
+
+# Messages between friends are checked by the AI before they are delivered. A
+# busy day in ClimbAI must not stop two friends from writing to each other, so
+# the check, which costs next to nothing, goes on a little past the limit.
+MESSAGES_ROOM = 1.5
+
 # What the student reads when the day's budget is spent. Not an error: the
 # tutor is resting, and says when it is back.
 CAP_MESSAGE = {
     "en": "ClimbAI has answered a lot of questions today and is taking a rest. It will be back tomorrow.",
     "bg": "ClimbAI отговори на много въпроси днес и си почива. Ще се върне утре.",
 }
+
+
+# The emergency brake: AI_OFF=1 on the server switches ClimbAI off for everyone.
+# Everything else goes on working, the message check between friends included.
+OFF_MESSAGE = {
+    "en": "ClimbAI is switched off for now. Everything else in Climby works as usual.",
+    "bg": "ClimbAI е изключен за момента. Всичко друго в Climby работи както обикновено.",
+}
+
+# 429, not 503. The app takes 502 to 504 for a sleeping server: it waits and
+# sends the same request again, and the student looks at "waking up" before
+# reading that ClimbAI is resting. Installed copies already show 429 at once.
+REFUSED = 429
+
+
+def switched_off() -> bool:
+    return os.environ.get("AI_OFF", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 class AiUsage(Base):
@@ -72,17 +103,20 @@ def today(db: Session) -> dict:
     row = db.query(AiUsage).filter(AiUsage.day == _today()).first()
     return {"day": _today().isoformat(), "calls": row.calls if row else 0,
             "tokens": row.tokens if row else 0, "cap": DAILY_TOKEN_CAP,
-            "record_failures": _record_failures}
+            "record_failures": _record_failures, "off": switched_off()}
 
 
 def guard(db: Session, lang: str, request: Request, bucket: str, user=None) -> None:
-    """The order that is right for both brakes.
+    """The switch, then the two brakes in the order that is right for them.
 
     The per-caller limit first: it is in memory and costs nothing, and it is
     what stands between a flood from one address and the database. Then the
     day's budget, which is a query. If the budget refuses, the hit the limit
     just recorded is given back — that call spent nothing.
     """
+    if switched_off():
+        rate_limit.forgive(request, bucket, user)
+        raise HTTPException(REFUSED, OFF_MESSAGE.get(lang, OFF_MESSAGE["en"]))
     if DAILY_TOKEN_CAP <= 0:
         return
     try:
@@ -92,12 +126,13 @@ def guard(db: Session, lang: str, request: Request, bucket: str, user=None) -> N
         raise
 
 
-def check(db: Session, lang: str = "en") -> None:
-    """Refuse before spending, once the day's budget is gone."""
+def check(db: Session, lang: str = "en", room: float = 1) -> None:
+    """Refuse before spending, once the day's budget is gone. `room` lets a
+    call that matters more than its price go on past it (MESSAGES_ROOM)."""
     if DAILY_TOKEN_CAP <= 0:
         return
-    if today(db)["tokens"] >= DAILY_TOKEN_CAP:
-        raise HTTPException(503, CAP_MESSAGE.get(lang, CAP_MESSAGE["en"]))
+    if today(db)["tokens"] >= DAILY_TOKEN_CAP * room:
+        raise HTTPException(REFUSED, CAP_MESSAGE.get(lang, CAP_MESSAGE["en"]))
 
 
 def _n(usage, field: str) -> int:
@@ -105,26 +140,47 @@ def _n(usage, field: str) -> int:
     return int(value) if isinstance(value, (int, float)) else 0
 
 
-def billable_tokens(resp) -> int:
-    """Every token the call is billed for, not only the plain ones.
+def weight(model) -> int:
+    name = str(model or "").lower()
+    return next((w for family, w in WEIGHTS.items() if family in name), 1)
 
-    The fixed system prompt is cached, so on most questions the largest part of
-    the input arrives as cache tokens — and those were not counted at all: the
-    day's total read a fraction of the real bill. Writing the cache is charged
-    like input (a little more); reading it costs about a tenth.
-    """
-    usage = getattr(resp, "usage", None)
-    if usage is None:
-        return 0
+
+def _tokens(usage) -> int:
+    """The fixed system prompt is cached, so on most questions the largest part
+    of the input arrives as cache tokens. Writing the cache is charged like
+    input (a little more); reading it costs about a tenth."""
     return (_n(usage, "input_tokens") + _n(usage, "output_tokens")
             + _n(usage, "cache_creation_input_tokens")
             + _n(usage, "cache_read_input_tokens") // 10)
 
 
+def _advice(usage) -> list:
+    """The advisor's own share of a call. The totals at the top of `usage` are
+    the tutor's alone; each consultation is listed apart, under its own model,
+    because it is billed at that model's price."""
+    return [i for i in (getattr(usage, "iterations", None) or [])
+            if getattr(i, "type", "") == "advisor_message"]
+
+
+def _searches(usage) -> int:
+    return _n(getattr(usage, "server_tool_use", None), "web_search_requests")
+
+
+def billable_tokens(resp) -> int:
+    """Everything the call is billed for, in Haiku 4.5 tokens: the tutor, the
+    stronger model it consulted, and the web searches."""
+    usage = getattr(resp, "usage", None)
+    if usage is None:
+        return 0
+    return (_tokens(usage) * weight(getattr(resp, "model", None))
+            + sum(_tokens(i) * weight(getattr(i, "model", None)) for i in _advice(usage))
+            + _searches(usage) * SEARCH_TOKENS)
+
+
 def record(db: Session, resp, share: int = 1) -> None:
     """Add this answer's tokens to the day. Atomic: workers race, rows don't.
 
-    share: a model that costs a tenth of the one the cap is counted in passes 10.
+    share: a model that costs a tenth of its family's weight passes 10.
 
     Runs after the paid call. If the database hiccups here the answer has
     already been bought; a bookkeeping failure must not turn it into a 500
@@ -147,7 +203,8 @@ def _record(db: Session, resp, share: int) -> None:
     log.info(f"model={getattr(resp, 'model', '?')} stop={getattr(resp, 'stop_reason', '?')} "
              f"in={_n(usage, 'input_tokens')} out={_n(usage, 'output_tokens')} "
              f"cache_write={_n(usage, 'cache_creation_input_tokens')} "
-             f"cache_read={_n(usage, 'cache_read_input_tokens')} counted={used}")
+             f"cache_read={_n(usage, 'cache_read_input_tokens')} "
+             f"advisor={sum(_tokens(i) for i in _advice(usage))} searches={_searches(usage)} counted={used}")
     day = _today()
     # insert-if-missing, then a relative UPDATE, so two workers adding at the
     # same moment both land instead of one overwriting the other

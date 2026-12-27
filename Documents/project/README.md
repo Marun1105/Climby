@@ -171,7 +171,9 @@ Environment variables: `ANTHROPIC_API_KEY` and `JWT_SECRET` are required.
 Optional: `DATABASE_URL` (otherwise SQLite), `RESEND_API_KEY` and `RESEND_FROM`
 (email), `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (Google sign-in),
 `TWILIO_*` (SMS), `PAPERS_CACHE_DIR`, `AI_DAILY_TOKEN_CAP` (the whole app's daily
-AI budget in tokens; default 3,000,000, 0 for none), `AZURE_SPEECH_KEY` and
+AI budget; default 3,000,000, 0 for none. Counted in Haiku 4.5 tokens, about $3 to
+$15 a day; a Sonnet token counts 2 and an Opus token 5), `AI_OFF` (set to 1 to switch
+ClimbAI off for everyone at once; the rest of the app goes on working), `AZURE_SPEECH_KEY` and
 `AZURE_SPEECH_REGION` (online voices; use an EU region such as `westeurope`),
 `TTS_DAILY_CHARS` and `TTS_USER_DAILY_CHARS` (the whole app's and one person's
 daily budget for online voices; defaults 16,000 and 4,000), `SUPPORT_INBOX` (where
