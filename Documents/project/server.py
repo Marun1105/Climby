@@ -65,6 +65,7 @@ from schemas import image_media_type
 from prompts import (  # the text ClimbAI is given; see prompts.py
     FULL_SOLUTIONS, SYSTEM, NOTATION, APP_MAP, TASK_OFFER,
     SMART_ACTIONS, SOLVED_MARK, SURFACE, STUDENT_CONTEXT, GRADE_REGISTER,
+    WELLBEING,
 )
 
 log = logging.getLogger("climby.server")
@@ -343,6 +344,17 @@ RATE_LIMIT_MESSAGE = {
 TUTOR_ERROR_MESSAGE = {
     "bg": "ClimbAI не успя да отговори този път. Опитай пак след малко.",
     "en": "ClimbAI couldn't answer this time. Try again in a moment.",
+}
+
+# The model's own safety check stopped the answer. "Try again in a moment" is
+# wrong there (it will not help), and the one refusal that must not end in a
+# shrug is a child in trouble, so the number is in it.
+REFUSED_MESSAGE = {
+    "bg": "ClimbAI не може да помогне с това. Ако е за домашно, попитай го по друг начин. "
+          "Ако с теб или с твой приятел се случва нещо лошо, обади се на 116 111: безплатно, "
+          "денонощно, без да казваш името си.",
+    "en": "ClimbAI can't help with that one. If it is homework, ask it another way. If something "
+          "bad is happening to you or to a friend, call 116 111: free, day and night, no name needed.",
 }
 
 ASK_ERROR_MESSAGE = {
@@ -1070,6 +1082,7 @@ def ask(
     system += NOTATION[lang]                    # how a Bulgarian exercise book is written
     system += APP_MAP[lang]                     # what the app around it is
     system += SURFACE[body.surface][lang]       # and which room this is
+    system += WELLBEING[lang]                   # and when to stop teaching
     # Everything above is the same for every student on this screen; everything
     # below is about this one. The first part is cached (see the call).
     fixed_len = len(system)
@@ -1141,7 +1154,10 @@ def ask(
     # How the answer ended matters: a refusal or an answer with nothing in it
     # used to go out as HTTP 200 with empty text and was saved to history.
     stop = getattr(resp, "stop_reason", None)
-    if stop == "refusal" or not relay.answer_text(resp).strip():
+    if stop == "refusal":
+        log.warning("the model declined to answer")
+        raise HTTPException(422, REFUSED_MESSAGE[lang])
+    if not relay.answer_text(resp).strip():
         log.warning(f"tutor gave no usable answer (stop_reason={stop})")
         raise HTTPException(502, TUTOR_ERROR_MESSAGE[lang])
     # Only what comes after the last tool round-trip: the model sometimes announces
@@ -1152,12 +1168,21 @@ def ask(
     # the answer and not the machinery.
     answer, marks = _strip_marked_blocks(answer)
     suggestions = _parse_task_block(marks.get("task"), lang) if offering_tasks else []
+    # A child in trouble: the app shows the helpline. Read on every screen and
+    # in every mode, and nothing else rides along with it.
+    needs_help = "help" in marks
+    if needs_help:
+        marks = {}
+        suggestions = []
     solved = marking_solves and "solved" in marks
     quiz = _parse_quiz_block(marks.get("quiz")) if smart else None
     plan = _parse_task_block(marks.get("plan"), lang, MAX_PLAN_TASKS) if smart else []
     timer = _parse_timer_block(marks.get("timer")) if smart else None
 
-    if user:
+    # Not kept in the account when it was about more than homework: it would
+    # sit in Done & dusted on a computer the family shares, and come back as a
+    # "recent question" the next time the student asks about fractions.
+    if user and not needs_help:
         # Пазим само текста на въпроса/отговора за историята — снимките, стигнали дотук, не се записват.
         # Best effort, like the token count above it: the answer is already
         # bought, and a database hiccup here must not throw it away as a 500.
@@ -1176,7 +1201,7 @@ def ask(
 
     return {
         "answer": answer, "suggestions": suggestions, "solved": solved,
-        "quiz": quiz, "plan": plan, "timer": timer,
+        "quiz": quiz, "plan": plan, "timer": timer, "help": needs_help,
         # The page this conversation is about, for the follow-ups to name.
         "brief_id": brief.id if brief is not None else None,
         # What was read — shown once, on the first answer, so a misreading can be

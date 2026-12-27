@@ -356,6 +356,7 @@ const Chat = (() => {
       // button. Nothing reaches the Route until it is pressed.
       if (window.Suggest) Suggest.render([...(data.suggestions || []), ...(data.plan || [])], theirs);
       if (window.Smart) Smart.render(data, theirs);
+      if (data.help) Answer.help(theirs);
       window.dispatchEvent(new CustomEvent('climby:activity'));
       history.push({ role: 'user', text }, { role: 'assistant', text: data.answer });
       persist();

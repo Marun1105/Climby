@@ -77,6 +77,7 @@ const SHELL = [
   './papers.js',
   './suggest.js',
   './smart.js',
+  './answer.js',
   './chat.js',
   './voices.js',
   './speak.js',

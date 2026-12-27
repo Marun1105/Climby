@@ -406,6 +406,7 @@ const Tutor = (() => {
       const took = AIActivity.seconds(target);
       renderAnswer(data.answer, target);
       AIActivity.sign(target, took);
+      if (data.help) Answer.help(target);
       history.push({ role: 'user', text: question }, { role: 'assistant', text: data.answer });
       if (attempted) triedFirst = true;
       $('followUp').classList.remove('hidden');
