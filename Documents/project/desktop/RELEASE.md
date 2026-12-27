@@ -64,33 +64,32 @@ twelve-second focus session, failing on the first page error. Set
 without them it walks with whatever session the app already has. Do not
 publish a build it doesn't pass.
 
-## 3. Uploading to GitHub Releases
+## 3. Publishing
 
-### Option A — automatic (easier once set up)
+### Option A — GitHub builds and publishes it (use this one)
 
-You need a GitHub token:
-GitHub → Settings → Developer settings → Personal access tokens → Tokens
-(classic) → Generate new token → tick **`repo`** → Generate.
-Copy the token (it is shown once).
+`.github/workflows/release.yml` builds the Windows app on GitHub's own Windows
+machine, so you need no token and can skip §2. Section 1 still comes first: the
+version in `package.json`, its notes in `release-notes/X.Y.Z.md`, and both on
+`main`.
 
-Then, in PowerShell:
+1. GitHub → Actions → *Release* → **Run workflow**, type the version, leave
+   *Publish it for everyone* **off**. This runs the test suite, builds, checks
+   that `latest.yml` matches the installer and walks every screen of the built
+   app. The installer is kept with the run for 7 days, so you can try it.
+2. Run it again with *Publish it for everyone* **on**. It repeats all of that
+   and then publishes: every file is uploaded first and the release appears
+   last, with the notes filled in. The Linux build follows by itself.
 
-```
-cd C:\Users\Admin\Documents\project\desktop
-$env:GH_TOKEN = "<YOUR TOKEN — DO NOT WRITE IT IN THIS FILE>"
-npm run release
-```
+It refuses a version that differs from `package.json`, has no notes, is
+already published, or isn't on `main`.
 
-This builds and uploads everything by itself, tagged `vX.Y.Z`.
-
-> **Never paste the token here.** This file is in the repo, and the repo is
-> public — one `git add` separates a pasted token from being visible to
-> everyone. It has already happened twice: both times the token was caught in
-> the working tree before it reached a commit, but that is luck, not
-> protection.
+> **Don't use `npm run release`.** electron-builder creates the release twice at
+> the same second, once for the installer and once for the portable version.
+> GitHub refuses the second and the upload stops halfway (1.2.0, 13 Dec 2026).
 >
-> Pass it only on the console line, at the moment of release —
-> `$env:GH_TOKEN` lives as long as the PowerShell window and is stored nowhere.
+> **Never paste a GitHub token into this file.** The repo is public. It has
+> happened twice, and both times it was caught before a commit by luck.
 
 ### Option B — by hand
 
@@ -105,28 +104,19 @@ This builds and uploads everything by itself, tagged `vX.Y.Z`.
    `/releases/latest`, which never returns drafts. The files sit on GitHub,
    look uploaded, and every app keeps insisting it is up to date — and nobody
    finds out until they open the page and see the "Draft" label.
-   (`package.json` says `releaseType: release`, but that only applies to
-   `npm run release`; a release made by hand is a draft by default.)
+   (A release made by hand is a draft by default.)
 
 ### Before pressing Publish: check that `latest.yml` describes exactly this file
 
-This has happened once: `latest.yml` was left over from the previous build and
+This has happened twice: `latest.yml` was left over from another build and
 pointed at a different size and checksum. Such a release downloads and is then
 rejected at verification — the update fails silently for everyone.
 
 ```bash
-cd desktop/dist
-python -c "
-import hashlib,base64,re,os
-y=open('latest.yml',encoding='utf-8').read()
-f=re.search(r'path: (\S+)',y).group(1)
-h=base64.b64encode(hashlib.sha512(open(f,'rb').read()).digest()).decode()
-print('size  :', os.path.getsize(f)==int(re.search(r'size: (\d+)',y).group(1)))
-print('sha512:', h==re.search(r'^sha512: (\S+)',y,re.M).group(1))
-"
+node check-release.js
 ```
 
-Both must be `True`. If not, rebuild and upload the files together. Drafts and
+Every line must say `ok`. If not, rebuild and upload the files together. Drafts and
 "pre-release" versions are not seen by the app.
 
 **Do not rename the files.** The names deliberately contain no spaces: GitHub
@@ -175,7 +165,7 @@ Store, not through GitHub Releases, so the updater is not involved.
 
 ## 6. Linux
 
-**Built for you, on Linux.** Publishing a release runs
+**Built for you, on Linux.** Both ways of publishing (§3) run
 `.github/workflows/linux-release.yml`, which builds the AppImage on Ubuntu and
 attaches `Climby-X.Y.Z.AppImage` and `latest-linux.yml` to that release. To
 run it for an existing release: Actions → *Linux build* → Run workflow → tag.

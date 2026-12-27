@@ -4,9 +4,10 @@
 # Developer Mode or an admin shell — and even then the build stalled on this
 # machine. Ubuntu builds it in a few minutes with nothing to configure.
 #
-# Runs by itself when a release is published, or by hand from the Actions tab
-# with a tag (e.g. v1.0.9). Attaches Climby-X.Y.Z.AppImage and
-# latest-linux.yml to that release; installed Linux copies update from there.
+# Called by release.yml. Also runs by itself when someone publishes a release
+# by hand, or from the Actions tab with a tag (e.g. v1.0.9). Attaches
+# Climby-X.Y.Z.AppImage and latest-linux.yml to that release; installed Linux
+# copies update from there.
 name: Linux build
 
 on:
@@ -17,6 +18,11 @@ on:
       tag:
         description: 'Release tag to attach the AppImage to (e.g. v1.0.9)'
         required: true
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
 
 # Nothing gets write access by default. Only the last job, which runs no
 # third-party code, can change the release (SEC-06).
