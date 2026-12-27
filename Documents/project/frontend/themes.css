@@ -15,11 +15,48 @@
  * Settings carry the same attributes, which is how they show a palette without
  * applying it.
  *
- * midnight and daylight have no block: they are the original Climby dark and
- * light themes, exactly as style.css defines them.
+ * daylight has no block: it is the original light theme, exactly as style.css
+ * defines it. midnight is the night of the opening screen (stage.css); what its
+ * pages look like beyond the colours is in night.css.
  */
 
 /* ---------- palettes ---------- */
+[data-palette="midnight"] {
+  --bg: #0a0618;
+  --bg-elevated: #180f33;
+  --bg-sunken: #070412;
+  --border: rgba(196, 181, 253, 0.18);
+  --edge-light: rgba(255, 255, 255, 0.08);
+  --text: #f7f4ff;
+  --text-dim: #c3b9dc;
+  --text-faint: #a99fc6;
+  --accent: #8b4df0;
+  --accent-strong: #9a63f4;
+  --accent-fg: #c9a8ff;
+  --accent-soft: rgba(139, 77, 240, 0.2);
+  --blue: #c9a8ff;
+  --blue-soft: rgba(139, 77, 240, 0.16);
+  --purple: #c9a8ff;
+  --pink: #c9a8ff;
+  --tint: #8b4df0;
+  --warn: #ffc24a;
+  --warn-soft: rgba(255, 194, 74, 0.14);
+  --danger: #ff8a8f;
+  --danger-strong: #ffa9ac;
+  --danger-soft: rgba(248, 81, 73, 0.16);
+  --on-danger: #1b0c30;
+  --success: #5fd98a;
+  --success-soft: rgba(46, 160, 67, 0.18);
+  --nav-hover: rgba(196, 181, 253, 0.1);
+  --nav-active: rgba(196, 181, 253, 0.14);
+  --shadow: rgba(4, 1, 14, 0.7);
+  --shadow-overlay: 0 30px 90px -20px rgba(4, 1, 14, 0.9);
+  --scrim: rgba(7, 4, 18, 0.72);
+  --glass: rgba(24, 15, 51, 0.78);
+  --glass-strong: rgba(24, 15, 51, 0.92);
+  --glass-border: rgba(196, 181, 253, 0.18);
+}
+
 [data-palette="ocean"] {
   --bg: #061521;
   --bg-elevated: #0c2131;
@@ -550,7 +587,18 @@
     transparent;
   background-attachment: fixed;
 }
-:root[data-bg="aurora"] body::before { opacity: 1; }
+/* the light itself: slow and out of the way, under the shell (z-index 1) */
+:root[data-bg="aurora"] body::before {
+  content: ""; position: fixed; inset: -20%; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(42% 38% at 30% 20%, var(--aurora), transparent 70%),
+    radial-gradient(36% 34% at 76% 74%, var(--aurora-2), transparent 70%),
+    radial-gradient(30% 30% at 66% 14%, var(--aurora), transparent 70%);
+  animation: climby-aurora 26s ease-in-out infinite alternate;
+}
+@keyframes climby-aurora { from { transform: translate3d(-3%, -2%, 0) scale(1); } to { transform: translate3d(4%, 3%, 0) scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { :root[data-bg="aurora"] body::before { animation: none; } }
+:root[data-motion="calm"][data-bg="aurora"] body::before { animation: none; }
 :root[data-bg="dots"] .app-shell {
   background:
     radial-gradient(color-mix(in srgb, var(--text) 14%, transparent) 1px, transparent 1.5px) 0 0 / 22px 22px,

@@ -77,7 +77,7 @@ def test_the_cap_refuses_kindly_and_spends_nothing_more(monkeypatch):
     assert _ask().status_code == 200          # 1000 used, under the cap
     assert _ask().status_code == 200          # 2000 used — this call was allowed because we check before
     res = _ask()                              # now over: refused
-    assert res.status_code == 503
+    assert res.status_code == 429
     assert "taking a rest" in res.json()["detail"]
     db = SessionLocal()
     assert usage.today(db)["calls"] == 2, "the refused call spent nothing"
@@ -88,7 +88,7 @@ def test_the_refusal_speaks_the_students_language(monkeypatch):
     monkeypatch.setattr(usage, "DAILY_TOKEN_CAP", 1)
     _ask()
     res = client.post("/ask", json={"images": [], "question": "Колко е 7 по 8?", "lang": "bg"})
-    assert res.status_code == 503
+    assert res.status_code == 429
     assert "почива" in res.json()["detail"]
 
 
@@ -96,7 +96,7 @@ def test_the_planner_shares_the_same_budget(monkeypatch):
     monkeypatch.setattr(usage, "DAILY_TOKEN_CAP", 1)
     _ask()  # spends the day
     res = client.post("/plan", json={"tasks": [{"text": "Read chapter 3"}], "lang": "en"})
-    assert res.status_code == 503
+    assert res.status_code == 429
 
 
 def test_a_cap_of_zero_means_no_cap(monkeypatch):
@@ -121,7 +121,7 @@ def test_a_bad_cap_value_falls_back_instead_of_breaking_boot(monkeypatch):
 
 
 def test_a_bookkeeping_failure_never_discards_a_bought_answer(monkeypatch):
-    def boom(db, resp):
+    def boom(db, resp, share=1):
         raise RuntimeError("database hiccup")
     monkeypatch.setattr(usage, "_record", boom)
     res = _ask()
@@ -134,7 +134,7 @@ def test_a_call_refused_for_budget_does_not_charge_the_hour(monkeypatch):
     hits_before = sum(len(v) for k, v in rate_limit._hits.items() if k.startswith("ask:"))
     rows_before = rate_limit.count("ask")
     for _ in range(5):
-        assert _ask().status_code == 503
+        assert _ask().status_code == 429
     hits_after = sum(len(v) for k, v in rate_limit._hits.items() if k.startswith("ask:"))
     assert hits_after == hits_before, "refused-for-budget calls must not count against the hourly quota"
     assert rate_limit.count("ask") == rows_before, "nor against the shared one"
@@ -163,7 +163,7 @@ def test_a_history_save_failure_never_discards_a_bought_answer(monkeypatch):
 
 
 def test_recording_failures_are_visible_in_healthz(monkeypatch):
-    def boom(db, resp):
+    def boom(db, resp, share=1):
         raise RuntimeError("database hiccup")
     monkeypatch.setattr(usage, "_record", boom)
     before = admin_stats(client)["ai_today"]["record_failures"]
@@ -216,3 +216,75 @@ def test_an_empty_answer_is_an_error_not_a_blank_reply(monkeypatch):
     res = client.post("/ask", json={"question": "What is a prime number?", "images": [], "lang": "en"})
     assert res.status_code == 502
     assert "ClimbAI" in res.json()["detail"]
+
+
+class _U:
+    """One usage record; whatever is not named is zero."""
+    def __init__(self, **kw):
+        self.input_tokens = self.output_tokens = 0
+        self.__dict__.update(kw)
+
+
+class _R:
+    def __init__(self, model=None, **kw):
+        self.model = model
+        self.usage = _U(**kw)
+
+
+def test_a_dearer_model_counts_for_more():
+    """The budget is a sum of money written in Haiku 4.5 tokens. Sonnet costs
+    twice that and Opus five times, and all three used to count the same."""
+    assert usage.billable_tokens(_R("claude-haiku-4-5-20251001", input_tokens=100, output_tokens=50)) == 150
+    assert usage.billable_tokens(_R("claude-sonnet-5-5", input_tokens=100, output_tokens=50)) == 300
+    assert usage.billable_tokens(_R("claude-opus-5", input_tokens=100, output_tokens=50)) == 750
+    for model in (server.TUTOR_MODEL, server.relay.READER_MODEL, server.relay.ADVISOR_MODEL):
+        assert usage.weight(model) > 1, f"{model} is not priced"
+
+
+def test_what_the_advisor_used_is_counted_at_its_own_price():
+    """The totals at the top are the tutor's alone. The tutor's own steps are
+    listed beside the advisor's and are already in those totals."""
+    resp = _R("claude-sonnet-5-5", input_tokens=1000, output_tokens=500, iterations=[
+        _U(type="message", model="claude-sonnet-5-5", input_tokens=600, output_tokens=100),
+        _U(type="advisor_message", model="claude-opus-5", input_tokens=3000, output_tokens=2000),
+        _U(type="message", model="claude-sonnet-5-5", input_tokens=400, output_tokens=400),
+    ])
+    assert usage.billable_tokens(resp) == 1500 * 2 + 5000 * 5
+
+
+def test_a_web_search_is_counted():
+    resp = _R("claude-sonnet-5-5", input_tokens=10, output_tokens=10, server_tool_use=_U(web_search_requests=2))
+    assert usage.billable_tokens(resp) == 20 * 2 + 2 * usage.SEARCH_TOKENS
+
+
+def test_the_switch_turns_climbai_off_everywhere(monkeypatch):
+    """AI_OFF=1: nothing is asked of the model, by any of the routes that
+    reach ClimbAI, and the refusal is not an answer the app would send again."""
+    def bought(**kw):
+        raise AssertionError("the model was called while switched off")
+    monkeypatch.setattr(server.client.beta.messages, "create", bought)
+    monkeypatch.setattr(server.reader_client.beta.messages, "create", bought)
+    monkeypatch.setattr(server.planner.client.messages, "create", bought)
+    monkeypatch.setattr(usage, "DAILY_TOKEN_CAP", 0)      # off means off, limit or no limit
+    monkeypatch.setenv("AI_OFF", "1")
+    jpeg = ("/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////"
+            "////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgB"
+            "AQABPxA=")
+    for path, body in (("/ask", {"images": [], "question": "q"}), ("/read", {"images": [jpeg], "question": "q"}),
+                       ("/plan", {"tasks": [{"text": "Read"}]}), ("/plan/split", {"text": "Read"})):
+        res = client.post(path, json={**body, "lang": "en"})
+        assert res.status_code == 429, path
+        assert res.json()["detail"] == usage.OFF_MESSAGE["en"], path
+    assert admin_stats(client)["ai_today"]["off"] is True
+
+
+def test_the_switch_is_off_unless_someone_sets_it(monkeypatch):
+    for value in ("", "0", "false", "no"):
+        monkeypatch.setenv("AI_OFF", value)
+        assert not usage.switched_off(), value
+    for value in ("1", "true", " ON ", "yes"):
+        monkeypatch.setenv("AI_OFF", value)
+        assert usage.switched_off(), value
+    monkeypatch.delenv("AI_OFF")
+    assert not usage.switched_off()
+    assert _ask().status_code == 200

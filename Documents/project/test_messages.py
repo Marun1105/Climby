@@ -421,6 +421,20 @@ def test_the_check_counts_a_tenth_and_stops_at_the_day_cap(monkeypatch):
     assert len(calls) == 1
 
 
+def test_friends_can_still_write_when_climbai_is_resting_or_off(monkeypatch):
+    """The check costs next to nothing, and without it nothing is delivered:
+    a day of hard maths, or the switch, must not take the chat down with it."""
+    calls = _model(monkeypatch)
+    monkeypatch.setattr(usage, "today", lambda db: {"tokens": 1000})
+    monkeypatch.setattr(usage, "DAILY_TOKEN_CAP", 1000)
+    monkeypatch.setenv("AI_OFF", "1")
+    assert _judge() == "ok"
+    monkeypatch.setattr(usage, "today", lambda db: {"tokens": 1500})
+    with pytest.raises(message_check.Unavailable):
+        _judge()
+    assert len(calls) == 1
+
+
 # ---------------------------------------------------------------------------
 # deleting
 # ---------------------------------------------------------------------------

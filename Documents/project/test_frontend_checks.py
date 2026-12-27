@@ -532,9 +532,12 @@ def test_read_aloud_is_attached_after_maths_is_rendered():
     And never innerText: KaTeX renders every formula twice, a hidden MathML copy
     and the visible one, so innerText would speak each equation twice.
     """
-    tutor = _read("tutor.js")
     speak = _read("speak.js")
-    assert tutor.index("renderMathInElement(el") < tutor.index("Speak.attach(el)")
+    assert "Speak.attach(target" in _read("answer.js")
+    for screen, drawn in (("tutor.js", "show(data.answer, target, took)"), ("chat.js", "show(data.answer, theirs, took)")):
+        js = _read(screen)
+        assert "renderMathInElement(el" in js
+        assert js.index(drawn) < js.index("Answer.finish(t", js.index(drawn)), screen
     # The property, not the word: the comment in speak.js names innerText to say why not.
     assert ".katex-mathml" in speak and ".innerText" not in speak
 
@@ -782,7 +785,11 @@ def test_a_restored_answer_has_both_buttons():
     assert "draw(history)" in restore
     draw = js[js.index("function draw(turns)"):]
     draw = draw[:draw.index("\n  }")]
-    assert "Speak.attach" in draw and "Copy.attach" in draw
+    assert "Answer.finish(el" in draw and "quiet: true" in draw
+    finish = _read("answer.js")
+    finish = finish[finish.index("function finish("):]
+    finish = finish[:finish.index("\n  }")]
+    assert "Speak.attach" in finish and "Copy.attach" in finish
 
 
 def test_only_a_file_drop_is_cancelled():
@@ -1148,7 +1155,7 @@ def test_a_typed_yes_costs_no_ai_call():
     answer that says "done"."""
     chat = _read("chat.js")
     send = chat[chat.index("async function send()"):chat.index("function clearView()")]
-    yes_branch = send[:send.index("busy = true")]
+    yes_branch = send[:send.index("setFlight({")]
     assert "Suggest.looksLikeYes(text)" in yes_branch
     assert "Suggest.acceptPending()" in yes_branch
     assert "return;" in yes_branch, "the yes path must not fall through to the tutor"
@@ -1652,17 +1659,45 @@ def test_a_failed_fetch_keeps_the_homework_list_on_screen():
     assert "api(" not in draw
 
 
-def test_the_friends_heading_stays_put_and_the_slogan_is_not_live():
+def test_the_friends_heading_stays_put():
     """A11Y-01: the H1 itself rotated every 5.2 s inside aria-live, so screen
     readers announced it forever and the page heading kept changing."""
+    page = _read("index.html").split('id="view-crew"', 1)[1].split("</main>", 1)[0]
+    assert page.count("<h1") == 1 and '<h1 data-i18n="nav.crew">Friends</h1>' in page
+    assert "aria-live" not in page
+    assert "<h1" not in _read("crew.js"), "the script draws under the heading, never the heading"
+
+
+def test_the_friends_layout_is_measured_on_what_holds_the_page():
+    """Measured on the page itself, opening a chat changed the width that had
+    chosen the layout, and the two layouts took turns on every frame."""
     js = _read("crew.js")
-    assert '<h1 class="visually-hidden" data-i18n="nav.crew">' in js
-    assert '<p id="crewHeadline" class="crew-headline"></p>' in js
-    assert 'id="crewHeadline" class="crew-headline" aria-live' not in js
-    start = js.split("function startHeadlines()", 1)[1].split("function stopHeadlines()", 1)[0]
-    assert "if (calm()) return;" in start, "no rotation with reduced motion"
-    assert "if (!headlineHeld)" in start, "held while hovered or keyboard-focused"
-    assert ".visually-hidden" in _read("style.css")
+    assert "const room = $('view-crew').parentElement;" in js
+    assert "room.clientWidth >= WIDE)).observe(room);" in js
+    assert js.count("new ResizeObserver(") == 1
+
+
+def test_a_request_shows_its_warnings_wherever_it_can_be_accepted():
+    """In the list, and in Find friends when the person found has asked already."""
+    js = _read("crew.js")
+    assert "personRow(p, warningsHtml(p) + requestButtons(p))" in js
+    assert "personRow(p, addBtn(p), p.request === 'incoming' && !nowFriends.has(p.username) ? warningsHtml(p) : '')" in js
+    assert "${action}${after}</div>`" in js
+
+
+def test_points_are_in_the_frame_around_every_page():
+    page = _read("index.html")
+    frame, views = page.split('<main id="view-home"', 1)
+    assert len(re.findall(r'<button class="points hidden"', frame)) == 2, "one for a wide window, one for the phone's bar"
+    assert 'class="points' not in views
+    css = _read("style.css")
+    assert ".main-area > .points { position: fixed;" in css
+    assert ".mobile-bar { display: flex; position: sticky; top: 0;" in css
+
+
+def test_the_climbai_page_carries_its_logo():
+    rule = _read("style.css").split("#view-tutor.view > .page-header h1::before {", 1)[1].split("}", 1)[0]
+    assert "climbai-mark.png" in rule
 
 
 def _ratio(a, b):
@@ -2022,3 +2057,38 @@ def test_every_reason_a_message_is_held_back_is_explained(i18n):
     assert held == {"harmful", "personal", "risky"}
     for lang in ("bg", "en"):
         assert {f"msg.held.{c}" for c in held} <= _dict_keys(i18n, lang)
+
+
+def test_the_pressed_day_stays_pointed_at():
+    """The list draws twice on the way in; a mark made on the first drawing
+    only lived for 15 ms. It goes when another page opens."""
+    js = _read("checklist.js")
+    point = js[js.index("function pointAtDay"):js.index("function restoreFocus")]
+    assert "dayToShow = null" not in point and "scrollToDay = false" in point
+    assert "else dayToShow = null;" in js[js.index("addEventListener('climby:view-shown'"):]
+
+
+def test_every_animation_that_is_used_exists():
+    """The "aurora" background asked for an animation and a layer nobody drew
+    any more, so the choice in Settings did nothing."""
+    css = "".join(_read(n) for n in ("style.css", "stage.css", "crew.css", "messages.css", "themes.css", "night.css", "classes.css", "subjects.css"))
+    used = set(re.findall(r"animation(?:-name)?:\s*([a-z][\w-]*)", css)) - {"none", "inherit"}
+    assert used <= set(re.findall(r"@keyframes\s+([\w-]+)", css)), used - set(re.findall(r"@keyframes\s+([\w-]+)", css))
+    assert re.search(r'data-bg="aurora"\] body::before \{\s*content: ""', css)
+
+
+def test_the_default_theme_carries_the_opening_look_and_only_it():
+    """night.css puts the opening's paper on every page of Midnight. The other
+    themes must not change with it, and a colour chosen in Settings wins."""
+    night, html, sw = _read("night.css"), _read("index.html"), _read("sw.js")
+    assert '<link rel="stylesheet" href="night.css">' in html and "'./night.css'" in sw
+    assert html.index("themes.css") < html.index("night.css"), "it has to win over the palettes"
+    rules = re.sub(r"/\*.*?\*/", "", night, flags=re.S)
+    unscoped = ("page-scraps", "#view-crew", "@media", "@keyframes")
+    for selector in re.findall(r"(?:^|\})\s*([^{}@]+)\{", rules):
+        assert '[data-palette="midnight"]' in selector or any(u in selector for u in unscoped), selector.strip()
+    assert ":not([data-own-accent]) :is(.btn-primary" in night
+    assert "toggleAttribute('data-own-accent'" in _read("theme.js")
+    # one colour for the window, the browser bar and the first paint
+    for text in (html, _read("manifest.json"), open(os.path.join(os.path.dirname(__file__), "desktop", "main.js"), encoding="utf-8").read()):
+        assert "#0a0618" in text and "#0d1117" not in text

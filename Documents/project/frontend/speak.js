@@ -61,7 +61,7 @@ const Speak = (() => {
   // Honest limit; step-by-step playback is where to do better than this.
   function textOf(el) {
     const copy = el.cloneNode(true);
-    copy.querySelectorAll('button, .katex-mathml, .ai-badge, .suggest-list').forEach(n => n.remove());
+    copy.querySelectorAll('button, .katex-mathml, .ai-badge, .ai-thought, .suggest-list, .answer-extra').forEach(n => n.remove());
     return (copy.textContent || '').replace(/\s+/g, ' ').trim();
   }
 
@@ -209,7 +209,7 @@ const Speak = (() => {
 
   document.addEventListener('DOMContentLoaded', init);
 
-  return { attach, stop, textOf };
+  return { attach, stop, textOf, can: () => !!voiceFor(lang()) };
 })();
 
 window.Speak = Speak;

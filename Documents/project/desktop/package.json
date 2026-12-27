@@ -1,7 +1,7 @@
 {
   "name": "climby",
   "productName": "Climby",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Climby — your way",
   "author": "Martin Hristov",
   "license": "UNLICENSED",
@@ -88,7 +88,7 @@
       "publisherDisplayName": "Martin Hristov",
       "applicationId": "Climby",
       "displayName": "Climby",
-      "backgroundColor": "#0d1117",
+      "backgroundColor": "#0a0618",
       "languages": [
         "en-US",
         "bg-BG"

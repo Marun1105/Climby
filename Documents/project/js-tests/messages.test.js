@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { load } = require('./load');
 
 const win = load('messages.js', { t: (k, v) => (v ? `${k} ${JSON.stringify(v)}` : k) });
-const { onlyEmoji, paperOf } = win.Messages;
+const { onlyEmoji } = win.Messages;
 // copied out of the sandbox, whose arrays are not the arrays deepEqual knows
 const items = (...args) => JSON.parse(JSON.stringify(win.Messages.items(...args)));
 const NOW = new Date(2026, 11, 23, 18, 0);
@@ -49,8 +49,3 @@ test('only emoji are shown large', () => {
   for (const text of ['ok \u{1F44D}', '8', '12', 'да', '\u{1F602}'.repeat(13)]) assert.ok(!onlyEmoji(text), text);
 });
 
-test('a friend keeps the same colour of paper', () => {
-  assert.equal(paperOf('niki_07'), paperOf('niki_07'));
-  const used = new Set(['niki_07', 'alex.k', 'mira', 'eli.v', 'viktor', 'sofia.p', 'dari', 'kid'].map(paperOf));
-  assert.ok(used.size >= 4, [...used].join());
-});

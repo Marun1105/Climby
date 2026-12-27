@@ -25,7 +25,7 @@ client = Anthropic(timeout=8.0, max_retries=1)      # reads ANTHROPIC_API_KEY
 MODEL = os.environ.get("MESSAGE_CHECK_MODEL", "").strip() or "claude-haiku-5-5"
 
 # The day's budget is counted in Haiku 4.5 tokens; this model costs a tenth of
-# that. At full weight, one busy evening of chatting would switch ClimbAI off.
+# that. At full weight, one busy evening of messages would switch ClimbAI off.
 COST_SHARE = 10
 
 YOUNG = 16              # below this, a phone number or an address is held back
@@ -100,7 +100,7 @@ def judge(db: Session, text: str, earlier: list) -> str:
     calls holding one each would leave none for sign-in and homework. Rows the
     caller loaded before this are read again when it next touches them."""
     try:
-        usage.check(db)
+        usage.check(db, room=usage.MESSAGES_ROOM)
     except HTTPException:
         raise Unavailable("the day's AI budget is spent")
     db.commit()

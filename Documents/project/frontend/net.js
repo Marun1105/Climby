@@ -8,7 +8,9 @@
 // Кога е безопасно да повторим заявката (важно за POST — не искаме два акаунта или
 // две еднакви задачи):
 //   • 502/503/504 — това е отговор от ръба на Render, приложението изобщо не е видяло
-//     заявката. Повтарянето е безопасно при всеки метод.
+//     заявката. Повтарянето е безопасно при всеки метод. Освен ако отговорът е JSON:
+//     тогава говори самият Climby („ClimbAI не успя да отговори“), заявката е стигнала
+//     и второ пращане би питало — и платило — още веднъж.
 //   • Мрежова грешка — не знаем дали заявката е стигнала. Затова първо питаме
 //     здравната проверка (GET /). Ако тя отговори веднага, сървърът е бил буден и
 //     грешката е друга — тогава НЕ повтаряме, за да не дублираме нещо, което може
@@ -18,6 +20,8 @@ const Net = (() => {
   const BACKEND = window.CLIMBY_BACKEND;
 
   const COLD_START_STATUSES = [502, 503, 504];
+  const asleep = res => COLD_START_STATUSES.includes(res.status)
+    && !(res.headers.get('content-type') || '').includes('json');
   const PROBE_EVERY_MS = 3000;
   const WAKE_BUDGET_MS = 60000; // Render обикновено се вдига за 30-50 секунди
   // Заявка, на която връзката е приета, но отговор не идва, не приключва никога.
@@ -50,13 +54,41 @@ const Net = (() => {
       if (outer.aborted) controller.abort();
       else outer.addEventListener('abort', onOuter, { once: true });
     }
+    let live = false;
     try {
       const res = await fetch(url, { ...options, signal: controller.signal });
       if (!res.ok && window.ServerText) translateErrors(res);
+      // An answer that is still being written has only begun: the caller's
+      // Stop has to go on reaching it, and so does the limit in readEvents.
+      live = isLive(res);
+      if (live) hangUp.set(res, onOuter);
       return res;
     } finally {
       clearTimeout(timer);
-      if (outer) outer.removeEventListener('abort', onOuter);
+      if (outer && !live) outer.removeEventListener('abort', onOuter);
+    }
+  }
+
+  // ---- an answer sent while it is being written (server: answer_stream.py)
+  const hangUp = new WeakMap();      // response -> closes its connection
+  const isLive = res => (res.headers.get('content-type') || '').includes('event-stream');
+
+  // Calls onEvent for every event as it arrives and returns when there are no
+  // more. Throws when the connection breaks, when the caller's signal is
+  // aborted, or when nothing at all has come for `silence`.
+  async function readEvents(res, onEvent, silence = AI_TIMEOUT_MS) {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let rest = '';
+    for (;;) {
+      const timer = setTimeout(() => (hangUp.get(res) || (() => reader.cancel()))(), silence);
+      let part;
+      try { part = await reader.read(); } finally { clearTimeout(timer); }
+      if (part.done) return;
+      rest += decoder.decode(part.value, { stream: true });
+      const events = rest.split('\n\n');
+      rest = events.pop();
+      for (const e of events) if (e.startsWith('data: ')) onEvent(JSON.parse(e.slice(6)));
     }
   }
 
@@ -81,13 +113,19 @@ const Net = (() => {
   }
 
   // Чака сървъра да се вдигне. Връща true, ако е отговорил в рамките на бюджета.
-  async function _waitForWake(loading) {
+  // The caller's Stop ends the wait at once, with an AbortError.
+  async function _waitForWake(loading, signal) {
     if (loading) loading.update('net.waking');
     const deadline = Date.now() + WAKE_BUDGET_MS;
+    const stopped = new Promise((_, no) => {
+      const stop = () => no(new DOMException('Stopped', 'AbortError'));
+      if (signal && signal.aborted) stop();
+      else if (signal) signal.addEventListener('abort', stop, { once: true });
+    });
     try {
       while (Date.now() < deadline) {
-        await sleep(PROBE_EVERY_MS);
-        if (await _isAwake()) return true;
+        await Promise.race([sleep(PROBE_EVERY_MS), stopped]);
+        if (await Promise.race([_isAwake(), stopped])) return true;
       }
       return false;
     } finally {
@@ -137,13 +175,13 @@ const Net = (() => {
         if (init.signal && init.signal.aborted) throw err;
         // Мрежова грешка: повтаряме само ако сървърът наистина е бил долу.
         if (await _isAwake()) throw err;
-        if (!(await _waitForWake(loading))) throw err;
+        if (!(await _waitForWake(loading, init.signal))) throw err;
         return await _fetch(url, init, timeout);
       }
 
-      if (COLD_START_STATUSES.includes(res.status)) {
+      if (asleep(res)) {
         // Приложението не е видяло заявката — безопасно е да я пратим пак.
-        if (await _waitForWake(loading)) return await _fetch(url, init, timeout);
+        if (await _waitForWake(loading, init.signal)) return await _fetch(url, init, timeout);
       }
       return res;
     } finally {
@@ -205,6 +243,6 @@ const Net = (() => {
   }
 
   return {
-    trimHistory,
+    trimHistory, isLive, readEvents,
     noteSession, fetch: request, guardSubmit, guardClick, AI_TIMEOUT_MS, AI_READ_TIMEOUT_MS };
 })();

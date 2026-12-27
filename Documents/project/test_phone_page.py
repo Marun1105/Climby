@@ -40,7 +40,12 @@ def test_the_phone_uses_the_app_theme_and_violet_palette():
     assert "themeParam === 'light' || themeParam === 'dark' ? themeParam : null" in html
     assert ':root[data-theme="light"]' in html
     assert "theme: 'light'" in phone_module and "theme: 'dark'" in phone_module
-    assert "--accent: #8957e5;" in html and "--accent: #8250df;" in html
+    assert "--accent: #8250df;" in html
+    # the dark page is the app's default theme (themes.css, night.css)
+    with open(os.path.join(HERE, "frontend", "themes.css"), encoding="utf-8") as f:
+        midnight = f.read().split('[data-palette="midnight"] {')[1].split("}")[0]
+    for token in ("--bg: #0a0618;", "--accent: #8b4df0;"):
+        assert token in midnight and token in html
 
 
 def test_phone_keeps_language_and_theme_but_drops_the_pairing_secret():

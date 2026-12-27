@@ -475,6 +475,7 @@ def test_every_prompt_dict_speaks_the_same_languages():
         "STUDENT_CONTEXT": server.STUDENT_CONTEXT,
         "TASK_OFFER": server.TASK_OFFER,
         "GRADE_REGISTER": server.GRADE_REGISTER,
+        "WELLBEING": server.WELLBEING,
         "SURFACE['chat']": server.SURFACE["chat"],
         "SURFACE['tutor']": server.SURFACE["tutor"],
     }

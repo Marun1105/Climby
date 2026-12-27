@@ -48,7 +48,7 @@ class UnstubbedAnthropicCall(RuntimeError):
 def _refuse(*_args, **_kwargs):
     raise UnstubbedAnthropicCall(
         "a test reached the Anthropic API without stubbing it — "
-        "patch the create() it calls"
+        "patch the create() or stream() it calls"
     )
 
 
@@ -83,6 +83,8 @@ def _no_real_model_calls(monkeypatch):
     import anthropic.resources.beta.messages.messages as beta
     monkeypatch.setattr(plain.Messages, "create", _refuse)
     monkeypatch.setattr(beta.Messages, "create", _refuse)
+    monkeypatch.setattr(plain.Messages, "stream", _refuse)
+    monkeypatch.setattr(beta.Messages, "stream", _refuse)
     yield
 
 

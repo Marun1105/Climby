@@ -6,9 +6,10 @@
 // ClimbAI is doing, and a quiet seconds counter. When the answer arrives it can
 // be signed "Thought for 9 s".
 //
-// Honest by construction: the server does not stream its progress, so the
-// phrases advance on the times measured for each kind of request, and the last
-// one holds until the answer is there — it never claims to be finished.
+// While a question is being answered the server says what is really happening
+// (answer_stream.py) and say() puts it on the line. The planner has no such
+// news: its phrases advance on the times measured for that request, and the
+// last one holds until the answer is there — it never claims to be finished.
 //
 // The poster is the still frame and stays visible when autoplay is blocked or
 // when the person has asked their system for less motion; then the phrases
@@ -25,11 +26,13 @@ const AIActivity = (() => {
     },
   };
 
-  // [i18n key, ms after the start]. 'think.write' becomes a hint or a solution
-  // depending on how the person asked ClimbAI to explain (Settings → ClimbAI).
+  // What the server can be doing, and the words for it.
+  const NOW = { think: 'think.now', check: 'think.check', search: 'think.search' };
+  const holding = key => [[key, 0], ['think.long', 25000]];
+
+  // [i18n key, ms after the start]
   const PHASES = {
-    chat: [['think.chat1', 0], ['think.chat2', 2200], ['think.chat3', 5500], ['think.write', 9500], ['think.long', 22000]],
-    followup: [['think.follow1', 0], ['think.follow2', 2200], ['think.follow3', 5500], ['think.write', 9500], ['think.long', 22000]],
+    answer: holding(NOW.think),
     plan: [['think.plan1', 0], ['think.plan2', 2500], ['think.plan3', 6000], ['think.plan4', 10000], ['think.long', 22000]],
     split: [['think.split1', 0], ['think.split2', 2500], ['think.split3', 6000], ['think.long', 18000]],
   };
@@ -42,12 +45,6 @@ const AIActivity = (() => {
     if (motion === 'off' || motion === 'calm') return true;
     return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   };
-
-  function phrase(key) {
-    if (key !== 'think.write') return t(key);
-    const mode = window.Prefs ? Prefs.get('tutor') : 'hints';
-    return t(mode === 'full' ? 'think.writeFull' : 'think.writeHint');
-  }
 
   // A loop plays only while it can be seen. Hidden ones (a closed notice, a
   // stage not shown yet) sit paused instead of decoding video for nobody.
@@ -113,7 +110,7 @@ const AIActivity = (() => {
   //   phases: a name from PHASES — the label then walks through those phrases
   //   timer:  show the seconds counter (on by default when there are phases)
   function create(kind, label, compact = false, options = {}) {
-    const steps = options.phases ? PHASES[options.phases] : null;
+    let steps = options.phases ? PHASES[options.phases] : null;
     const showTimer = options.timer ?? !!steps;
 
     const activity = document.createElement('div');
@@ -129,7 +126,7 @@ const AIActivity = (() => {
     // The answer card or chat bubble around this is already a polite live
     // region, so the changing phrase is read out without a second one here.
     line.className = 'ai-activity-label ai-shimmer';
-    line.textContent = steps ? phrase(steps[0][0]) : label;
+    line.textContent = steps ? t(steps[0][0]) : label;
     text.appendChild(line);
 
     let clock = null;
@@ -145,6 +142,7 @@ const AIActivity = (() => {
     // One timer drives both the phrase and the counter, and stops by itself
     // once the element has left the page: callers just replace it.
     const started = Date.now();
+    let since = started;      // when the phrases on the line now began
     let shown = 0;
     let attached = false;
     const tick = () => {
@@ -160,17 +158,32 @@ const AIActivity = (() => {
       }
       if (steps) {
         let next = shown;
-        while (next + 1 < steps.length && elapsed >= steps[next + 1][1]) next++;
+        while (next + 1 < steps.length && Date.now() - since >= steps[next + 1][1]) next++;
         if (next !== shown) {
           shown = next;
-          swap(line, phrase(steps[next][0]));
+          swap(line, t(steps[next][0]));
         }
       }
     };
+    news.set(activity, key => {
+      const same = steps && steps[0][0] === key && shown === 0;
+      steps = holding(key);
+      since = Date.now();
+      shown = 0;
+      if (!same) swap(line, t(key));
+    });
     const timer = setInterval(tick, 250);
     // Never attached within a minute means the caller dropped it; stop anyway.
     setTimeout(() => { if (!attached) clearInterval(timer); }, 60000);
     return activity;
+  }
+
+  // Says on the status line inside `el` what the server is doing now.
+  const news = new WeakMap();
+  function say(el, stage) {
+    const activity = el && el.querySelector('.ai-activity');
+    const tell = activity && news.get(activity);
+    if (tell && NOW[stage]) tell(NOW[stage]);
   }
 
   // The phrase fades out, changes and fades back in; with less motion it
@@ -234,7 +247,7 @@ const AIActivity = (() => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => hydrate());
   else hydrate();
 
-  return { create, seconds, sign, thought, fillLoading, hydrate };
+  return { create, say, seconds, sign, thought, fillLoading, hydrate };
 })();
 
 window.AIActivity = AIActivity;

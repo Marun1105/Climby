@@ -15,6 +15,7 @@
 #
 # The numbers below are the ones that were measured, not guessed.
 import re
+from urllib.parse import urlsplit
 
 from anthropic import APIError
 
@@ -248,8 +249,7 @@ def brief_block(brief, lang):
 _TOOL_RESULT_TYPES = {"advisor_tool_result", "web_search_tool_result", "server_tool_use"}
 
 
-def answer_text(resp):
-    """The student-facing text: everything after the last tool round-trip."""
+def _answer_blocks(resp):
     blocks = list(resp.content)
     last_tool = -1
     for i, b in enumerate(blocks):
@@ -258,4 +258,45 @@ def answer_text(resp):
     after = [b for b in blocks[last_tool + 1:] if getattr(b, "type", "") == "text"]
     if not after:   # nothing after the tools — take whatever text there is
         after = [b for b in blocks if getattr(b, "type", "") == "text"]
-    return "".join(b.text for b in after)
+    return after
+
+
+def answer_text(resp):
+    """The student-facing text: everything after the last tool round-trip."""
+    return "".join(b.text for b in _answer_blocks(resp))
+
+
+def all_text(resp):
+    """Everything the model wrote, what it said before using a tool included."""
+    return "\n".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+
+
+MAX_SOURCES = 5
+SOURCES_LABEL = {"en": "Sources", "bg": "Източници"}
+
+
+def sources(resp):
+    """The web pages the answer cites, once each, in order: [{title, url}]."""
+    found = {}
+    for block in _answer_blocks(resp):
+        for cite in getattr(block, "citations", None) or []:
+            url = str(getattr(cite, "url", None) or "")
+            if not url.startswith(("https://", "http://")) or url in found or len(url) > 2000:
+                continue
+            host = urlsplit(url).hostname or url
+            title = " ".join(str(getattr(cite, "title", None) or "").split())
+            found[url] = {"title": title[:120] or host, "url": url}
+    return list(found.values())[:MAX_SOURCES]
+
+
+def with_sources(answer, cited, lang):
+    """The answer with its sources as a last line of Markdown links, where there
+    is no other place for them: the history, and older copies of the app."""
+    if not cited:
+        return answer
+    links = ", ".join(
+        # nothing in a page's own title may end the link early
+        "[{}]({})".format(re.sub(r"[\[\]\\`*_<>$]", " ", s["title"]).strip() or "web",
+                          s["url"].replace("(", "%28").replace(")", "%29").replace(" ", "%20"))
+        for s in cited)
+    return f"{answer}\n\n{SOURCES_LABEL.get(lang, SOURCES_LABEL['en'])}: {links}"

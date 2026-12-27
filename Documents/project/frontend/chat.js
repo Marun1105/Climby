@@ -9,7 +9,6 @@
 // while the panel is closed and reopened; "new chat" starts over.
 const Chat = (() => {
   const $ = id => document.getElementById(id);
-  const BACKEND = window.CLIMBY_BACKEND;
   let history = [];
   // The thread used to live only in memory: close the app mid-conversation and
   // it was gone, the way no messaging app loses a conversation. The last one is
@@ -99,7 +98,7 @@ const Chat = (() => {
   // signing out empties the view but keeps the account's chats for its return.
   function persist() {
     const s = load();
-    if (!s || !history.length) return;
+    if (!s || !history.length || unsaved) return;
     let chat = currentId && s.chats.find(c => c.id === currentId);
     if (!chat) {
       currentId = newId();
@@ -123,9 +122,7 @@ const Chat = (() => {
       if (turn.role === 'user') el.textContent = turn.text;
       else {
         render(turn.text, el);
-        // silent: an old answer put back on screen is not read aloud again
-        if (window.Speak) Speak.attach(el, { silent: true });
-        if (window.Copy) Copy.attach(el);
+        Answer.finish(el, { sources: turn.sources, cut: turn.cut ? {} : null }, { quiet: true });
       }
     }
     scrollToEnd();
@@ -252,6 +249,12 @@ const Chat = (() => {
 
   let busy = false;
   let open = false;
+  // The question being answered: { controller, mine, theirs, text }
+  let flight = null;
+  // Someone wrote to ClimbAI that they are in trouble. From there on this chat
+  // is not kept: the list of chats shows the first words of each, on a computer
+  // others may use. The server does not keep that exchange either.
+  let unsaved = false;
   // Bumped whenever the thread on screen is swapped or thrown away. An answer
   // that arrives after that belongs to a conversation that is gone — on a
   // shared computer, to the previous student — and must not be written into
@@ -287,6 +290,41 @@ const Chat = (() => {
     log.scrollTop = log.scrollHeight;
   }
 
+  // While an answer grows, the view follows it until the question reaches the
+  // top, and then stays: whoever is reading must not have the lines pulled away.
+  // It also stops for good as soon as the person scrolls for themselves.
+  function follower(question) {
+    const log = $('chatLog');
+    let at = log.scrollTop;
+    return () => {
+      if (Math.abs(log.scrollTop - at) > 4) return;
+      const top = question.getBoundingClientRect().top - log.getBoundingClientRect().top + log.scrollTop - 12;
+      log.scrollTop = Math.min(log.scrollHeight - log.clientHeight, Math.max(top, at));
+      at = log.scrollTop;
+    };
+  }
+
+  // The arrow becomes a square while ClimbAI is busy: press it to stop.
+  function setFlight(next) {
+    flight = next;
+    busy = !!next;
+    const btn = $('chatSend');
+    btn.classList.toggle('is-stop', busy);
+    btn.dataset.i18nAria = busy ? 'chat.stop' : 'chat.send';
+    btn.setAttribute('aria-label', t(btn.dataset.i18nAria));
+  }
+
+  // What is already written stays (see send). With nothing written yet it is
+  // as if the question had not been asked: it goes back into the box.
+  function takeBack({ mine, theirs, text }) {
+    mine.remove();
+    theirs.remove();
+    $('chatEmpty').classList.toggle('hidden', !!$('chatLog').children.length);
+    const box = $('chatInput');
+    box.value = box.value.trim() ? text + '\n' + box.value : text;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
   async function send() {
     const box = $('chatInput');
     const text = box.value.trim();
@@ -317,61 +355,70 @@ const Chat = (() => {
     mine.textContent = text;
     const theirs = bubble('ai');
     theirs.classList.add('chat-thinking');
-    theirs.appendChild(AIActivity.create('thinking', t('scanner.thinking'), true, { phases: 'chat' }));
-    const aside = document.createElement('span');
-    aside.className = 'thinking-quip';
-    aside.setAttribute('aria-hidden', 'true');
-    aside.textContent = I18n.loadingAside();
-    theirs.appendChild(aside);
+    theirs.appendChild(AIActivity.create('thinking', t('scanner.thinking'), true, { phases: 'answer' }));
+    if (!unsaved) {             // no jokes to someone who is in trouble
+      const aside = document.createElement('span');
+      aside.className = 'thinking-quip';
+      aside.setAttribute('aria-hidden', 'true');
+      aside.textContent = I18n.loadingAside();
+      theirs.appendChild(aside);
+    }
     scrollToEnd();
-    busy = true;
+    const controller = new AbortController();
+    setFlight({ controller, mine, theirs, text });
     const asked = epoch;
+    const follow = follower(mine);
+    const show = (words, el, took) => {
+      render(words, el);
+      AIActivity.sign(el, took);
+      if (el !== theirs) follow();
+    };
     try {
       const token = window.Auth ? Auth.getToken() : null;
-      const res = await Net.fetch(BACKEND + '/ask', {
-        timeout: Net.AI_TIMEOUT_MS,
-        loadingKey: 'loading.ai',
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ images: [], question: text, lang: I18n.get(), history: Net.trimHistory(history),
-                               mode: window.Prefs ? Prefs.get('tutor') : 'hints',
-                               context: false,
-                               memory: token && window.Memory ? Memory.request() : null,
-                               surface: 'chat' }),
-      });
-      const data = await res.json().catch(() => ({}));
+      const { res, data, took, cut } = await Answer.ask({
+        images: [], question: text, history: Net.trimHistory(history),
+        mode: window.Prefs ? Prefs.get('tutor') : 'hints',
+        context: false,
+        memory: token && window.Memory ? Memory.request() : null,
+        surface: 'chat',
+        private: unsaved,
+      }, theirs, show, { timeout: Net.AI_TIMEOUT_MS, loadingKey: 'loading.ai', signal: controller.signal });
       if (asked !== epoch) return;
       theirs.classList.remove('chat-thinking');
+      if (data.help) unsaved = true;
       if (!res.ok || !data.answer) {
         theirs.classList.add('chat-error');
         theirs.textContent = typeof data.detail === 'string' && data.detail ? data.detail : t('scanner.errOffline');
+        if (data.help) theirs.append(Answer.helpCard(true));
         return;
       }
-      const took = AIActivity.seconds(theirs);
-      render(data.answer, theirs);
-      AIActivity.sign(theirs, took);
-      if (window.Speak) Speak.attach(theirs);
-      if (window.Copy) Copy.attach(theirs);
+      show(data.answer, theirs, took);
+      Answer.finish(theirs, { ...data, cut }, { unsaved });
       // Homework the tutor heard in the message, offered as a card with one
       // button. Nothing reaches the Route until it is pressed.
       if (window.Suggest) Suggest.render([...(data.suggestions || []), ...(data.plan || [])], theirs);
       if (window.Smart) Smart.render(data, theirs);
       window.dispatchEvent(new CustomEvent('climby:activity'));
-      history.push({ role: 'user', text }, { role: 'assistant', text: data.answer });
+      history.push({ role: 'user', text }, {
+        role: 'assistant', text: data.answer,
+        ...(data.sources && data.sources.length ? { sources: data.sources } : {}),
+        ...(cut ? { cut: true } : {}),
+      });
       persist();
       // last: signing out starts a new thread, and this answer should be seen first
       Net.noteSession(res);
     } catch (err) {
       if (asked !== epoch) return;
+      if (controller.signal.aborted) { takeBack(flight); return; }
       theirs.classList.remove('chat-thinking');
       theirs.classList.add('chat-error');
       theirs.textContent = t(err && err.name === 'AbortError' ? 'scanner.errSlow' : 'scanner.errOffline');
     } finally {
-      // A stale request leaves the busy flag alone: it may already belong to a
-      // question asked in the new thread.
+      // A stale request leaves the new thread's state alone: a question may
+      // already be on its way there.
       if (asked === epoch) {
-        busy = false;
-        scrollToEnd();
+        setFlight(null);
+        if (unsaved) scrollToEnd(); else follow();      // the helpline must be in sight
         box.focus();
       }
     }
@@ -381,7 +428,9 @@ const Chat = (() => {
   // whose thread is on screen; only the "new chat" button throws one away.
   function clearView() {
     epoch++;
-    busy = false;
+    if (flight) flight.controller.abort();
+    setFlight(null);
+    unsaved = false;
     history = [];
     currentId = null;
     if (window.Suggest) Suggest.clearPending();
@@ -503,7 +552,7 @@ const Chat = (() => {
     $('chatThreadsBtn').addEventListener('click', () => showThreads($('chatThreads').classList.contains('hidden')));
     window.addEventListener('climby:lang-changed', renderThreads);
     initResize();
-    $('chatSend').addEventListener('click', send);
+    $('chatSend').addEventListener('click', () => (flight ? flight.controller.abort() : send()));
     $('chatMemoryManage').addEventListener('click', () => {
       if (window.AccountUI) AccountUI.open('setMemory');
     });
