@@ -354,8 +354,8 @@ def test_reports_say_nothing_about_who_exists_and_are_not_shown_to_the_reported(
     assert client.post("/crew/report", json={"username": "nobody_here"}, headers=ha).json() == \
         {"status": "ok", "id": None, "blocked": False}
     client.post("/crew/report", json={"username": "rep_f"}, headers=ha)
-    mine = client.get("/account/export", headers=ha).json()["crew"]["reports_made"]
-    theirs = client.get("/account/export", headers=hb).json()["crew"]
+    mine = client.get("/account/export", headers=ha).json()["friends"]["reports_made"]
+    theirs = client.get("/account/export", headers=hb).json()["friends"]
     assert [r["about"] for r in mine] == ["Crew-Rf"]
     assert theirs["reports_made"] == [] and "rep_e" not in json.dumps(theirs)
 
@@ -614,7 +614,7 @@ def test_deleting_an_account_removes_its_crew_and_keeps_the_others_working():
     db.commit(); db.close()
     client.post("/crew/approvals", json={"student_id": kid, "allow": True}, headers=hp)
 
-    export = client.get("/account/export", headers=ha).json()["crew"]
+    export = client.get("/account/export", headers=ha).json()["friends"]
     assert export["set_up"] is True and export["friends"] == ["Crew-Del-B"]
 
     assert client.request("DELETE", "/account", json={"password": "testpass123"}, headers=ha).status_code == 200

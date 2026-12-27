@@ -50,3 +50,25 @@ def test_public_text_avoids_claims_the_code_does_not_make(path):
 def test_every_public_file_is_where_this_test_expects_it():
     missing = [str(p) for p in PUBLIC if not p.exists()]
     assert not missing, missing
+
+
+# Names the app no longer uses. The code still says crew and holds inside (ids,
+# file names, text keys), so those are taken out before looking.
+RETIRED_NAMES = r"\bCrew\b|\b(?:the|your|and|photo,) holds\b|Rope Team|Base Camp|Summited|Homework HQ"
+
+
+def _what_people_read(path):
+    text = path.read_text(encoding="utf-8")
+    if path.suffix == ".js":
+        text = re.sub(r"^\s*'[\w.]+':", "", text, flags=re.MULTILINE)
+        return re.sub(r"^\s*//.*$", "", text, flags=re.MULTILINE)
+    if path.suffix == ".html":
+        text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
+        shown = re.findall(r'\b(?:title|alt|placeholder|aria-label)="([^"]*)"', text)
+        return "\n".join([re.sub(r"<[^>]+>", " ", text), *shown])
+    return re.sub(r"\]\([^)]*\)", "]", text)
+
+
+@pytest.mark.parametrize("path", [p for p in PUBLIC if p.exists()], ids=lambda p: str(p.relative_to(PROJECT.parent.parent)))
+def test_nobody_meets_a_name_the_app_no_longer_uses(path):
+    assert re.findall(RETIRED_NAMES, _what_people_read(path), re.IGNORECASE) == []

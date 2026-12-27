@@ -21,6 +21,7 @@ import ages
 import crew
 import rate_limit
 import security
+import support
 from auth import get_current_user
 from db import get_db
 from models import (
@@ -285,10 +286,10 @@ def export_data(
         },
         "linked_phones": [{"name": d.name, "since": _iso(d.created_at)} for d in devices],
         "problem_reports": [{
-            "screen": p.screen, "app_version": p.app_version, "device": p.platform,
+            "screen": support.screen_name(p.screen), "app_version": p.app_version, "device": p.platform,
             "note": p.note, "at": _iso(p.created_at),
         } for p in problems],
-        "crew": _crew_export(db, user),
+        "friends": _friends_export(db, user),
     }
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     return JSONResponse(data, headers={
@@ -297,8 +298,8 @@ def export_data(
     })
 
 
-def _crew_export(db: Session, user: User) -> dict:
-    """Crew: the profile, friends by name, requests, blocks, every hold."""
+def _friends_export(db: Session, user: User) -> dict:
+    """Friends: the profile, friends by name, requests, blocks, every point earned."""
     profile = db.get(SocialProfile, user.id)
     if profile is None:
         return {"set_up": False}
@@ -320,7 +321,7 @@ def _crew_export(db: Session, user: User) -> dict:
         "requests_sent_to": names(r.to_user_id for r in db.query(FriendRequest).filter(FriendRequest.from_user_id == user.id)),
         "requests_from": names(r.from_user_id for r in db.query(FriendRequest).filter(FriendRequest.to_user_id == user.id)),
         "blocked": names(b.blocked_id for b in db.query(Block).filter(Block.blocker_id == user.id)),
-        "holds": [{"amount": e.amount, "for": e.reason, "at": _iso(e.created_at)} for e in entries],
+        "points": [{"amount": e.amount, "for": e.reason, "at": _iso(e.created_at)} for e in entries],
         # Reports you made. Reports about you are not listed: they would say who made them.
         "reports_made": [{"about": n, "reason": r.reason, "at": _iso(r.created_at)}
                          for r, n in db.query(UserReport, User.display_name)

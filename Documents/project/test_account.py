@@ -171,7 +171,7 @@ def test_the_export_is_everything_the_policy_says_and_downloads_as_a_file():
     assert data["questions"][0] == {**data["questions"][0], "question": "What is 7x8?", "answer": "56"}
     assert data["study_sessions"][0]["duration_seconds"] == 900
     assert data["linked_phones"][0]["name"] == "iPhone"
-    assert data["problem_reports"][0] == {**data["problem_reports"][0], "screen": "checklist",
+    assert data["problem_reports"][0] == {**data["problem_reports"][0], "screen": "Homework",
                                           "device": "Windows, desktop app", "note": "The list is empty"}
     # and nothing the policy says is not kept
     assert "data" not in str(data["linked_phones"]), "phone photo bytes must never be in an export"

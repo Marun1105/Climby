@@ -56,6 +56,17 @@ class ProblemNoteIn(BaseModel):
     note: str = Field(min_length=1, max_length=MAX_NOTE)
 
 
+# The app sends the view's internal name; people read the name in the menu.
+SCREEN_NAMES = {
+    "home": "Home", "tutor": "ClimbAI", "checklist": "Homework", "focus": "Focus mode",
+    "history": "Done & dusted", "crew": "Friends", "week": "This week", "myclasses": "My classes",
+}
+
+
+def screen_name(view: str) -> str:
+    return SCREEN_NAMES.get(view, view)
+
+
 def _notify(report_id: str, subject: str, lines: list[str]) -> None:
     inbox = os.environ.get("SUPPORT_INBOX", "").strip()
     if not inbox:
@@ -82,9 +93,9 @@ def report_problem(body: ProblemIn, request: Request, background: BackgroundTask
                            app_version=body.app_version, platform=body.platform, lang=body.lang)
     db.add(report)
     db.commit()
-    background.add_task(_notify, report.id, f"Climby problem report: {report.screen}", [
+    background.add_task(_notify, report.id, f"Climby problem report: {screen_name(report.screen)}", [
         f"From {_who(user)}",
-        f"Screen: {report.screen}",
+        f"Screen: {screen_name(report.screen)}",
         f"App: {report.app_version} on {report.platform}",
         f"Language: {report.lang or '-'}",
     ])
@@ -107,5 +118,5 @@ def add_problem_note(report_id: str, body: ProblemNoteIn, request: Request, back
     report.note = body.note.strip()
     db.commit()
     background.add_task(_notify, report.id, "Climby problem report: more detail",
-                        [f"From {_who(user)}", f"Screen: {report.screen}", "", report.note])
+                        [f"From {_who(user)}", f"Screen: {screen_name(report.screen)}", "", report.note])
     return {"ok": True}
