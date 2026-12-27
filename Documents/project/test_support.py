@@ -2,8 +2,10 @@
 #
 # Run:  python -m pytest test_support.py -q
 import os
+import re
 import tempfile
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 _tmp_db = os.path.join(tempfile.mkdtemp(), "support.db")
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_db}"
@@ -16,6 +18,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 import email_service  # noqa: E402
 import rate_limit  # noqa: E402
 import server  # noqa: E402
+import support  # noqa: E402
 from db import SessionLocal  # noqa: E402
 from models import ProblemReport, User  # noqa: E402
 
@@ -66,7 +69,8 @@ def test_one_tap_files_the_report_with_its_details_and_tells_the_inbox(mail):
     report = _report(res.json()["id"])
     assert (report.user_id, report.screen, report.platform, report.note) == (uid, "checklist", "Windows, desktop app", None)
     assert len(mail) == 1 and mail[0][0] == "inbox@example.com"
-    assert "checklist" in mail[0][1] and "1.4.0 on Windows, desktop app" in mail[0][2]
+    assert "Homework" in mail[0][1] and "checklist" not in mail[0][1] + mail[0][2]
+    assert "1.4.0 on Windows, desktop app" in mail[0][2]
     assert "tap@example.com" not in mail[0][2], "the inbox gets the account id, not the child's address"
 
 
@@ -86,6 +90,30 @@ def test_nobody_else_can_write_on_a_report():
     assert client.patch(f"/support/problem/{rid}", json={"note": "x"}, headers=other).status_code == 404
     assert client.patch(f"/support/problem/{rid}", json={"note": "x"}).status_code == 404, "nor a guest"
     assert client.patch("/support/problem/no-such-report", json={"note": "x"}, headers=mine).status_code == 404
+
+
+def test_the_email_calls_every_screen_by_its_name_in_the_menu(mail):
+    client.post("/support/problem", json={**TAP, "screen": "crew"})
+    assert mail[0][1].startswith("Climby problem report: Friends")
+    assert "Screen: Friends" in mail[0][2] and "crew" not in mail[0][2].lower()
+    page = (Path(__file__).resolve().parent / "frontend" / "index.html").read_text(encoding="utf-8")
+    assert set(re.findall(r'id="view-([a-z]+)"', page)) <= set(support.SCREEN_NAMES)
+
+
+def test_words_written_first_travel_in_the_same_report(mail):
+    """The report window has its box before the button: one report, one email."""
+    res = client.post("/support/problem", json={**TAP, "note": "  The timer <b>stops</b>  "})
+    assert res.status_code == 201 and _report(res.json()["id"]).note == "The timer <b>stops</b>"
+    assert len(mail) == 1 and "The timer <b>stops</b>" in mail[0][2] and "second email" not in mail[0][2]
+    empty = client.post("/support/problem", json={**TAP, "note": "   "})
+    assert _report(empty.json()["id"]).note is None and "second email" in mail[1][2]
+    assert client.post("/support/problem", json={**TAP, "note": "x" * 2001}).status_code == 422
+
+
+def test_a_report_without_a_screen_still_reads_well(mail):
+    client.post("/support/problem", json={**TAP, "screen": "unknown"})
+    assert "Screen: an unknown screen" in mail[0][2]
+    assert support.screen_name(None) == support.screen_name("") == "an unknown screen"
 
 
 def test_the_note_window_closes_after_an_hour():

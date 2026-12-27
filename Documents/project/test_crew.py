@@ -327,7 +327,8 @@ def test_one_tap_files_a_report_with_its_context_and_blocks(monkeypatch):
     assert ("cheer", "them") in whats and ("became_friends", "both") in whats
     assert client.get("/crew", headers=ha).json()["friends"] == [], "blocked as well"
     assert [p["username"] for p in client.get("/crew/blocked", headers=ha).json()] == ["rep_b"]
-    assert len(mail) == 1 and "@rep_b" in mail[0] and "friend" in mail[0]
+    assert len(mail) == 1 and "@rep_b" in mail[0] and "Connection: friends" in mail[0]
+    assert "From: their card in Friends" in mail[0] and "crew" not in mail[0].replace("Crew-R", "").lower()
 
     # the reason comes after, and only from the reporter
     assert client.patch(f"/crew/report/{row.id}", json={"reason": "mean"}, headers=ha).json()["reason"] == "mean"
@@ -354,8 +355,8 @@ def test_reports_say_nothing_about_who_exists_and_are_not_shown_to_the_reported(
     assert client.post("/crew/report", json={"username": "nobody_here"}, headers=ha).json() == \
         {"status": "ok", "id": None, "blocked": False}
     client.post("/crew/report", json={"username": "rep_f"}, headers=ha)
-    mine = client.get("/account/export", headers=ha).json()["crew"]["reports_made"]
-    theirs = client.get("/account/export", headers=hb).json()["crew"]
+    mine = client.get("/account/export", headers=ha).json()["friends"]["reports_made"]
+    theirs = client.get("/account/export", headers=hb).json()["friends"]
     assert [r["about"] for r in mine] == ["Crew-Rf"]
     assert theirs["reports_made"] == [] and "rep_e" not in json.dumps(theirs)
 
@@ -614,7 +615,7 @@ def test_deleting_an_account_removes_its_crew_and_keeps_the_others_working():
     db.commit(); db.close()
     client.post("/crew/approvals", json={"student_id": kid, "allow": True}, headers=hp)
 
-    export = client.get("/account/export", headers=ha).json()["crew"]
+    export = client.get("/account/export", headers=ha).json()["friends"]
     assert export["set_up"] is True and export["friends"] == ["Crew-Del-B"]
 
     assert client.request("DELETE", "/account", json={"password": "testpass123"}, headers=ha).status_code == 200

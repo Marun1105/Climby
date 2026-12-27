@@ -19,6 +19,7 @@ import pytest  # noqa: E402
 from anthropic import APIConnectionError  # noqa: E402
 
 import crew  # noqa: E402
+import email_design  # noqa: E402
 import message_check  # noqa: E402
 import messages  # noqa: E402
 import rate_limit  # noqa: E402
@@ -36,7 +37,7 @@ _n = 0
 def mail(monkeypatch):
     """Emails to the developer, captured: (subject, text)."""
     sent = []
-    monkeypatch.setattr(support, "_notify", lambda _id, subject, lines: sent.append((subject, "\n".join(lines))))
+    monkeypatch.setattr(support, "_notify", lambda _id, subject, **parts: sent.append((subject, email_design.report(**parts)[1])))
     rate_limit._hits.clear()
     return sent
 
@@ -311,7 +312,7 @@ def test_bullying_is_delivered_and_flagged_the_second_time(says, mail):
     assert _send(ha, b, "nobody likes you").json()["status"] == "sent"
     assert not mail
     _send(ha, b, "go away")
-    assert "bullying more than once" in mail[0][1]
+    assert "Bullying more than once" in mail[0][1]
 
 
 def test_deleting_an_insult_does_not_make_the_next_one_the_first(says, mail):
@@ -320,7 +321,7 @@ def test_deleting_an_insult_does_not_make_the_next_one_the_first(says, mail):
     first = _send(ha, b, "nobody likes you").json()["message"]
     assert client.delete(f"/messages/{first['id']}", headers=ha).status_code == 200
     _send(ha, b, "go away")
-    assert len(mail) == 1 and "bullying more than once" in mail[0][1]
+    assert len(mail) == 1 and "Bullying more than once" in mail[0][1]
     # the note itself holds no text, and counts for the one who wrote, not for the friend
     note = _rows(MessageFlag, (MessageFlag.about_id == ua) & (MessageFlag.reason == messages.STRIKE))[0]
     assert note.excerpt == "[]" and not _rows(MessageFlag, MessageFlag.about_id == ub)
@@ -495,7 +496,7 @@ def test_a_report_takes_the_chat_with_it(says, mail):
     _send(ha, b, "first insult")
     body = {"username": a, "screen": "messages", "block": False}
     assert client.post("/crew/report", json=body, headers=hb).status_code == 200
-    assert "them: first insult" in mail[-1][1]
+    assert "@rep.a: first insult" in mail[-1][1]
     # they delete the evidence and go on; a second report keeps both
     client.delete(f"/messages/with/{b}", headers=ha)
     _send(ha, b, "second insult")

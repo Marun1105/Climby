@@ -313,12 +313,12 @@ def delete_message(message_id: str, request: Request, user: User = Depends(get_c
 # ---------------------------------------------------------------------------
 
 WHY = {
-    "age_gap": "one of them is under 16 and the other is 3 or more years older or younger",
-    "harmful": "a message with sexual content, a threat or hate was held back",
-    "personal": "personal details between people far apart in age were held back",
-    "risky": "a meeting, another app, photos, gifts or a secret came up between people far apart in age",
-    "bullying": "bullying more than once",
-    "distress": "someone may be in danger. They were shown the child helpline, 116 111",
+    "age_gap": "One of them is under 16 and the other is 3 or more years older or younger",
+    "harmful": "A message with sexual content, a threat or hate was held back",
+    "personal": "Personal details between people far apart in age were held back",
+    "risky": "A meeting, another app, photos, gifts or a secret came up between people far apart in age",
+    "bullying": "Bullying more than once",
+    "distress": "Someone may be in danger. They were shown the child helpline, 116 111",
 }
 
 
@@ -352,11 +352,9 @@ def _flag(db: Session, background: BackgroundTasks, chat: _Chat, reason: str, he
     db.commit()
     if not emailed:
         age, friend_age = chat.ages
-        background.add_task(support._notify, flag.id, "Climby: a chat to look at", [
-            f"Why: {WHY[reason]}.",
-            f"Written by: {names[chat.me.id]}, age {age}, account {chat.me.id}",
-            f"To: {names[chat.friend.id]}, age {friend_age}, account {chat.friend.id}",
-            "",
-            *(f"{m['at'][:16].replace('T', ' ')}  {m['by']}{' (NOT DELIVERED)' if m.get('held') else ''}: {m['text']}"
-              for m in excerpt),
-        ])
+        background.add_task(
+            support._notify, flag.id, "Climby: a chat to look at",
+            title="A chat to look at", intro=WHY[reason] + ".",
+            facts=[("Written by", f"{names[chat.me.id]}, age {age}"), ("Account", chat.me.id),
+                   ("To", f"{names[chat.friend.id]}, age {friend_age}"), ("Account", chat.friend.id)],
+            chat=excerpt, footer="Times are in UTC.")

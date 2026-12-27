@@ -1793,6 +1793,37 @@ def test_help_and_contact_is_reachable_and_reports_in_one_tap():
     assert ":first-child + a.btn-secondary" in css, "a link in a settings row sits where a button would"
 
 
+def test_report_button_sits_by_the_account_and_never_sends_by_accident():
+    """The menu has Report a problem right above the account, for guests too.
+    A button that is always in reach is pressed by mistake, so it opens a window
+    and only Send files the report."""
+    html = _read("index.html")
+    menu = html.split('id="reportOpen"', 1)[1]
+    assert menu.index("</button>") < menu.index('class="sidebar-account"') < menu.index('id="accountBtn"')
+    js = _read("support.js")
+    opening = js.split("function openReport(where)", 1)[1].split("\n  function ", 1)[0]
+    assert "send(" not in opening and "closeSidebar" in opening
+    sending = js.split("async function submitReport(", 1)[1].split("\n  // ", 1)[0]
+    assert "facts(about)" in sending, "the screen it was opened on, not the one underneath later"
+    assert sending.index("await send(") < sending.index("$('reportNote').value = ''"), "a failed report keeps the words"
+    assert "$('reportNote').focus()" in sending, "a failed send must not leave the keyboard outside"
+    assert ".report-panel" in _read("dialog.js"), "Tab stays inside and focus comes back"
+    css = _read("style.css").split(".sidebar-report {", 1)[1].split("}", 1)[0]
+    assert "flex: none" in css, "a <button> in the menu grows by default (.sidebar is a column)"
+
+
+def test_report_this_is_offered_only_for_climbys_own_errors():
+    """A limit, a missing sign-in or no internet is not a bug to report."""
+    offer = _read("support.js").split("function offer(", 1)[1].split("\n  function ", 1)[0]
+    assert "status === 'slow' || status === 200 || status >= 500" in offer
+    for name in ("chat.js", "tutor.js"):
+        js = _read(name)
+        assert "Support.offer(" in js and "if (slow && window.Support)" in js
+    assert "Support.offer(card, r.status)" in _read("crew.js")
+    # the chat opens over every page: its errors are ClimbAI's, not that page's
+    assert "Support.offer(theirs, res.status, 'tutor')" in _read("chat.js")
+
+
 def test_blocked_people_are_listed_with_unblock_and_undo():
     """GAP-01: a block was final and invisible. Who can see what lists your
     blocks; Unblock is one tap with Undo, and focus never drops to the page."""

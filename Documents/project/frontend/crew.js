@@ -668,6 +668,7 @@ const Crew = (() => {
         <p class="crew-card-sub">${esc(detail(r))}</p>
         <div class="crew-actions"><button class="btn-primary" type="button" data-act="again">${esc(t('crew.checkAgain'))}</button></div>`;
       card.querySelector('[data-act="again"]').addEventListener('click', () => load());
+      if (window.Support) Support.offer(card, r.status);
     }
   }
 
