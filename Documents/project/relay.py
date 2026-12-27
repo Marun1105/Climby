@@ -266,6 +266,11 @@ def answer_text(resp):
     return "".join(b.text for b in _answer_blocks(resp))
 
 
+def all_text(resp):
+    """Everything the model wrote, what it said before using a tool included."""
+    return "\n".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+
+
 MAX_SOURCES = 5
 SOURCES_LABEL = {"en": "Sources", "bg": "Източници"}
 

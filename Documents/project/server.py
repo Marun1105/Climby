@@ -333,6 +333,9 @@ class Ask(BaseModel):
     # Send the answer while it is being written (answer_stream.py). Installed
     # copies from before it exist do not ask, and get one JSON answer as always.
     stream: bool = False
+    # An earlier reply in this conversation came with the helpline. The rest of
+    # it is not kept either, whatever it is about (see _keep).
+    private: bool = False
 
     @field_validator("images")
     @classmethod
@@ -350,6 +353,15 @@ TUTOR_ERROR_MESSAGE = {
     "en": "ClimbAI couldn't answer this time. Try again in a moment.",
 }
 
+# When the model marked the message as one for the helpline and wrote nothing
+# else that can be shown.
+HELP_MESSAGE = {
+    "en": "I'm glad you wrote this. Please talk to an adult you trust today. You can call 116 111, "
+          "free, day and night, without giving your name. If you are in danger right now, call 112.",
+    "bg": "Добре, че го написа. Поговори още днес с възрастен, на когото имаш доверие. Можеш да се "
+          "обадиш на 116 111: безплатно, денонощно и без да казваш името си. Ако си в опасност в "
+          "момента, обади се на 112.",
+}
 # The model's own safety check stopped the answer. "Try again in a moment" is
 # wrong there (it will not help), and the one refusal that must not end in a
 # shrug is a child in trouble, so the number is in it.
@@ -1014,6 +1026,7 @@ class _Asked(NamedTuple):
     smart: bool                 # …a quiz, a plan, a timer
     brief_id: Optional[str]     # the page this conversation is about
     read: Optional[str]         # what was read off it, on the first question
+    private: bool               # not for the account's history
 
 
 def _tutor_call(db: Session, body: Ask, user: Optional[User], lang: str, brief) -> tuple:
@@ -1090,7 +1103,7 @@ def _keep(db: Session, asked: _Asked, answer: str, solved: bool = False) -> None
 
     Best effort, like the token count: the answer is already bought, and a
     database hiccup here must not throw it away as a 500."""
-    if not asked.user_id:
+    if not asked.user_id or asked.private:
         return
     # Пазим само текста на въпроса/отговора за историята — снимките, стигнали дотук, не се записват.
     try:
@@ -1120,18 +1133,20 @@ def _finish(db: Session, resp, asked: _Asked) -> dict:
     # Only what comes after the last tool round-trip: the model sometimes announces
     # the consultation first ("let me consult on the best method"), and that
     # sentence is not for the student.
-    answer = relay.answer_text(resp)
-    if not answer.strip():
-        log.warning(f"tutor gave no usable answer (stop_reason={stop})")
-        raise HTTPException(502, TUTOR_ERROR_MESSAGE[lang])
     # Unconditionally: whatever the model put in the answer, the student reads
     # the answer and not the machinery.
-    answer, marks = _strip_marked_blocks(answer)
+    answer, marks = _strip_marked_blocks(relay.answer_text(resp))
     # A child in trouble: the app shows the helpline. Read on every screen and
-    # in every mode, and nothing else rides along with it.
-    needs_help = "help" in marks
+    # in every mode, and in everything the model wrote: the mark may stand
+    # before a consultation. Nothing else rides along with it.
+    needs_help = "help" in marks or "help" in _strip_marked_blocks(relay.all_text(resp))[1]
     if needs_help:
         marks = {}
+        # only the mark, or a mark left open that took the reply with it
+        answer = answer or HELP_MESSAGE[lang]
+    if not answer:
+        log.warning(f"tutor gave no usable answer (stop_reason={stop})")
+        raise HTTPException(502, TUTOR_ERROR_MESSAGE[lang])
     solved = bool(asked.user_id) and "solved" in marks
     sources = relay.sources(resp)
     # Not kept in the account when it was about more than homework: it would
@@ -1244,7 +1259,8 @@ def ask(
         user_id=user.id if user else None, question=body.question, lang=lang, **offers,
         # The page this conversation is about, for the follow-ups to name.
         brief_id=brief.id if brief is not None else None,
-        read=brief.read_text if fresh else None)
+        read=brief.read_text if fresh else None,
+        private=body.private)
     # Give the connection back before the long wait: with it held through a
     # slow model call, a dozen slow questions emptied the pool and login, tasks
     # and /healthz failed for everyone.

@@ -381,15 +381,17 @@ const Chat = (() => {
         context: false,
         memory: token && window.Memory ? Memory.request() : null,
         surface: 'chat',
+        private: unsaved,
       }, theirs, show, { timeout: Net.AI_TIMEOUT_MS, loadingKey: 'loading.ai', signal: controller.signal });
       if (asked !== epoch) return;
       theirs.classList.remove('chat-thinking');
+      if (data.help) unsaved = true;
       if (!res.ok || !data.answer) {
         theirs.classList.add('chat-error');
         theirs.textContent = typeof data.detail === 'string' && data.detail ? data.detail : t('scanner.errOffline');
+        if (data.help) theirs.append(Answer.helpCard(true));
         return;
       }
-      if (data.help) unsaved = true;
       show(data.answer, theirs, took);
       Answer.finish(theirs, { ...data, cut }, { unsaved });
       // Homework the tutor heard in the message, offered as a card with one

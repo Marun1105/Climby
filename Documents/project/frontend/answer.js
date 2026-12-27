@@ -44,7 +44,8 @@ const Answer = (() => {
   // Returns { res, data, took, cut }. `data` is what /ask returns. `cut` is set
   // when it ended early with something already written: { why } — a sentence, or
   // nothing when it was the student who stopped it. With nothing written yet it
-  // throws, like any request that failed.
+  // throws, like any request that failed — unless the helpline was called for:
+  // that is never lost, so it comes back as data.help beside the reason.
   async function ask(body, target, show, options) {
     const token = window.Auth ? Auth.getToken() : null;
     const res = await Net.fetch(window.CLIMBY_BACKEND + '/ask', {
@@ -133,7 +134,9 @@ const Answer = (() => {
       return { res, data: { answer, help }, took: took || AIActivity.seconds(target),
                cut: { why: stopped ? '' : why || t('scanner.errOffline') } };
     }
-    if (why) return { res, data: { detail: why }, took };
+    if (why || help) {
+      return { res, data: { detail: why || t(stopped ? 'answer.cut' : 'scanner.errOffline'), help }, took };
+    }
     throw broke || new TypeError('the answer never came');
   }
 
@@ -146,7 +149,9 @@ const Answer = (() => {
     if (cut) target.append(el('p', 'answer-extra ai-cut', cut.why || t('answer.cut')));
     if (sources && sources.length) target.append(sourceList(sources));
     if (help) target.append(helpCard(unsaved));
-    if (window.Speak) Speak.attach(target, { silent: quiet || !!cut });
+    // Never read out unasked when it is about being in trouble: whoever it is
+    // about may be in the room.
+    if (window.Speak) Speak.attach(target, { silent: quiet || !!cut || !!help });
     if (window.Copy) Copy.attach(target);
   }
 
@@ -183,7 +188,7 @@ const Answer = (() => {
     return box;
   }
 
-  return { ask, finish, settled };
+  return { ask, finish, helpCard, settled };
 })();
 
 window.Answer = Answer;

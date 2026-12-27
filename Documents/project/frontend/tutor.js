@@ -46,6 +46,7 @@ const Tutor = (() => {
     history = [];
     briefId = null;
     triedFirst = false;
+    inTrouble = false;
     hideRead();
     $('answer').classList.add('hidden');
     $('answer').innerHTML = '';
@@ -128,7 +129,7 @@ const Tutor = (() => {
     el.classList.remove('hidden', 'error', 'reading');
     el.classList.add('thinking');
     el.replaceChildren(AIActivity.create('thinking', t('scanner.thinking'), false, { phases: 'answer' }));
-    if (!document.querySelector('#answer .msg-help, #thread .msg-help')) {      // no jokes to someone who is in trouble
+    if (!inTrouble) {
       const aside = document.createElement('span');
       aside.className = 'thinking-quip';
       aside.setAttribute('aria-hidden', 'true');
@@ -262,6 +263,7 @@ const Tutor = (() => {
       question, history: Net.trimHistory(history),
       mode: mode || (window.Prefs ? Prefs.get('tutor') : 'hints'),
       surface: 'tutor',
+      private: inTrouble,
       memory: token && window.Memory ? Memory.request() : null,
     }, target, show, {
       // Тук отиват снимани страници и се чака дълго обяснение. Първият въпрос
@@ -272,6 +274,10 @@ const Tutor = (() => {
     });
   }
 
+  // The helpline came up in this conversation. The rest of it is not kept in
+  // the account (server.py, _keep), and the waiting line makes no jokes.
+  let inTrouble = false;
+
   // Did the student say what they tried while the page was being read?
   let triedFirst = false;
 
@@ -281,8 +287,9 @@ const Tutor = (() => {
   function cancel() {
     if (!inFlight) return;
     const { controller, target, question, first, bubble } = inFlight;
-    // Part of the answer is there: stop it, and send() keeps what is written.
-    if (target.classList.contains('is-writing')) { controller.abort(); return; }
+    // Part of the answer is there, or the helpline is: stop it, and send()
+    // keeps what there is.
+    if (target.matches('.is-writing, :has(.msg-help)')) { controller.abort(); return; }
     inFlight = null;
     epoch++;
     busy = false;
@@ -385,6 +392,7 @@ const Tutor = (() => {
       }
       const { res, data, took, cut } = out;
       if (asked !== epoch) return false;
+      if (data.help) inTrouble = true;
       clearSteps();
       target.classList.remove('thinking', 'reading');
       if (!res.ok) {
@@ -393,7 +401,8 @@ const Tutor = (() => {
         return false;
       }
       if (!data.answer) {
-        showError(target, t('scanner.errNoAnswer'));
+        showError(target, data.detail || t('scanner.errNoAnswer'));
+        if (data.help) target.append(Answer.helpCard(false));
         return false;
       }
       if (first && !briefId) {
@@ -438,6 +447,7 @@ const Tutor = (() => {
     history = [];
     briefId = null;
     triedFirst = false;
+    inTrouble = false;
     hideRead();
     $('thread').innerHTML = '';
     await send(question, $('answer'));

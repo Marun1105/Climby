@@ -119,6 +119,23 @@ def test_it_is_not_kept_in_the_account(monkeypatch):
     assert _kept("private@example.com") == 0
 
 
+def test_the_rest_of_that_conversation_is_not_kept_either(monkeypatch):
+    """The card says so. The next message ("I told my teacher what he does")
+    may well get an ordinary reply without the mark."""
+    _answers(monkeypatch, "That was brave. How did it go?")
+    assert _ask("after@example.com", private=True).json()["help"] is False
+    assert _kept("after@example.com") == 0
+
+
+@pytest.mark.parametrize("lang", ["en", "bg"])
+@pytest.mark.parametrize("answer", ["```climby-help\n```", "```climby-help\nI'm glad you wrote this."])
+def test_the_mark_alone_still_says_where_to_turn(monkeypatch, answer, lang):
+    _answers(monkeypatch, answer)
+    data = _ask("alone2@example.com", lang=lang).json()
+    assert data["help"] is True and data["answer"] == server.HELP_MESSAGE[lang]
+    assert "116 111" in data["answer"] and "112" in data["answer"]
+
+
 @pytest.mark.parametrize("lang", ["en", "bg"])
 def test_a_refusal_names_the_helpline_and_is_not_asked_again(monkeypatch, lang):
     """The model's own safety check can stop a message like this. 502 made the

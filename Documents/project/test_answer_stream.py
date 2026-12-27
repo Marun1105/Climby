@@ -243,6 +243,16 @@ def test_help_is_called_for_at_once(model):
     assert _history("trouble@example.com") == []
 
 
+def test_help_called_for_before_a_consultation_is_not_forgotten(model):
+    """The finished answer is what comes after the last tool. The mark before
+    it used to be dropped: the card came, went, and the exchange was kept."""
+    model(start(), text(0, "```climby-help\n```\n"), tool(1, "advisor"), text(3, LONG), end())
+    events = _ask(email="before@example.com")
+    assert [e["type"] for e in events].count("help") == 1
+    assert events[-1]["help"] is True and events[-1]["answer"] == LONG.strip()
+    assert _history("before@example.com") == []
+
+
 # ------------------------------------------------------------ sources
 
 def test_the_pages_an_answer_cites_are_named(model):
@@ -348,6 +358,14 @@ def test_stop_hangs_up_on_the_model_and_keeps_what_was_read(model):
     assert _spent() - before >= 1000 * usage.weight("sonnet"), "a stopped answer is still paid for"
     kept = _history("stop@example.com")
     assert len(kept) == 1 and kept[0].startswith(LONG.strip()[:60])
+
+
+def test_a_private_conversation_is_not_kept_when_stopped_either(model):
+    play = model(start(), text(0, LONG, *[f"Step {i}. " for i in range(400)]), end())
+    play.events = _slowly(play.events)
+    _leave_after("text", "private@example.com", private=True)
+    assert play.closed_early
+    assert _history("private@example.com") == []
 
 
 def test_stopping_before_the_first_word_keeps_nothing(model):

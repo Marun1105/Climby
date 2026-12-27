@@ -113,13 +113,19 @@ const Net = (() => {
   }
 
   // Чака сървъра да се вдигне. Връща true, ако е отговорил в рамките на бюджета.
-  async function _waitForWake(loading) {
+  // The caller's Stop ends the wait at once, with an AbortError.
+  async function _waitForWake(loading, signal) {
     if (loading) loading.update('net.waking');
     const deadline = Date.now() + WAKE_BUDGET_MS;
+    const stopped = new Promise((_, no) => {
+      const stop = () => no(new DOMException('Stopped', 'AbortError'));
+      if (signal && signal.aborted) stop();
+      else if (signal) signal.addEventListener('abort', stop, { once: true });
+    });
     try {
       while (Date.now() < deadline) {
-        await sleep(PROBE_EVERY_MS);
-        if (await _isAwake()) return true;
+        await Promise.race([sleep(PROBE_EVERY_MS), stopped]);
+        if (await Promise.race([_isAwake(), stopped])) return true;
       }
       return false;
     } finally {
@@ -169,13 +175,13 @@ const Net = (() => {
         if (init.signal && init.signal.aborted) throw err;
         // Мрежова грешка: повтаряме само ако сървърът наистина е бил долу.
         if (await _isAwake()) throw err;
-        if (!(await _waitForWake(loading))) throw err;
+        if (!(await _waitForWake(loading, init.signal))) throw err;
         return await _fetch(url, init, timeout);
       }
 
       if (asleep(res)) {
         // Приложението не е видяло заявката — безопасно е да я пратим пак.
-        if (await _waitForWake(loading)) return await _fetch(url, init, timeout);
+        if (await _waitForWake(loading, init.signal)) return await _fetch(url, init, timeout);
       }
       return res;
     } finally {

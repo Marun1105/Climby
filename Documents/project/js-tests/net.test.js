@@ -52,3 +52,16 @@ test("Climby's own 502 is an answer: it is shown, not asked and paid for twice",
   assert.equal(res.status, 502);
   assert.equal(s.asked(), 1);
 });
+
+test('Stop works while the server is being woken', async () => {
+  const stop = new AbortController();
+  const w = load('net.js', {
+    CLIMBY_BACKEND: 'http://test',
+    fetch: async () => ({ ok: false, status: 503, headers: new Map([['content-type', 'text/html']]) }),
+  });
+  const asked = w.get('Net').fetch('http://test/ask', { method: 'POST', signal: stop.signal });
+  const from = Date.now();
+  setTimeout(() => stop.abort(), 30);
+  await assert.rejects(asked, { name: 'AbortError' });
+  assert.ok(Date.now() - from < 1000);
+});

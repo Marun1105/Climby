@@ -108,6 +108,26 @@ test('the helpline is there before the reply is, without the joke of the waiting
   assert.equal((await p.ask()).data.help, true);
 });
 
+test('the helpline outlives a connection that breaks before the first word', async () => {
+  const broken = await page([line({ type: 'help' }), () => wait(20)], { end: 'break' }).ask();
+  assert.equal(broken.data.help, true);
+  assert.equal(broken.data.detail, 'scanner.errOffline');
+  const refused = await page([line({ type: 'help' }), line({ type: 'error', detail: 'Call 116 111.' })]).ask();
+  assert.deepEqual([refused.data.help, refused.data.detail], [true, 'Call 116 111.']);
+  const stop = new AbortController();
+  const stopped = await page([line({ type: 'help' }), () => wait(20), () => stop.abort(), () => wait(20)], { end: 'hang' }).ask(stop.signal);
+  assert.equal(stopped.data.help, true);
+});
+
+test('an answer about being in trouble is never read out by itself', () => {
+  const { win, target } = page([]);
+  const said = [];
+  win.Speak = { attach: (el, o) => said.push(o.silent) };
+  win.Answer.finish(target, { help: true });
+  win.Answer.finish(target, {});
+  assert.deepEqual(said, [true, false]);
+});
+
 test('a failure with nothing written is an ordinary error', async () => {
   const p = page([line({ type: 'text', text: 'x' }), line({ type: 'reset' }), line({ type: 'error', detail: 'Try again.' })]);
   const out = await p.ask();
