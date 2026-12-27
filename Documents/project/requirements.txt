@@ -9,7 +9,7 @@ sqlalchemy==2.1.8
 psycopg2-binary==2.9.13
 bcrypt==5.0.0  # used directly (security.py); passlib is gone
 pyjwt[crypto]==2.15.1  # [crypto] pulls in `cryptography`; without it Google's RS256 raises NotImplementedError
-httpx==0.28.1  # the Google token exchange; present transitively today, declared here on purpose
+httpx==0.29.0  # the Google token exchange; present transitively today, declared here on purpose
 resend==2.53.2
 twilio==9.13.0
 pydantic[email]==2.14.3
