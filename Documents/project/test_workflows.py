@@ -107,3 +107,54 @@ def test_the_backup_pings_its_dead_man_switch_only_when_one_is_set():
     assert ping["env"]["PING"] == "${{ secrets.BACKUP_HEALTHCHECK_URL }}"
     assert 'if [ -z "$PING" ]' in ping["run"] and "exit 0" in ping["run"] and '$PING/fail' in ping["run"]
     assert all("BACKUP_HEALTHCHECK_URL" not in str(s.get("env", {})) for s in steps[:-1])
+
+
+def test_a_release_is_only_ever_started_by_hand_and_publishing_is_opt_in():
+    _, on = _triggers("release.yml")
+    assert list(on) == ["workflow_dispatch"]
+    inputs = on["workflow_dispatch"]["inputs"]
+    assert inputs["version"]["required"] is True
+    assert inputs["publish"]["type"] == "boolean" and inputs["publish"]["default"] is False
+
+
+def test_only_the_job_without_npm_can_write_a_release():
+    """SEC-06: a bad npm package may spoil a build, never a published file."""
+    flow, _ = _triggers("release.yml")
+    assert flow["permissions"] == {"contents": "read"}
+    build, publish = flow["jobs"]["build"], flow["jobs"]["publish"]
+    assert build["permissions"] == {"contents": "read"}
+    checkout = next(s for s in build["steps"] if "actions/checkout" in s.get("uses", ""))
+    assert checkout["with"]["persist-credentials"] is False
+    runs = [s.get("run", "") for s in build["steps"]]
+    assert "npm ci --ignore-scripts" in runs
+    assert "npx electron-builder --win --publish never" in runs, "electron-builder must not publish (1.2.0)"
+    assert publish["permissions"] == {"contents": "write"}
+    assert not any("checkout" in s.get("uses", "") or re.search(r"\bnp[mx]\b", s.get("run", "")) for s in publish["steps"])
+
+
+def test_nothing_is_published_before_the_tests_and_the_checks_pass():
+    flow, _ = _triggers("release.yml")
+    jobs = flow["jobs"]
+    assert jobs["tests"]["uses"] == "./.github/workflows/ci.yml"
+    assert jobs["publish"]["if"] == "inputs.publish" and set(jobs["publish"]["needs"]) == {"tests", "build"}
+    runs = " ; ".join(s.get("run", "") for s in jobs["build"]["steps"])
+    assert runs.index("--publish never") < runs.index("node check-release.js") < runs.index("npm run smoke") < runs.index("SHA256SUMS")
+    last = jobs["publish"]["steps"][-1]["run"]
+    assert last.index("sha256sum -c SHA256SUMS") < last.index("gh release create")
+
+
+def test_what_someone_types_never_becomes_part_of_a_script():
+    for path in WORKFLOWS:
+        for job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].values():
+            for step in job.get("steps", []):
+                assert "${{ inputs." not in step.get("run", ""), f"{path.name}: pass it through env"
+
+
+def test_the_linux_build_follows_a_release_made_by_the_workflow():
+    """A release made with the workflow's own token starts no other workflow."""
+    flow, _ = _triggers("release.yml")
+    linux = flow["jobs"]["linux"]
+    assert linux["needs"] == "publish" and linux["uses"] == "./.github/workflows/linux-release.yml"
+    _, on = _triggers("linux-release.yml")
+    assert on["workflow_call"]["inputs"]["tag"]["required"] is True
+    assert linux["with"]["tag"] == "v${{ inputs.version }}"

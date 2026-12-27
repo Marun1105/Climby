@@ -1,0 +1,149 @@
+# Builds Climby for Windows on GitHub's own Windows machine and publishes it.
+#
+# Only ever started by hand (Actions > Release > Run workflow). It has two
+# modes:
+#   publish off (the default)  build and check; the installer is kept with the
+#                              run for a week, and nobody is offered an update
+#   publish on                 the same, then the release goes out, with the
+#                              notes from desktop/release-notes/X.Y.Z.md
+#
+# `npm run release` broke the 1.2.0 release: electron-builder creates the
+# release once for the installer and once for the portable version, at the same
+# second. GitHub refused the second, and the upload stopped halfway. Here
+# electron-builder publishes nothing. One `gh release create` uploads every
+# file first and publishes last, so an installed app never meets half a release.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version, exactly as in desktop/package.json (e.g. 1.2.1)'
+        required: true
+        type: string
+      publish:
+        description: 'Publish it for everyone (off = only build and check)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  # The same suite CI runs, on the commit being released.
+  tests:
+    uses: ./.github/workflows/ci.yml
+
+  # Runs npm and electron-builder, so it holds no token that can write (SEC-06,
+  # as in linux-release.yml).
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: Documents/project/desktop
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Check the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::'$VERSION' is not a version like 1.2.1"; exit 1; }
+          have=$(node -p "require('./package.json').version")
+          [ "$have" = "$VERSION" ] || { echo "::error::package.json says $have, not $VERSION"; exit 1; }
+          [ -s "release-notes/$VERSION.md" ] || { echo "::error::release-notes/$VERSION.md is missing"; exit 1; }
+          if [ "$PUBLISH" = true ]; then
+            [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::only main can be published"; exit 1; }
+            if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "::error::v$VERSION is already published"; exit 1
+            fi
+          fi
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Documents/project/desktop/package-lock.json
+
+      - name: Install
+        run: npm ci --ignore-scripts
+
+      - name: Build
+        run: npx electron-builder --win --publish never
+
+      - name: The update file describes this installer
+        run: node check-release.js
+
+      - name: Start the app and open every screen
+        timeout-minutes: 5
+        run: npm run smoke
+
+      - name: Collect the files
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          tr -d '\r' < "release-notes/$VERSION.md" > dist/notes.md
+          cd dist
+          sha256sum "Climby-Setup-$VERSION.exe" "Climby-Setup-$VERSION.exe.blockmap" \
+            "Climby-$VERSION-portable.exe" latest.yml notes.md | tee SHA256SUMS
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: climby-windows-${{ inputs.version }}
+          path: |
+            Documents/project/desktop/dist/Climby-*.exe
+            Documents/project/desktop/dist/Climby-*.blockmap
+            Documents/project/desktop/dist/latest.yml
+            Documents/project/desktop/dist/notes.md
+            Documents/project/desktop/dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+
+  # Holds the write token, and runs only GitHub's own tools: no checkout, no
+  # npm. It checks the files against the build's checksums first.
+  publish:
+    if: inputs.publish
+    needs: [tests, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: climby-windows-${{ inputs.version }}
+          path: dist
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        working-directory: dist
+        run: |
+          sha256sum -c SHA256SUMS
+          gh release create "v$VERSION" \
+            "Climby-Setup-$VERSION.exe" "Climby-Setup-$VERSION.exe.blockmap" \
+            "Climby-$VERSION-portable.exe" latest.yml \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$VERSION" --notes-file notes.md --latest
+
+  # A release made with the workflow's own token starts no other workflow, so
+  # the Linux build is called from here.
+  linux:
+    needs: publish
+    permissions:
+      contents: write
+    uses: ./.github/workflows/linux-release.yml
+    with:
+      tag: v${{ inputs.version }}
