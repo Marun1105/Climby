@@ -1801,11 +1801,12 @@ def test_report_button_sits_by_the_account_and_never_sends_by_accident():
     menu = html.split('id="reportOpen"', 1)[1]
     assert menu.index("</button>") < menu.index('class="sidebar-account"') < menu.index('id="accountBtn"')
     js = _read("support.js")
-    opening = js.split("function openReport()", 1)[1].split("\n  function ", 1)[0]
+    opening = js.split("function openReport(where)", 1)[1].split("\n  function ", 1)[0]
     assert "send(" not in opening and "closeSidebar" in opening
     sending = js.split("async function submitReport(", 1)[1].split("\n  // ", 1)[0]
     assert "facts(about)" in sending, "the screen it was opened on, not the one underneath later"
     assert sending.index("await send(") < sending.index("$('reportNote').value = ''"), "a failed report keeps the words"
+    assert "$('reportNote').focus()" in sending, "a failed send must not leave the keyboard outside"
     assert ".report-panel" in _read("dialog.js"), "Tab stays inside and focus comes back"
     css = _read("style.css").split(".sidebar-report {", 1)[1].split("}", 1)[0]
     assert "flex: none" in css, "a <button> in the menu grows by default (.sidebar is a column)"
@@ -1819,6 +1820,8 @@ def test_report_this_is_offered_only_for_climbys_own_errors():
         js = _read(name)
         assert "Support.offer(" in js and "if (slow && window.Support)" in js
     assert "Support.offer(card, r.status)" in _read("crew.js")
+    # the chat opens over every page: its errors are ClimbAI's, not that page's
+    assert "Support.offer(theirs, res.status, 'tutor')" in _read("chat.js")
 
 
 def test_blocked_people_are_listed_with_unblock_and_undo():

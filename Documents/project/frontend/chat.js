@@ -390,7 +390,7 @@ const Chat = (() => {
         theirs.classList.add('chat-error');
         theirs.textContent = typeof data.detail === 'string' && data.detail ? data.detail : t('scanner.errOffline');
         if (data.help) theirs.append(Answer.helpCard(true));
-        else if (window.Support) Support.offer(theirs, res.status);
+        else if (window.Support) Support.offer(theirs, res.status, 'tutor');
         return;
       }
       show(data.answer, theirs, took);
@@ -415,7 +415,7 @@ const Chat = (() => {
       theirs.classList.add('chat-error');
       const slow = err && err.name === 'AbortError';
       theirs.textContent = t(slow ? 'scanner.errSlow' : 'scanner.errOffline');
-      if (slow && window.Support) Support.offer(theirs, 'slow');
+      if (slow && window.Support) Support.offer(theirs, 'slow', 'tutor');
     } finally {
       // A stale request leaves the new thread's state alone: a question may
       // already be on its way there.

@@ -111,9 +111,9 @@ const Support = (() => {
   // ---------------------------------------------------------------- the window
   let about = 'unknown';        // the screen it was opened on
 
-  function openReport() {
+  function openReport(where) {
     if (window.Nav) Nav.closeSidebar();
-    about = screen();
+    about = where || screen();
     const name = t('nav.' + about);
     $('reportWith').textContent = t('help.reportWith', { screen: name === 'nav.' + about ? 'Climby' : name });
     $('reportError').classList.add('hidden');
@@ -142,6 +142,8 @@ const Support = (() => {
       // What they wrote stays in the box, also when the window is closed.
       $('reportError').textContent = err.message || t('help.reportFailed');
       $('reportError').classList.remove('hidden');
+      // A disabled button drops the focus, and Escape and Tab with it.
+      $('reportNote').focus();
     } finally {
       btn.disabled = false;
       btn.textContent = t('help.reportSend');
@@ -151,19 +153,20 @@ const Support = (() => {
   // "Report this" under an error. Only for one that is Climby's fault: a limit,
   // a missing sign-in or no internet is not a problem with the app.
   // `status` is the answer's HTTP status, or 'slow' when there was none in time.
-  function offer(under, status) {
+  // `where`: the screen it belongs to, when that is not the page underneath.
+  function offer(under, status, where) {
     if (!(status === 'slow' || status === 200 || status >= 500)) return;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'report-this';
     btn.textContent = t('help.reportThis');
-    btn.addEventListener('click', openReport);
+    btn.addEventListener('click', () => openReport(where));
     under.append(btn);
   }
 
   function init() {
     if (!$('helpReportBtn')) return;
-    $('reportOpen').addEventListener('click', openReport);
+    $('reportOpen').addEventListener('click', () => openReport());
     $('reportClose').addEventListener('click', closeReport);
     $('reportDoneBtn').addEventListener('click', closeReport);
     $('reportForm').addEventListener('submit', submitReport);
