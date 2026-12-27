@@ -23,6 +23,10 @@ const Support = (() => {
     return data;
   }
 
+  // What to say when it fails. The errors made above and in net.js are written
+  // for people; the browser's own (TypeError, AbortError) say "Failed to fetch".
+  const why = err => (err.name === 'Error' && err.message) || t('help.reportFailed');
+
   // The operating system in a word, and whether this is the app or a browser.
   // Not the full user agent: that is more than a bug report needs.
   function platform() {
@@ -86,7 +90,7 @@ const Support = (() => {
     } catch (err) {
       btn.disabled = false;
       btn.textContent = t('help.reportBtn');
-      $('helpReportError').textContent = err.message || t('help.reportFailed');
+      $('helpReportError').textContent = why(err);
       $('helpReportError').classList.remove('hidden');
     }
   }
@@ -104,15 +108,38 @@ const Support = (() => {
       status.focus();
     } catch (err) {
       $('helpReportNoteBtn').disabled = false;
-      status.textContent = err.message || t('help.reportFailed');
+      status.textContent = why(err);
     }
   }
 
   // ---------------------------------------------------------------- the window
   let about = 'unknown';        // the screen it was opened on
+  let opening = 0;              // which opening the form belongs to now
+  let who = '';                 // whose words are in the box
+
+  const userId = () => { const u = window.Auth && Auth.getUser(); return u ? String(u.id) : ''; };
+
+  // Unsent words belong to whoever wrote them, not to the next one here.
+  function forgetOthers() {
+    if (who === userId()) return;
+    who = userId();
+    opening++;
+    $('reportNote').value = '';
+    closeReport();
+  }
+
+  function ready() {
+    $('reportNote').readOnly = false;
+    $('reportSend').disabled = false;
+    $('reportSend').textContent = t('help.reportSend');
+  }
 
   function openReport(where) {
     if (window.Nav) Nav.closeSidebar();
+    forgetOthers();
+    opening++;
+    // The last one is still on its way with its words: this is a new report.
+    if ($('reportSend').disabled) { $('reportNote').value = ''; ready(); }
     about = where || screen();
     const name = t('nav.' + about);
     $('reportWith').textContent = t('help.reportWith', { screen: name === 'nav.' + about ? 'Climby' : name });
@@ -129,24 +156,34 @@ const Support = (() => {
     const btn = $('reportSend');
     if (btn.disabled) return;
     const note = $('reportNote').value.trim();
+    const mine = opening, from = who;
     btn.disabled = true;
     btn.textContent = t('help.reportSending');
+    $('reportNote').readOnly = true;      // words added now would not be in it
     $('reportError').classList.add('hidden');
     try {
       await send('/support/problem', 'POST', { ...await facts(about), ...(note ? { note } : {}) });
-      $('reportNote').value = '';
+      if (mine !== opening) return;       // the form holds another report by now
+      // Unless an earlier one failed meanwhile and put its words back.
+      if ($('reportNote').value.trim() === note) $('reportNote').value = '';
       $('reportForm').classList.add('hidden');
       $('reportDone').classList.remove('hidden');
       $('reportThanks').focus();
     } catch (err) {
+      if (from !== who) return;           // somebody else is signed in now
       // What they wrote stays in the box, also when the window is closed.
-      $('reportError').textContent = err.message || t('help.reportFailed');
+      const box = $('reportNote');
+      if (mine !== opening) box.value = [note, box.value].filter(Boolean).join('\n\n').slice(0, box.maxLength);
+      if (mine !== opening || $('reportPanel').classList.contains('hidden')) {
+        if (window.Toast) Toast.show(t('help.reportNotSent'));
+        return;
+      }
+      $('reportError').textContent = why(err);
       $('reportError').classList.remove('hidden');
       // A disabled button drops the focus, and Escape and Tab with it.
       $('reportNote').focus();
     } finally {
-      btn.disabled = false;
-      btn.textContent = t('help.reportSend');
+      if (mine === opening) ready();
     }
   }
 
@@ -171,7 +208,20 @@ const Support = (() => {
     $('reportDoneBtn').addEventListener('click', closeReport);
     $('reportForm').addEventListener('submit', submitReport);
     $('reportPanel').addEventListener('click', e => { if (e.target === e.currentTarget) closeReport(); });
-    $('reportPanel').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closeReport(); } });
+    // On the document, not the window: a click on plain text or a disabled button
+    // leaves the focus on the page, and Escape would close the chat behind.
+    document.addEventListener('keydown', e => {
+      if ($('reportPanel').classList.contains('hidden')) return;
+      if (e.key === 'Escape') { e.stopPropagation(); closeReport(); }
+      else if (e.key === 'Tab' && !$('reportPanel').contains(document.activeElement)) { e.preventDefault(); $('reportClose').focus(); }
+    }, true);
+    who = userId();
+    window.addEventListener('climby:auth-changed', e => {
+      // A session that runs out by itself interrupts nobody (auth.js): an open
+      // window stays, and its words go the next time it is opened.
+      const byItself = !e.detail.loggedIn && !e.detail.showGate;
+      if (!byItself || $('reportPanel').classList.contains('hidden')) forgetOthers();
+    });
     $('helpReportBtn').addEventListener('click', report);
     $('helpReportNoteBtn').addEventListener('click', addNote);
     // A fresh report each time Settings opens: the last one is already filed.

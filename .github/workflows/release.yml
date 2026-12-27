@@ -69,7 +69,29 @@ jobs:
             if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               echo "::error::v$VERSION is already published"; exit 1
             fi
+            # A tag left from a deleted release wins over --target below: the release
+            # and the Linux build would come from its old commit. (^{}: the commit
+            # behind an annotated tag, listed last.)
+            tagged=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" "refs/tags/v$VERSION" "refs/tags/v$VERSION^{}" | tail -n 1 | cut -f 1)
+            [ -z "$tagged" ] || [ "$tagged" = "$GITHUB_SHA" ] || { echo "::error::the tag v$VERSION already exists on another commit ($tagged); delete the tag first"; exit 1; }
           fi
+
+      # The app may need what the server learned in the same commits: an older
+      # server drops fields it does not know and still answers "ok". What counts
+      # as the server is what deploy-backend.yml deploys for.
+      - name: Check that the server is up to date
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          health=$(curl -sSf --max-time 120 --retry 3 --retry-all-errors https://my-project-0gyk.onrender.com/healthz)
+          live=$(node -p "JSON.parse(process.argv[1]).commit" "$health")
+          [[ "$live" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the server does not say which commit it runs ('$live')"; exit 1; }
+          missing=$(gh api "repos/$GITHUB_REPOSITORY/compare/$live...$GITHUB_SHA" --jq '
+            if .status == "diverged" then "the server runs a commit that is not on main"
+            elif (.files | length) >= 300 then "too many changes to compare"
+            else [.files[].filename | select(test("^Documents/project/") and (test("^Documents/project/(frontend|site|docs|desktop)/|[.]md$") | not))] | join(" ") end')
+          [ -z "$missing" ] || { echo "::error::the server (${live:0:7}) is older than this app. Run Deploy backend first. Missing: $missing"; exit 1; }
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:

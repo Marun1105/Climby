@@ -1,7 +1,10 @@
 # test_workflows.py — the GitHub Actions workflows run with the repository's
 # token, so each one says what that token may do, and every action it pulls in
 # is pinned to a commit rather than a tag that can be moved (SEC-24).
+import json
+import os
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -141,6 +144,72 @@ def test_nothing_is_published_before_the_tests_and_the_checks_pass():
     assert runs.index("--publish never") < runs.index("node check-release.js") < runs.index("npm run smoke") < runs.index("SHA256SUMS")
     last = jobs["publish"]["steps"][-1]["run"]
     assert last.index("sha256sum -c SHA256SUMS") < last.index("gh release create")
+
+
+HEAD, OTHER = "a" * 40, "b" * 40
+
+
+def _run_release_step(name, tmp_path, tags="", live=HEAD, status="ahead", files=()):
+    """Runs a step of release.yml as written, with curl, git and gh answering
+    from here. Returns (did it pass, what it said)."""
+    flow, _ = _triggers("release.yml")
+    step = next(s for s in flow["jobs"]["build"]["steps"] if s.get("name") == name)
+    desktop = Path(__file__).resolve().parent / "desktop"
+    (tmp_path / "health").write_text(json.dumps({"status": "ok", "commit": live}))
+    (tmp_path / "compare").write_text(json.dumps({"status": status, "files": [{"filename": f} for f in files]}))
+    (tmp_path / "tags").write_text(tags)
+    for tool, does in {
+        "curl": 'cat "$FAKE/health"',
+        "git": 'cat "$FAKE/tags"',
+        "gh": '[ "$1" = api ] || exit 1; while [ "$1" != --jq ]; do shift; done; jq -r "$2" "$FAKE/compare"',
+    }.items():
+        (tmp_path / tool).write_text(f"#!/bin/bash\n{does}\n")
+        (tmp_path / tool).chmod(0o755)
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "FAKE": str(tmp_path),
+           "GITHUB_SHA": HEAD, "GITHUB_REF": "refs/heads/main", "GITHUB_REPOSITORY": "o/r", "PUBLISH": "true",
+           "VERSION": json.loads((desktop / "package.json").read_text(encoding="utf-8"))["version"]}
+    done = subprocess.run(["bash", "-eo", "pipefail", "-c", step["run"]], cwd=desktop, env=env, capture_output=True, text=True)
+    return done.returncode == 0, done.stdout + done.stderr
+
+
+@pytest.mark.parametrize("tags, passes", [
+    ("", True),
+    (f"{HEAD}\trefs/tags/v1\n", True),
+    (f"{OTHER}\trefs/tags/v1\n", False),
+    # an annotated tag: its own id first, then the commit it is on
+    (f"{OTHER}\trefs/tags/v1\n{HEAD}\trefs/tags/v1^{{}}\n", True),
+])
+def test_a_leftover_tag_on_another_commit_stops_a_release(tmp_path, tags, passes):
+    """gh release create ignores --target when the tag exists: the release and
+    the Linux build would be of the tag's old commit."""
+    ok, said = _run_release_step("Check the version", tmp_path, tags=tags)
+    assert ok is passes, said
+    assert passes or "already exists on another commit" in said
+
+
+@pytest.mark.parametrize("server, passes", [
+    ({"status": "identical"}, True),
+    ({"files": ["Documents/project/frontend/chat.js", "Documents/project/desktop/main.js", "Documents/project/README.md", "README.md"]}, True),
+    ({"files": ["Documents/project/frontend/chat.js", "Documents/project/support.py"]}, False),
+    ({"status": "diverged"}, False),
+    ({"files": [f"f{i}" for i in range(300)]}, False),
+    ({"live": ""}, False),
+])
+def test_an_app_is_not_published_before_the_server_it_needs(tmp_path, server, passes):
+    """An older server drops fields it does not know and still answers 201, so
+    the words in a report would be lost without anyone noticing."""
+    ok, said = _run_release_step("Check that the server is up to date", tmp_path, **server)
+    assert ok is passes, said
+    assert passes or "::error::" in said
+
+
+def test_the_release_and_the_deploy_agree_on_what_the_server_is():
+    _, deploy = _triggers("deploy-backend.yml")
+    left_out = {p for p in deploy["push"]["paths"] if p.startswith("!")}
+    assert left_out == {f"!Documents/project/{d}/**" for d in ("frontend", "site", "docs", "desktop")} | {"!Documents/project/**.md"}
+    flow, _ = _triggers("release.yml")
+    step = next(s for s in flow["jobs"]["build"]["steps"] if s.get("name") == "Check that the server is up to date")
+    assert "(frontend|site|docs|desktop)/|[.]md$" in step["run"] and step["if"] == "inputs.publish"
 
 
 def test_what_someone_types_never_becomes_part_of_a_script():

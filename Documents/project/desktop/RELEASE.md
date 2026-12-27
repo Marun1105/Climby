@@ -86,7 +86,9 @@ version in `package.json`, its notes in `release-notes/X.Y.Z.md`, and both on
    push to `main` while it runs.
 
 It refuses a version that differs from `package.json`, has no notes, is
-already published, or isn't on `main`.
+already published, or isn't on `main`. It also refuses to publish when the tag
+`vX.Y.Z` is left over from another commit, or while the live server is older
+than the app (run *Deploy backend* first).
 
 > **Don't use `npm run release`.** electron-builder creates the release twice at
 > the same second, once for the installer and once for the portable version.
