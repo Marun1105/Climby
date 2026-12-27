@@ -45,6 +45,7 @@ class ProblemIn(BaseModel):
     app_version: str = Field(min_length=1, max_length=40)
     platform: str = Field(min_length=1, max_length=60)
     lang: Optional[str] = Field(default=None, max_length=5)
+    note: Optional[str] = Field(default=None, max_length=MAX_NOTE)
 
     @field_validator("screen", "app_version", "platform", "lang")
     @classmethod
@@ -95,16 +96,19 @@ def report_problem(body: ProblemIn, request: Request, background: BackgroundTask
                        message="Thanks, we already have several reports from you. Please try again later.",
                        user=user)
     report = ProblemReport(user_id=user.id if user else None, screen=body.screen,
-                           app_version=body.app_version, platform=body.platform, lang=body.lang)
+                           app_version=body.app_version, platform=body.platform, lang=body.lang,
+                           note=(body.note or "").strip() or None)
     db.add(report)
     db.commit()
     screen = screen_name(report.screen)
     background.add_task(
         _notify, report.id, f"Climby problem report: {screen}",
         title=f"A problem in {screen}",
-        intro="Someone pressed Report in Settings. If they also write what happened, it comes in a second email.",
+        intro="Someone wrote what went wrong:" if report.note else
+              "Someone sent a report without words. If they add what happened, it comes in a second email.",
         facts=[*_who(user), ("Screen", screen), ("App", f"{report.app_version} on {report.platform}"),
-               ("Language", LANGUAGES.get(report.lang, report.lang or "-"))])
+               ("Language", LANGUAGES.get(report.lang, report.lang or "-"))],
+        note=report.note or "")
     return {"id": report.id}
 
 

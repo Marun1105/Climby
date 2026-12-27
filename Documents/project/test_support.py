@@ -100,6 +100,16 @@ def test_the_email_calls_every_screen_by_its_name_in_the_menu(mail):
     assert set(re.findall(r'id="view-([a-z]+)"', page)) <= set(support.SCREEN_NAMES)
 
 
+def test_words_written_first_travel_in_the_same_report(mail):
+    """The report window has its box before the button: one report, one email."""
+    res = client.post("/support/problem", json={**TAP, "note": "  The timer <b>stops</b>  "})
+    assert res.status_code == 201 and _report(res.json()["id"]).note == "The timer <b>stops</b>"
+    assert len(mail) == 1 and "The timer <b>stops</b>" in mail[0][2] and "second email" not in mail[0][2]
+    empty = client.post("/support/problem", json={**TAP, "note": "   "})
+    assert _report(empty.json()["id"]).note is None and "second email" in mail[1][2]
+    assert client.post("/support/problem", json={**TAP, "note": "x" * 2001}).status_code == 422
+
+
 def test_a_report_without_a_screen_still_reads_well(mail):
     client.post("/support/problem", json={**TAP, "screen": "unknown"})
     assert "Screen: an unknown screen" in mail[0][2]

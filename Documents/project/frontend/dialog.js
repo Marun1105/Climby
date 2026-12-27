@@ -10,7 +10,7 @@
 // Nothing at the call sites changes. The panels all announce themselves the
 // same way — they drop the `hidden` class — so one observer is enough.
 (() => {
-  const PANELS = '.settings-overlay, .chat-panel, .onboarding, #entryGate';
+  const PANELS = '.settings-overlay, .chat-panel, .onboarding, .report-panel, #entryGate';
   // The chat sits beside the page, which stays usable: it is a complementary
   // panel, not a modal dialog (A11Y-05). Escape still closes it (chat.js), and
   // focus still comes back to whatever opened it, but Tab may leave it.

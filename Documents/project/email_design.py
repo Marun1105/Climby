@@ -147,12 +147,12 @@ def _chat(messages) -> str:
 def report(title: str, intro: str, facts=(), note: str = "", chat=(), footer: str = "") -> tuple:
     """An email to the developer, as (HTML, plain text), both from the same parts
     so that neither can say less than the other."""
-    middle = (_facts(facts) if facts else "") + (_note(note) if note else "") + (_chat(chat) if chat else "")
+    middle = (_note(note) if note else "") + (_facts(facts) if facts else "") + (_chat(chat) if chat else "")
     lines = [title, "", intro]
-    if facts:
-        lines += ["", *(f"{label}: {value}" for label, value in facts)]
     if note:
         lines += ["", note]
+    if facts:
+        lines += ["", *(f"{label}: {value}" for label, value in facts)]
     if chat:
         lines += ["", *(f"{_when(m['at'])}  {m['by']}{' (NOT DELIVERED)' if m.get('held') else ''}: {m['text']}" for m in chat)]
     if footer:

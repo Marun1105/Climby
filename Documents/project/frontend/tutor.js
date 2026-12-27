@@ -398,11 +398,13 @@ const Tutor = (() => {
       if (!res.ok) {
         // сървърът праща разбираем текст (лимит, грешка от AI и т.н.) в data.detail — показваме него, ако го има
         showError(target, typeof data.detail === 'string' && data.detail ? data.detail : t('scanner.errOffline'));
+        if (window.Support) Support.offer(target, res.status);
         return false;
       }
       if (!data.answer) {
         showError(target, data.detail || t('scanner.errNoAnswer'));
         if (data.help) target.append(Answer.helpCard(false));
+        else if (window.Support) Support.offer(target, res.status);
         return false;
       }
       if (first && !briefId) {
@@ -425,7 +427,9 @@ const Tutor = (() => {
       if (asked !== epoch) return false;
       // An abort is the time limit, not the network: "check your internet" to
       // someone whose internet is fine sends them looking in the wrong place.
-      showError(target, t(err && err.name === 'AbortError' ? 'scanner.errSlow' : 'scanner.errOffline'));
+      const slow = err && err.name === 'AbortError';
+      showError(target, t(slow ? 'scanner.errSlow' : 'scanner.errOffline'));
+      if (slow && window.Support) Support.offer(target, 'slow');
       return false;
     } finally {
       // A stale request leaves the new thread's state alone.

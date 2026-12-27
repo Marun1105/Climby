@@ -765,7 +765,7 @@
       </div>
     </div>
     <div class="settings-row" data-icon="flag">
-      <span><span data-i18n="help.reportTitle">Report a problem</span><br><small class="settings-note" data-i18n="help.reportHint">One tap sends it, with the screen you were on, the app version and the kind of device. Nothing else.</small></span>
+      <span><span data-i18n="help.reportTitle">Report a problem</span><br><small class="settings-note" data-i18n="help.reportHint">One tap sends it, with the screen you were on, the app version, the kind of device and, if you are signed in, your username.</small></span>
       <button id="helpReportBtn" class="btn-secondary tour-replay" type="button" data-i18n="help.reportBtn">Report</button>
     </div>
     <p id="helpReportError" class="settings-note is-error help-report-error hidden" role="alert"></p>
@@ -851,6 +851,11 @@
       </button>
     </div>
 
+    <button id="reportOpen" class="sidebar-report" type="button" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 21V4"/><path d="M5.5 4.8c4.2-2 7.3 2 13 0v9c-5.7 2-8.8-2-13 0"/></svg>
+      <span data-i18n="help.reportTitle">Report a problem</span>
+    </button>
+
     <div class="sidebar-account">
       <button id="accountBtn" class="account-btn" type="button" aria-haspopup="true" aria-expanded="false">
         <span id="accountAvatar" class="account-avatar">?</span>
@@ -890,6 +895,27 @@
   </aside>
 
   <div id="sidebarOverlay" class="sidebar-overlay hidden"></div>
+
+  <!-- Report a problem, from the menu or from under an error (support.js). -->
+  <div id="reportPanel" class="report-panel hidden" role="dialog" aria-labelledby="reportTitle">
+    <div class="report-card">
+      <button id="reportClose" class="report-close" type="button" data-i18n-aria="help.reportClose" aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>
+      </button>
+      <h2 id="reportTitle" data-i18n="help.reportTitle">Report a problem</h2>
+      <form id="reportForm">
+        <label for="reportNote" data-i18n="help.reportAsk">What went wrong? (optional)</label>
+        <textarea id="reportNote" rows="4" maxlength="2000" data-i18n-placeholder="help.morePlaceholder"></textarea>
+        <p id="reportWith" class="report-with"></p>
+        <p id="reportError" class="settings-note is-error hidden" role="alert"></p>
+        <button id="reportSend" class="btn-primary" type="submit" data-i18n="help.reportSend">Send report</button>
+      </form>
+      <div id="reportDone" class="hidden">
+        <p id="reportThanks" class="report-thanks" role="status" tabindex="-1" data-i18n="help.reportThanks">Thanks, we got it. We read every report.</p>
+        <button id="reportDoneBtn" class="btn-secondary" type="button" data-i18n="help.reportClose">Close</button>
+      </div>
+    </div>
+  </div>
 
   <div id="onboarding" class="onboarding hidden" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
     <div class="onboarding-card">
