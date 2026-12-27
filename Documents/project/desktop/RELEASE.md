@@ -76,10 +76,14 @@ version in `package.json`, its notes in `release-notes/X.Y.Z.md`, and both on
 1. GitHub → Actions → *Release* → **Run workflow**, type the version, leave
    *Publish it for everyone* **off**. This runs the test suite, builds, checks
    that `latest.yml` matches the installer and walks every screen of the built
-   app. The installer is kept with the run for 7 days, so you can try it.
+   app as a guest (not the chat, messages or a focus session: those need an
+   account). The files are kept with the run for 7 days. To try them, use the
+   portable one: an installed test build already carries the new number and is
+   not offered the real release.
 2. Run it again with *Publish it for everyone* **on**. It repeats all of that
    and then publishes: every file is uploaded first and the release appears
-   last, with the notes filled in. The Linux build follows by itself.
+   last, with the notes filled in. The Linux build follows by itself. Don't
+   push to `main` while it runs.
 
 It refuses a version that differs from `package.json`, has no notes, is
 already published, or isn't on `main`.

@@ -36,9 +36,10 @@ async function main() {
   };
   process.on('exit', stop);
 
-  // the port opens a second or two after the process does
+  // The port opens a second or two after the process does. The first start of a
+  // new build can take much longer (Windows scans it), so wait up to a minute.
   let browser = null;
-  for (let i = 0; i < 30 && !browser; i++) {
+  for (let i = 0; i < 120 && !browser; i++) {
     await new Promise(r => setTimeout(r, 500));
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch(() => null);
   }
@@ -50,12 +51,12 @@ async function main() {
 
   // The port opens before the window exists; wait for the window itself.
   let page = null;
-  for (let i = 0; i < 30 && !page; i++) {
+  for (let i = 0; i < 120 && !page; i++) {
     const ctx = browser.contexts()[0];
     page = ctx && ctx.pages()[0];
     if (!page) await new Promise(r => setTimeout(r, 500));
   }
-  if (!page) throw new Error('the app opened no window within 15 seconds');
+  if (!page) throw new Error('the app opened no window within a minute');
   page.on('pageerror', e => note('page error', e.message.slice(0, 200)));
   page.on('console', m => { if (m.type() === 'error') note('console error', m.text().slice(0, 200)); });
   page.on('requestfailed', r => {
@@ -99,7 +100,7 @@ async function main() {
     await page.evaluate(t => localStorage.setItem('climby-theme', t), theme);
     await page.reload({ waitUntil: 'load' });
     await page.waitForTimeout(800);
-    for (const view of ['home', 'tutor', 'checklist', 'history', 'focus']) {
+    for (const view of ['home', 'tutor', 'checklist', 'history', 'focus', 'crew']) {
       const link = page.locator(`.nav-link[data-view="${view}"]`).first();
       if (!(await link.count())) { note('nav', `no link for ${view}`); continue; }
       await link.click({ force: true });
