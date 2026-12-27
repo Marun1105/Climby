@@ -10,6 +10,7 @@ os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp_db}")
 os.environ.setdefault("JWT_SECRET", "test-secret")
 os.environ.setdefault("TRUSTED_PROXY_HOPS", "0")
 
+import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 import crew  # noqa: E402
@@ -725,13 +726,20 @@ def test_crew_never_changes_the_username_you_sign_in_with():
     assert res.status_code == 200 and res.json()["me"]["username"] == "Ivan2012"
 
 
-def test_a_long_streak_is_counted_in_full():
-    uid, h = _login("crew-r-streak@example.com")
-    _setup(h, "streak_long")
+@pytest.mark.parametrize("moment", ["2026-12-27T21:30", "2026-12-27T22:30", "2026-06-20T20:30", "2026-06-20T03:00"])
+def test_a_long_streak_is_counted_in_full(monkeypatch, moment):
+    """Also across a change of the clocks. Ninety moments 24 hours apart are not
+    ninety days there: late in the evening two of them fall on 25 October, so
+    this test failed between 23:00 and midnight for three months a year."""
+    now = datetime.fromisoformat(moment).replace(tzinfo=timezone.utc)
+    monkeypatch.setattr(holds, "_now", lambda: now)
+    name = "streak_" + "".join(c for c in moment if c.isdigit())
+    uid, h = _login(f"crew-r-{name}@example.com")
+    _setup(h, name)
     db = SessionLocal()
-    now = datetime.now(timezone.utc)
+    noon = holds.day_start() + timedelta(hours=12)
     for d in range(90):
-        db.add(HoldEntry(user_id=uid, amount=1, reason="break", ref=f"d{d}", created_at=now - timedelta(days=d)))
+        db.add(HoldEntry(user_id=uid, amount=1, reason="break", ref=f"d{d}", created_at=min(now, noon - timedelta(days=d))))
     db.commit(); db.close()
     assert client.get("/crew", headers=h).json()["me"]["streak"] == 90
 
