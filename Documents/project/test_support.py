@@ -100,6 +100,12 @@ def test_the_email_calls_every_screen_by_its_name_in_the_menu(mail):
     assert set(re.findall(r'id="view-([a-z]+)"', page)) <= set(support.SCREEN_NAMES)
 
 
+def test_a_report_without_a_screen_still_reads_well(mail):
+    client.post("/support/problem", json={**TAP, "screen": "unknown"})
+    assert "Screen: an unknown screen" in mail[0][2]
+    assert support.screen_name(None) == support.screen_name("") == "an unknown screen"
+
+
 def test_the_note_window_closes_after_an_hour():
     _, h = _login("late@example.com")
     rid = client.post("/support/problem", json=TAP, headers=h).json()["id"]

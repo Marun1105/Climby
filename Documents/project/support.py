@@ -66,7 +66,9 @@ SCREEN_NAMES = {
 LANGUAGES = {"en": "English", "bg": "Bulgarian"}
 
 
-def screen_name(view: str) -> str:
+def screen_name(view: Optional[str]) -> str:
+    if view in (None, "", "unknown"):
+        return "an unknown screen"
     return SCREEN_NAMES.get(view, view)
 
 

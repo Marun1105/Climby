@@ -327,7 +327,8 @@ def test_one_tap_files_a_report_with_its_context_and_blocks(monkeypatch):
     assert ("cheer", "them") in whats and ("became_friends", "both") in whats
     assert client.get("/crew", headers=ha).json()["friends"] == [], "blocked as well"
     assert [p["username"] for p in client.get("/crew/blocked", headers=ha).json()] == ["rep_b"]
-    assert len(mail) == 1 and "@rep_b" in mail[0] and "friend" in mail[0]
+    assert len(mail) == 1 and "@rep_b" in mail[0] and "Connection: friends" in mail[0]
+    assert "From: their card in Friends" in mail[0] and "crew" not in mail[0].replace("Crew-R", "").lower()
 
     # the reason comes after, and only from the reporter
     assert client.patch(f"/crew/report/{row.id}", json={"reason": "mean"}, headers=ha).json()["reason"] == "mean"
