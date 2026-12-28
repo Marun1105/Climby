@@ -288,6 +288,7 @@ const Crew = (() => {
     // On the document, not the card: a list that redraws under the pointer
     // takes the focus with it, and Escape must still close the card.
     document.addEventListener('keydown', e => {
+      if (document.querySelector('.report-panel:not(.hidden)')) return;   // on top of the card, and closes first
       if (e.key === 'Escape' && $('crewCardWrap').classList.contains('is-open')) { e.stopPropagation(); closeCard(); }
     }, true);
   }
