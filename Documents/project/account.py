@@ -287,7 +287,8 @@ def export_data(
         "linked_phones": [{"name": d.name, "since": _iso(d.created_at)} for d in devices],
         "problem_reports": [{
             "screen": support.screen_name(p.screen), "app_version": p.app_version, "device": p.platform,
-            "note": p.note, "at": _iso(p.created_at),
+            "kind": support.KINDS.get(p.kind), "note": p.note, "should_have_happened": p.expected,
+            "how_often": support.FREQUENCIES.get(p.frequency), "at": _iso(p.created_at),
         } for p in problems],
         "friends": _friends_export(db, user),
     }

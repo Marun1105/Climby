@@ -1,16 +1,16 @@
-# support.py — Help & contact: "Report a problem" (GAP-01).
+# support.py: Help & contact, "Report a problem" (GAP-01).
 #
-# One tap files the report. Asking a child to describe a bug before anything
-# is sent loses most reports, so the button sends what a developer needs
-# first — the screen, the app version, the kind of device — and the note is
-# an optional second step on the report that already exists.
+# The form sends the kind of problem, the screen, what happened, what should
+# have happened and how often, with the app version and the kind of device.
+# Apps up to 1.2.0 file a report with one tap and may add the note afterwards,
+# so everything the form added is optional here and the PATCH stays.
 #
 # Reports are kept for the dev console (solutions, Design 3). If SUPPORT_INBOX
 # is set, each one is also emailed there so nothing waits for the console.
 import os
 import re
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
@@ -29,6 +29,15 @@ router = APIRouter(prefix="/support", tags=["support"])
 # new report, and a new report is one tap away.
 NOTE_WINDOW = timedelta(hours=1)
 MAX_NOTE = 2000
+MAX_EXPECTED = 1000
+
+# What the form offers, and how the email says it.
+KINDS = {
+    "broken": "something doesn’t work", "wrong_answer": "wrong answer from ClimbAI",
+    "looks_wrong": "something looks wrong", "slow": "slow or freezing",
+    "account": "account or sign-in", "other": "something else",
+}
+FREQUENCIES = {"once": "Just once", "sometimes": "Sometimes", "always": "Every time"}
 
 _SHORT = re.compile(r"^[\w .,:/()+-]*$")
 
@@ -45,7 +54,10 @@ class ProblemIn(BaseModel):
     app_version: str = Field(min_length=1, max_length=40)
     platform: str = Field(min_length=1, max_length=60)
     lang: Optional[str] = Field(default=None, max_length=5)
+    kind: Optional[Literal["broken", "wrong_answer", "looks_wrong", "slow", "account", "other"]] = None
     note: Optional[str] = Field(default=None, max_length=MAX_NOTE)
+    expected: Optional[str] = Field(default=None, max_length=MAX_EXPECTED)
+    frequency: Optional[Literal["once", "sometimes", "always"]] = None
 
     @field_validator("screen", "app_version", "platform", "lang")
     @classmethod
@@ -61,6 +73,7 @@ class ProblemNoteIn(BaseModel):
 SCREEN_NAMES = {
     "home": "Home", "tutor": "ClimbAI", "checklist": "Homework", "focus": "Focus mode",
     "history": "Done & dusted", "crew": "Friends", "week": "This week", "myclasses": "My classes",
+    "settings": "Settings", "sign-in": "the sign-in screen", "other": "another place",
     # where a person was reported from
     "crew-card": "their card in Friends", "crew-request": "a friend request", "messages": "the chat",
 }
@@ -88,6 +101,14 @@ def _who(user: Optional[User]) -> list:
     return [("From", f"@{user.username or '-'} ({user.role})"), ("Account", user.id)]
 
 
+def _answers(report: ProblemReport) -> list:
+    """The form's other answers, only those that were given."""
+    kind = KINDS.get(report.kind, "")
+    rows = [("Kind", kind[:1].upper() + kind[1:]), ("Expected", report.expected),
+            ("How often", FREQUENCIES.get(report.frequency))]
+    return [(label, value) for label, value in rows if value]
+
+
 @router.post("/problem", status_code=201)
 def report_problem(body: ProblemIn, request: Request, background: BackgroundTasks,
                    user: Optional[User] = Depends(get_current_user_optional),
@@ -97,16 +118,17 @@ def report_problem(body: ProblemIn, request: Request, background: BackgroundTask
                        user=user)
     report = ProblemReport(user_id=user.id if user else None, screen=body.screen,
                            app_version=body.app_version, platform=body.platform, lang=body.lang,
-                           note=(body.note or "").strip() or None)
+                           kind=body.kind, note=(body.note or "").strip() or None,
+                           expected=(body.expected or "").strip() or None, frequency=body.frequency)
     db.add(report)
     db.commit()
     screen = screen_name(report.screen)
     background.add_task(
-        _notify, report.id, f"Climby problem report: {screen}",
+        _notify, report.id, f"Climby problem report: {screen}" + (f", {KINDS[report.kind]}" if report.kind else ""),
         title=f"A problem in {screen}",
         intro="Someone wrote what went wrong:" if report.note else
               "Someone sent a report without words. If they add what happened, it comes in a second email.",
-        facts=[*_who(user), ("Screen", screen), ("App", f"{report.app_version} on {report.platform}"),
+        facts=[*_answers(report), *_who(user), ("Screen", screen), ("App", f"{report.app_version} on {report.platform}"),
                ("Language", LANGUAGES.get(report.lang, report.lang or "-"))],
         note=report.note or "")
     return {"id": report.id}

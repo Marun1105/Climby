@@ -3081,6 +3081,7 @@ body.tour-open .sidebar { transition: none; }
 .ai-fab { transition: transform .18s ease, box-shadow .35s ease, opacity .18s ease; }
 .ai-fab.fab-tucked { transform: translateY(calc(100% + 32px)); opacity: 0; pointer-events: none; }
 body:has(.sidebar.open) .ai-fab,
+body:has(.report-panel:not(.hidden)) .ai-fab,
 body:has(.settings-overlay:not(.hidden)) .ai-fab,
 body:has(.onboarding:not(.hidden)) .ai-fab,
 body:has(#entryGate:not(.hidden)) .ai-fab { display: none; }
@@ -5945,32 +5946,6 @@ html[data-reading="easy"] .chat-msg p { max-width: 58ch; }
   padding: 0 16px 14px 35px;
   font-size: 13.5px; font-weight: 400; line-height: 1.55; color: var(--text-dim);
 }
-#setHelp .help-report-error { margin: -4px 0 14px; }
-/* The thanks comes first, the box to say more second: the report is
-   already filed, so leaving here is fine. */
-#setHelp .help-thanks {
-  display: flex; flex-direction: column; gap: 8px;
-  margin: -2px 0 16px;
-  padding: 14px 16px;
-  border-radius: var(--radius-lg);
-  background: var(--success-soft);
-  border: 1px solid color-mix(in srgb, var(--success) 35%, transparent);
-}
-#setHelp .help-thanks.hidden { display: none; }
-#setHelp .help-thanks-title { margin: 0; font-size: 14px; font-weight: 700; color: var(--text); }
-#setHelp .help-thanks-title [aria-hidden] { color: var(--success); margin-right: 2px; }
-#setHelp .help-thanks-label { font-size: 13px; font-weight: 500; color: var(--text-dim); }
-#helpReportNote {
-  width: 100%; min-height: 76px; resize: vertical;
-  font: inherit; font-size: 14px; line-height: 1.5;
-  color: var(--text); background: var(--bg);
-  border: 1.5px solid var(--border); border-radius: var(--radius);
-  padding: 10px 12px;
-}
-#helpReportNote:focus { outline: none; border-color: var(--purple); box-shadow: 0 0 0 3px var(--accent-soft); }
-#helpReportNote:disabled { opacity: 0.7; }
-#setHelp .help-thanks-actions { display: flex; align-items: center; gap: 12px; }
-#setHelp .help-thanks-actions .settings-note { flex: 1; margin: 0; }
 #setHelp .help-address { color: var(--text); font-weight: 500; user-select: all; overflow-wrap: anywhere; }
 
 /* Settings › Who can see what › Blocked (GAP-01) */
@@ -6126,18 +6101,39 @@ html[data-reading="easy"] .chat-msg p { max-width: 58ch; }
 }
 .report-panel.hidden { display: none; }
 .report-card {
-  position: relative; box-sizing: border-box; width: min(440px, 100%); padding: 26px 24px 24px;
+  position: relative; box-sizing: border-box; width: min(620px, 100%); padding: 28px 30px 28px;
   border: 1px solid var(--border); border-radius: 20px; background: var(--bg-elevated); color: var(--text); box-shadow: var(--shadow-overlay);
 }
-.report-card h2 { margin: 0 44px 16px 0; font: 700 22px/1.25 var(--font-heading); }
-.report-card label { display: block; margin-bottom: 8px; font: 600 15px/1.4 var(--font-body); }
+.report-card h2 { margin: 0 44px 20px 0; font: 700 22px/1.25 var(--font-heading); }
+.report-fields { min-width: 0; margin: 0; padding: 0; border: 0; transition: opacity .15s ease; }
+.report-fields:disabled { opacity: .6; }
+.report-field { margin: 0 0 20px; }
+.report-pair { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0 20px; }
+.report-pair .report-chip span { padding: 6px 6px; }
+.report-label { display: block; margin: 0 0 9px; font: 600 15px/1.4 var(--font-body); color: var(--text); }
+.report-label small { margin-left: 4px; font: 400 13.5px/1.4 var(--font-body); color: var(--text-dim); }
+.report-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.report-chip { position: relative; display: grid; cursor: pointer; }
+.report-chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.report-chip span {
+  display: grid; place-items: center; min-height: 48px; padding: 6px 12px; border: 1.5px solid var(--border); border-radius: 12px;
+  font: 600 14px/1.25 var(--font-body); text-align: center; color: var(--text); transition: background .15s ease, border-color .15s ease;
+}
+.report-chip:hover span { border-color: var(--text-dim); }
+.report-chip input:checked + span { background: var(--accent-soft); border-color: var(--accent-fg); box-shadow: inset 0 0 0 1px var(--accent-fg); }
+.report-chip input:focus-visible + span { outline: 2px solid var(--accent-fg); outline-offset: 2px; }
+.report-card .settings-select { width: 100%; min-height: 48px; font: 500 16px/1.3 var(--font-body); border: 1px solid var(--border); border-radius: 12px; }
+.report-missing { margin: 8px 0 0; font: 600 14px/1.4 var(--font-body); color: var(--danger); }
+.report-missing.hidden { display: none; }
 .report-card textarea {
-  box-sizing: border-box; display: block; width: 100%; min-height: 112px; padding: 12px 14px; resize: vertical;
+  box-sizing: border-box; display: block; width: 100%; min-height: 76px; padding: 12px 14px; resize: vertical;
   border: 1px solid var(--border); border-radius: 12px; background: var(--bg-sunken); color: var(--text); font: 400 16px/1.5 var(--font-body);
 }
+#reportNote { min-height: 104px; }
+.report-card textarea[aria-invalid="true"] { border-color: var(--danger); }
 .report-card textarea::placeholder { color: var(--text-faint); }
 .report-card textarea:focus-visible { outline: 2px solid var(--accent-fg); outline-offset: 1px; }
-.report-with { margin: 10px 0 18px; font: 400 14px/1.5 var(--font-body); color: var(--text-dim); }
+.report-with { margin: 0 0 18px; font: 400 14px/1.5 var(--font-body); color: var(--text-dim); }
 .report-card :is(.btn-primary, .btn-secondary) { width: 100%; min-height: 48px; font-size: 16px; }
 .report-card .is-error { margin: 0 0 14px; }
 .report-thanks { margin: 0 0 20px; font: 400 16px/1.55 var(--font-body); }
@@ -6153,5 +6149,12 @@ html[data-reading="easy"] .chat-msg p { max-width: 58ch; }
   font: 600 14.5px/1.4 var(--font-body); text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
 }
 .crew-card > .report-this { margin: 10px auto 0; }
+@media (max-width: 560px) {
+  .report-panel { padding: 10px; }
+  .report-card { padding: 22px 18px 18px; }
+  .report-pair { grid-template-columns: minmax(0, 1fr); }
+  #reportKind .report-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .report-chip span { padding: 6px 8px; }
+}
 @keyframes report-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .report-panel { animation: none; } }

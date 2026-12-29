@@ -725,6 +725,11 @@ def run() -> list:
         if _tolerantly("verification_codes.failed_attempts",
                        lambda: _add_column("verification_codes", "failed_attempts", "INTEGER", "0")):
             applied.append("verification_codes.failed_attempts")
+        # The full problem report form; reports from before it have none of these.
+        for column, ddl in (("kind", "VARCHAR(20)"), ("expected", "VARCHAR"), ("frequency", "VARCHAR(20)")):
+            if _tolerantly(f"problem_reports.{column}",
+                           lambda c=column, d=ddl: _add_nullable_column("problem_reports", c, d)):
+                applied.append(f"problem_reports.{column}")
         # Подреждане на заварените имейли към смъкнатия вид, с който работи auth.py.
         normalized = _tolerantly("users.email:lower", _normalize_existing_emails)
         if normalized:

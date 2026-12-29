@@ -622,3 +622,22 @@ def test_photos_uploaded_without_asking_are_removed_with_the_switch(old_engine):
     assert row[0] is None and not row[1]
     with old_engine.begin() as conn:
         conn.execute(text("DROP TABLE social_profiles"))
+
+
+def test_old_problem_reports_survive_the_full_form(old_engine):
+    _make_old_schema(old_engine)
+    with old_engine.begin() as conn:
+        conn.execute(text(
+            "CREATE TABLE problem_reports (id VARCHAR PRIMARY KEY, user_id VARCHAR, screen VARCHAR(40) NOT NULL, "
+            "app_version VARCHAR(40) NOT NULL, platform VARCHAR(60) NOT NULL, lang VARCHAR(5), note VARCHAR, created_at DATETIME)"
+        ))
+        conn.execute(text("INSERT INTO problem_reports (id, screen, app_version, platform, note) "
+                          "VALUES ('r1', 'home', '1.2.0', 'Windows', 'old words')"))
+    added = {"problem_reports.kind", "problem_reports.expected", "problem_reports.frequency"}
+    assert added <= set(migrations.run())
+    with old_engine.begin() as conn:
+        row = conn.execute(text("SELECT note, kind, expected, frequency FROM problem_reports WHERE id = 'r1'")).one()
+    assert tuple(row) == ("old words", None, None, None)
+    assert not added & set(migrations.run()), "a second run changes nothing"
+    with old_engine.begin() as conn:
+        conn.execute(text("DROP TABLE problem_reports"))
