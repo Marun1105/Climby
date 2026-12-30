@@ -1777,16 +1777,16 @@ def test_tick_boxes_and_the_focus_switch_have_names():
     assert '<label for="focusEnableToggle" id="focusToggleLabel"' in html
 
 
-def test_help_and_contact_is_reachable_and_reports_in_one_tap():
+def test_help_and_contact_is_reachable_and_opens_the_report_form():
     """GAP-01: no in-app contact, and "write to support" led nowhere. Help &
-    contact sits in Settings and in the account menu; the report is filed on
-    the first tap and the note is a second, optional step."""
+    contact sits in Settings and in the account menu, and its button opens the
+    same form as the menu does."""
     html = _read("index.html")
     assert 'id="setHelp"' in html and 'data-settings-jump="setHelp"' in html
     assert 'id="helpMenuBtn"' in html and "mailto:" in html.split('id="setHelp"', 1)[1]
     js = _read("support.js")
-    report = js.split("async function report()", 1)[1].split("\n  async function ", 1)[0]
-    assert "send('/support/problem', 'POST'" in report and "note" not in report.split("send(", 1)[0]
+    assert "$('helpReportBtn').addEventListener('click', () => openReport())" in js
+    assert js.count("send('/support/problem', 'POST'") == 1, "one form, one way to send it"
     assert "AccountUI.open('setHelp')" in js
     assert "navigator.userAgent" in js and "userAgent," not in js, "only the OS name leaves the device"
     css = _read("style.css")
@@ -1804,9 +1804,8 @@ def test_report_button_sits_by_the_account_and_never_sends_by_accident():
     opening = js.split("function openReport(where)", 1)[1].split("\n  function ", 1)[0]
     assert "send(" not in opening and "closeSidebar" in opening
     sending = js.split("async function submitReport(", 1)[1].split("\n  // ", 1)[0]
-    assert "facts(about)" in sending, "the screen it was opened on, not the one underneath later"
-    assert sending.index("await send(") < sending.index("$('reportNote').value = ''"), "a failed report keeps the words"
-    assert "$('reportNote').focus()" in sending, "a failed send must not leave the keyboard outside"
+    assert sending.index("await send(") < sending.index("clear()"), "a failed report keeps the words"
+    assert "btn.focus()" in sending, "a failed send must not leave the keyboard outside"
     assert ".report-panel" in _read("dialog.js"), "Tab stays inside and focus comes back"
     css = _read("style.css").split(".sidebar-report {", 1)[1].split("}", 1)[0]
     assert "flex: none" in css, "a <button> in the menu grows by default (.sidebar is a column)"

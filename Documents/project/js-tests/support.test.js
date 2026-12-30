@@ -31,7 +31,9 @@ function open(user = { id: 1 }) {
     win, $, sends, toasts,
     shown: id => !$(id).classList.contains('hidden'),
     start: () => $('reportOpen').click(),
-    write: text => { $('reportNote').value = text; },
+    pick: (name, value) => { win.document.querySelector(`[name="${name}"][value="${value}"]`).checked = true; },
+    picked: name => { const r = win.document.querySelector(`[name="${name}"]:checked`); return r ? r.value : ''; },
+    write: text => { $('reportNote').value = text; win.document.querySelector('[name="kind"][value="broken"]').checked = true; },
     send: async () => { $('reportForm').dispatchEvent(new win.Event('submit', { cancelable: true })); await settle(); },
     ok: async s => { s.resolve({ ok: true, status: 201, json: async () => ({ id: 1 }) }); await settle(); },
     fail: async (s, err) => { s.reject(err); await settle(); },
@@ -67,7 +69,7 @@ test('a session that runs out does not interrupt, but a guest never sees the wor
 test('a slow send that finishes does not touch the next report', async () => {
   const p = open();
   p.start(); p.write('first'); await p.send();
-  assert.ok(p.$('reportNote').readOnly, 'words added now would not be in it');
+  assert.ok(p.$('reportFields').disabled, 'words added now would not be in it');
   p.$('reportClose').click(); p.start();
   assert.equal(p.$('reportNote').value, '');
   p.write('second');
@@ -79,7 +81,7 @@ test('a slow send that finishes does not touch the next report', async () => {
   await p.ok(p.sends[1]);
   assert.ok(p.shown('reportDone'));
   assert.equal(p.$('reportNote').value, '');
-  assert.ok(!p.$('reportSend').disabled && !p.$('reportNote').readOnly);
+  assert.ok(!p.$('reportSend').disabled && !p.$('reportFields').disabled);
 });
 
 test('a send that fails in the background says so and keeps every word', async () => {
@@ -135,4 +137,62 @@ test('Escape closes the window, not what is behind it, wherever the focus is', (
   assert.equal(behind, 1, 'closed, it leaves the key alone');
   p.start(); p.press('Tab');
   assert.equal(p.win.document.activeElement.id, 'reportClose', 'Tab comes back inside');
+});
+
+test('the kind and what happened are asked for before anything is sent', async () => {
+  const p = open();
+  p.start(); await p.send();
+  assert.equal(p.sends.length, 0);
+  assert.ok(p.shown('reportKindError') && p.shown('reportNoteError'));
+  assert.equal(p.win.document.activeElement.name, 'kind');
+  p.pick('kind', 'slow'); await p.send();
+  assert.equal(p.sends.length, 0);
+  assert.ok(!p.shown('reportKindError') && p.shown('reportNoteError'));
+  assert.equal(p.win.document.activeElement.id, 'reportNote');
+  p.$('reportClose').click(); p.start();
+  assert.ok(!p.shown('reportNoteError'), 'opening it again does not start with an error');
+});
+
+test('every answer is sent, and an unanswered one is left out', async () => {
+  const p = open();
+  p.start(); p.write('stops'); p.pick('kind', 'wrong_answer'); p.pick('often', 'always');
+  p.$('reportWhere').value = 'focus'; p.$('reportExpected').value = 'goes on';
+  await p.send();
+  const { kind, screen, note, expected, frequency } = p.sends[0].body;
+  assert.deepEqual([kind, screen, note, expected, frequency], ['wrong_answer', 'focus', 'stops', 'goes on', 'always']);
+  await p.ok(p.sends[0]);
+  p.$('reportDoneBtn').click(); p.start();
+  assert.deepEqual([p.picked('kind'), p.picked('often'), p.$('reportExpected').value, p.$('reportWhere').value], ['', '', '', 'other']);
+  p.write('again'); await p.send();
+  assert.ok(!('expected' in p.sends[1].body) && !('frequency' in p.sends[1].body));
+});
+
+test('the whole form belongs to its writer, not only the first box', () => {
+  const p = open();
+  p.start(); p.pick('kind', 'account'); p.pick('often', 'once'); p.$('reportExpected').value = 'private';
+  p.signOut(); p.signIn({ id: 2 }); p.start();
+  assert.deepEqual([p.picked('kind'), p.picked('often'), p.$('reportExpected').value], ['', '', '']);
+});
+
+test('a report that failed comes back whole, next to one being written', async () => {
+  const p = open();
+  p.start(); p.write('first'); p.pick('often', 'always'); p.$('reportExpected').value = 'one'; p.$('reportWhere').value = 'crew';
+  await p.send(); p.$('reportClose').click(); p.start();
+  assert.equal(p.picked('often'), '', 'a new report starts empty');
+  await p.fail(p.sends[0], new TypeError('Failed to fetch'));
+  assert.deepEqual([p.$('reportNote').value, p.$('reportExpected').value, p.picked('often'), p.$('reportWhere').value], ['first', 'one', 'always', 'crew']);
+  await p.send(); p.$('reportClose').click(); p.start();
+  p.write('second'); p.pick('kind', 'slow'); p.$('reportExpected').value = 'two'; p.$('reportWhere').value = 'focus';
+  await p.fail(p.sends[1], new TypeError('Failed to fetch'));
+  assert.deepEqual([p.$('reportNote').value, p.$('reportExpected').value, p.picked('kind'), p.$('reportWhere').value], ['first\n\nsecond', 'one\n\ntwo', 'slow', 'focus']);
+});
+
+test('Settings opens the same form', () => {
+  const p = open();
+  let told = 0;
+  p.win.addEventListener('climby:report-opened', () => told++);
+  p.$('helpReportBtn').click();
+  assert.ok(told, 'offers at the bottom of the screen step aside');
+  assert.ok(p.shown('reportPanel') && p.shown('reportForm'));
+  assert.equal(p.sends.length, 0);
 });

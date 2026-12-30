@@ -628,10 +628,11 @@ class SafetySignal(Base):
 class ProblemReport(Base):
     """"Report a problem" from Help & contact (GAP-01).
 
-    One tap files it with what a developer needs and nothing else: the screen
-    the person was on, the app version, the kind of device. A note is
-    optional and can be added afterwards. Guests can report too (no user_id);
-    no address or full user agent is kept."""
+    The form asks for the kind of problem, the screen, what happened, what
+    should have happened and how often; the app adds its version and the kind of
+    device. Up to 1.2.0 the app sent no kind and maybe no note, so those stay
+    optional here. Guests can report too (no user_id); no address or full user
+    agent is kept."""
     __tablename__ = "problem_reports"
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
@@ -640,7 +641,10 @@ class ProblemReport(Base):
     app_version = Column(String(40), nullable=False)
     platform = Column(String(60), nullable=False)
     lang = Column(String(5), nullable=True)
+    kind = Column(String(20), nullable=True)
     note = Column(String, nullable=True)
+    expected = Column(String, nullable=True)
+    frequency = Column(String(20), nullable=True)
     created_at = Column(DateTime(timezone=True), default=_now, index=True)
 
 

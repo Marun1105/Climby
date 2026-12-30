@@ -110,6 +110,43 @@ def test_words_written_first_travel_in_the_same_report(mail):
     assert client.post("/support/problem", json={**TAP, "note": "x" * 2001}).status_code == 422
 
 
+FORM = {**TAP, "kind": "wrong_answer", "note": "It said 7x8 is 54", "expected": "56 <b>", "frequency": "always"}
+
+
+def test_the_whole_form_is_kept_and_emailed(mail):
+    res = client.post("/support/problem", json=FORM)
+    assert res.status_code == 201
+    report = _report(res.json()["id"])
+    assert (report.kind, report.note, report.expected, report.frequency) == \
+        ("wrong_answer", "It said 7x8 is 54", "56 <b>", "always")
+    _, subject, text = mail[0]
+    assert subject.startswith("Climby problem report: Homework, wrong answer from ClimbAI")
+    for line in ("It said 7x8 is 54", "Kind: Wrong answer from ClimbAI", "Expected: 56 <b>", "How often: Every time"):
+        assert line in text
+
+
+def test_the_email_leaves_out_what_was_not_answered(mail):
+    client.post("/support/problem", json={**TAP, "kind": "slow", "note": "Loads forever", "expected": "  "})
+    assert "Kind: Slow or freezing" in mail[0][2]
+    assert "Expected" not in mail[0][2] and "How often" not in mail[0][2]
+
+
+@pytest.mark.parametrize("field,value", [("kind", "made-up"), ("frequency", "daily"), ("expected", "x" * 1001)])
+def test_the_form_takes_only_its_own_answers(field, value):
+    assert client.post("/support/problem", json={**FORM, field: value}).status_code == 422
+
+
+def test_the_page_and_the_server_offer_the_same_answers():
+    front = Path(__file__).resolve().parent / "frontend"
+    page = (front / "index.html").read_text(encoding="utf-8")
+    assert re.findall(r'name="kind" value="([a-z_]+)"', page) == list(support.KINDS)
+    assert re.findall(r'name="often" value="([a-z_]+)"', page) == list(support.FREQUENCIES)
+    js = (front / "support.js").read_text(encoding="utf-8").split("function listScreens()", 1)[1].split("const kept", 1)[0]
+    offered = set(re.findall(r"'([a-z-]+)'", js)) - {"parent", "teacher"}
+    assert offered >= {"home", "settings", "sign-in", "other"}
+    assert offered <= set(support.SCREEN_NAMES)
+
+
 def test_a_report_without_a_screen_still_reads_well(mail):
     client.post("/support/problem", json={**TAP, "screen": "unknown"})
     assert "Screen: an unknown screen" in mail[0][2]

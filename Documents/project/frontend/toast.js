@@ -11,7 +11,9 @@ const Toast = (() => {
   const undoable = [];
   // offers that step aside when a dialog opens over the app
   const offers = new Set();
-  window.addEventListener('climby:settings-opened', () => { for (const close of [...offers]) close(); });
+  for (const opened of ['climby:settings-opened', 'climby:report-opened']) {
+    window.addEventListener(opened, () => { for (const close of [...offers]) close(); });
+  }
 
   function stage() {
     if (!host) {

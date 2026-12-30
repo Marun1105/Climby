@@ -765,18 +765,8 @@
       </div>
     </div>
     <div class="settings-row" data-icon="flag">
-      <span><span data-i18n="help.reportTitle">Report a problem</span><br><small class="settings-note" data-i18n="help.reportHint">One tap sends it, with the screen you were on, the app version, the kind of device and, if you are signed in, your username.</small></span>
+      <span><span data-i18n="help.reportTitle">Report a problem</span><br><small class="settings-note" data-i18n="help.reportHint">Something broken or a wrong answer? A short form, and we read every one.</small></span>
       <button id="helpReportBtn" class="btn-secondary tour-replay" type="button" data-i18n="help.reportBtn">Report</button>
-    </div>
-    <p id="helpReportError" class="settings-note is-error help-report-error hidden" role="alert"></p>
-    <div id="helpReportThanks" class="help-thanks hidden">
-      <p class="help-thanks-title" role="status"><span aria-hidden="true">✓</span> <span data-i18n="help.thanks">Thanks, we got it.</span></p>
-      <label for="helpReportNote" class="help-thanks-label" data-i18n="help.moreLabel">Want to tell us more? (optional)</label>
-      <textarea id="helpReportNote" rows="3" maxlength="2000" data-i18n-placeholder="help.morePlaceholder"></textarea>
-      <div class="help-thanks-actions">
-        <span id="helpReportNoteStatus" class="settings-note" role="status" aria-live="polite" tabindex="-1"></span>
-        <button id="helpReportNoteBtn" class="btn-secondary" type="button" data-i18n="help.moreSend">Send</button>
-      </div>
     </div>
     <div class="settings-row" data-icon="mail">
       <span><span data-i18n="help.writeTitle">Write to us</span><br><small class="settings-note"><span data-i18n="help.writeHint">A question, a mistake in your account, or someone who worries you. We answer within a few days.</span><br><span class="help-address">martin.hr.original11@gmail.com</span></small></span>
@@ -903,10 +893,45 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>
       </button>
       <h2 id="reportTitle" data-i18n="help.reportTitle">Report a problem</h2>
-      <form id="reportForm">
-        <label for="reportNote" data-i18n="help.reportAsk">What went wrong? (optional)</label>
-        <textarea id="reportNote" rows="4" maxlength="2000" data-i18n-placeholder="help.morePlaceholder"></textarea>
-        <p id="reportWith" class="report-with"></p>
+      <form id="reportForm" novalidate autocomplete="off">
+        <fieldset id="reportFields" class="report-fields">
+          <div id="reportKind" class="report-field" role="radiogroup" aria-labelledby="reportKindLabel" aria-describedby="reportKindError">
+            <p id="reportKindLabel" class="report-label" data-i18n="help.kindAsk">What kind of problem is it?</p>
+            <div class="report-chips">
+            <label class="report-chip"><input type="radio" name="kind" value="broken"><span data-i18n="help.kind.broken">Something doesn’t work</span></label>
+            <label class="report-chip"><input type="radio" name="kind" value="wrong_answer"><span data-i18n="help.kind.wrong_answer">Wrong answer from ClimbAI</span></label>
+            <label class="report-chip"><input type="radio" name="kind" value="looks_wrong"><span data-i18n="help.kind.looks_wrong">Something looks wrong</span></label>
+            <label class="report-chip"><input type="radio" name="kind" value="slow"><span data-i18n="help.kind.slow">Slow or freezing</span></label>
+            <label class="report-chip"><input type="radio" name="kind" value="account"><span data-i18n="help.kind.account">Account or sign-in</span></label>
+            <label class="report-chip"><input type="radio" name="kind" value="other"><span data-i18n="help.kind.other">Something else</span></label>
+            </div>
+            <p id="reportKindError" class="report-missing hidden" data-i18n="help.kindMissing">Choose the closest one.</p>
+          </div>
+          <div class="report-pair">
+          <div class="report-field">
+            <label class="report-label" for="reportWhere" data-i18n="help.whereAsk">Where did it happen?</label>
+            <select id="reportWhere" class="settings-select"></select>
+          </div>
+          <div class="report-field" role="radiogroup" aria-labelledby="reportOftenLabel">
+            <p id="reportOftenLabel" class="report-label"><span data-i18n="help.oftenAsk">How often does it happen?</span> <small data-i18n="help.optional">optional</small></p>
+            <div class="report-chips">
+            <label class="report-chip"><input type="radio" name="often" value="once"><span data-i18n="help.often.once">Just once</span></label>
+            <label class="report-chip"><input type="radio" name="often" value="sometimes"><span data-i18n="help.often.sometimes">Sometimes</span></label>
+            <label class="report-chip"><input type="radio" name="often" value="always"><span data-i18n="help.often.always">Every time</span></label>
+            </div>
+          </div>
+          </div>
+          <div class="report-field">
+            <label class="report-label" for="reportNote" data-i18n="help.reportAsk">What happened?</label>
+            <textarea id="reportNote" rows="4" maxlength="2000" aria-required="true" aria-describedby="reportNoteError" data-i18n-placeholder="help.morePlaceholder"></textarea>
+            <p id="reportNoteError" class="report-missing hidden" data-i18n="help.noteMissing">Write a few words, so we know what to look for.</p>
+          </div>
+          <div class="report-field">
+            <label class="report-label" for="reportExpected"><span data-i18n="help.expectedAsk">What should have happened?</span> <small data-i18n="help.optional">optional</small></label>
+            <textarea id="reportExpected" rows="2" maxlength="1000"></textarea>
+          </div>
+        </fieldset>
+        <p class="report-with" data-i18n="help.reportWith">We also send the app version, the kind of device, the app language and, if you are signed in, your username.</p>
         <p id="reportError" class="settings-note is-error hidden" role="alert"></p>
         <button id="reportSend" class="btn-primary" type="submit" data-i18n="help.reportSend">Send report</button>
       </form>
