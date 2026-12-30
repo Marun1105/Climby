@@ -388,9 +388,9 @@ const Messages = (() => {
     outbox.set(username, waiting(username).filter(m => m.state === 'sending'));
     helped.delete(username);
   }
-  // The form opens over the chat. The chat closes only once the report is sent
-  // and the friend is blocked with it.
-  const report = p => Crew.ui.reportPerson(p, 'messages', blocked => { if (blocked) closeWith(p.username); });
+  // The form opens over the chat, which crew.js closes only once the report is
+  // sent and the friend is blocked with it.
+  const report = p => Crew.ui.reportPerson(p, 'messages');
 
   function drawStatus() {
     const line = $('messagesStatus');
@@ -694,8 +694,8 @@ const Messages = (() => {
     });
     window.addEventListener('climby:focus-live', askUnread);
     document.addEventListener('visibilitychange', () => { askUnread(); if (onScreen()) follow(); });
-    // Heard on the way down, before crew.js: a card open over the chat is its
-    // to close, and closing it gives the focus back to the panel.
+    // A card open over the chat is for crew.js to close, and it stops the key
+    // there, so whichever of the two hears it first, the chat stays.
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape' || !view || !onScreen() || $('crewCardWrap').classList.contains('is-open')) return;
       if (!$('messagesPanel').contains(document.activeElement)) return;

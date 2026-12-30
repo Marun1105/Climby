@@ -340,7 +340,7 @@ const I18n = (() => {
       'crew.reportSub': 'Ще го прегледаме. {name} няма да разбере кой е докладвал.',
       'crew.reportWhat': 'Какво стана? (по желание)',
       'crew.reasonMean': 'Обиди или тормоз',
-      'crew.reasonPersonal': 'Иска или споделя лична информация',
+      'crew.reasonPersonal': 'Лична информация',
       'crew.reasonPretending': 'Представя се за друг',
       'crew.reasonOther': 'Друго',
       'crew.reasonThreats': 'Заплахи',

@@ -775,9 +775,10 @@ def report(body: ReportIn, request: Request, background: BackgroundTasks,
         messages = [m for m in messages if m not in kept]
         if messages:
             existing.snapshot = json.dumps({**snapshot, "messages": kept + messages}, ensure_ascii=False)
-        fresh = bool(messages or (note and note not in (existing.note or ""))
+        said = bool(note) and note not in (existing.note or "").split("\n\n")
+        fresh = bool(messages or said
                      or (body.reason and body.reason != existing.reason))
-        if note and note not in (existing.note or ""):
+        if said:
             existing.note = f"{existing.note}\n\n{note}" if existing.note else note
         existing.reason = body.reason or existing.reason
         row = existing

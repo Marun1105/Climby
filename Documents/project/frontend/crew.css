@@ -216,6 +216,7 @@
 
 /* Report (GAP-01): the sheet after the tap. */
 .crew-report-mark { width: 52px; height: 52px; margin-bottom: 14px; border-radius: 50%; display: grid; place-items: center; background: var(--success-soft); color: var(--success); font: 700 24px var(--font-heading); }
+.crew-card:has(.crew-report) .crew-card-close { top: 20px; }
 .crew-report .crew-name { padding-right: 44px; }
 .crew-report .crew-name:focus { outline: none; }
 .crew-report .report-kinds { margin: 18px -24px -22px; }

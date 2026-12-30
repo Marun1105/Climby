@@ -356,6 +356,10 @@ def test_the_form_sends_the_reason_and_the_words_at_once(monkeypatch):
     assert (row.reason, row.note, row.taps) == ("mean", "He said he will wait for me\n\nAnd again today", 3)
     assert len(mail) == 2 and "And again today" in mail[1] and "Reason: Mean or bullying" in mail[1]
 
+    client.post("/crew/report", json={**body, "reason": "mean", "note": "again"}, headers=ha)
+    assert len(mail) == 3, "words that happen to be part of the last ones are still new"
+    [row] = _reports(ida)
+
     [mine] = client.get("/account/export", headers=ha).json()["friends"]["reports_made"]
     assert mine["note"] == row.note
     assert "And again" not in client.get("/account/export", headers=hb).text

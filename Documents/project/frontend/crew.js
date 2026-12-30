@@ -484,11 +484,10 @@ const Crew = (() => {
   let reporting = null;
   const reportOpen = r => reporting === r && !!$('crewReport') && $('crewCardWrap').classList.contains('is-open');
 
-  // `onSent(blocked)` runs once it has reached the server.
-  function reportPerson(p, screen, onSent) {
+  function reportPerson(p, screen) {
     if (mode !== 'live') return;
     const r = unsent.get(p.username) || { p, step: 1, reason: '', note: '', block: true, error: '', sending: false };
-    Object.assign(r, { screen, onSent });
+    r.screen = screen;
     unsent.set(p.username, r);
     reporting = r;
     openCard('<div id="crewReport" class="crew-report"></div>', '#crewCardTitle');
@@ -558,7 +557,7 @@ const Crew = (() => {
     }
     unsent.delete(r.p.username);
     r.step = 3;
-    if (r.onSent) r.onSent(r.block);
+    if (r.block) Messages.closeWith(r.p.username);     // whichever way the form was opened
     if (reportOpen(r)) drawReport(r);
     load();
   }
