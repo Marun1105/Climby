@@ -2148,3 +2148,13 @@ def test_nothing_moves_for_ever_on_a_page_at_rest():
     assert ".page-scraps b { animation: none; }" in _read("night.css")
     welcome = _read("welcome.js")
     assert "done = true; video.pause();" in welcome and "if (done) return;" in welcome
+
+
+def test_the_bird_needs_no_black_to_disappear():
+    """On KDE black came out grey, and a box showed around the bird."""
+    here = os.path.dirname(__file__)
+    clip = open(os.path.join(here, "frontend", "media", "climby-unfold.webm"), "rb").read()
+    assert b"\x53\xc0\x81\x01" in clip, "the clip has no transparency (WebM AlphaMode)"
+    assert "mix-blend-mode" not in _read("stage.css")
+    shell = open(os.path.join(here, "desktop", "main.js"), encoding="utf-8").read()
+    assert "WaylandWpColorManagerV1" in shell and shell.index("WaylandWpColorManagerV1") < shell.index("whenReady")

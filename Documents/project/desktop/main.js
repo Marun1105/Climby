@@ -28,6 +28,14 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
+// KDE on Wayland offers apps its own colour management, and Chromium's side of it
+// lifts the blacks: the whole window looked grey and washed out (kde.org bug
+// 510581). Without it the colours are plain sRGB, as on every other system.
+if (process.platform === 'linux') {
+  const off = app.commandLine.getSwitchValue('disable-features');
+  app.commandLine.appendSwitch('disable-features', [off, 'WaylandWpColorManagerV1'].filter(Boolean).join(','));
+}
+
 // При разработка четем направо от frontend/; в опакования вид файловете стоят в resources/.
 const FRONTEND_DIR = app.isPackaged
   ? path.join(process.resourcesPath, 'frontend')

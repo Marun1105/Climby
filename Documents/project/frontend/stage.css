@@ -2,8 +2,8 @@
    that carries on into the app.
 
    One idea holds it together: the logo is folded paper, and it unfolds into a
-   bird (media/climby-unfold.webm, cut from ClimbAI's own loop). The clip is on
-   black and is laid over the light with "screen", so only the paper shows.
+   bird (media/climby-unfold.webm, cut from ClimbAI's own loop and
+   dyed, with a transparent background).
    The stage is always night, in every theme: the paper needs the dark. */
 
 :root {
@@ -77,20 +77,15 @@
 @keyframes stage-drift { from { transform: translate3d(-4vmax, 2vmax, 0) scale(0.94); } to { transform: translate3d(5vmax, -3vmax, 0) scale(1.08); } }
 
 /* ---------- the paper bird ---------- */
-.paper-bird { position: relative; display: block; aspect-ratio: 1; mix-blend-mode: screen; }
+/* Folded from a sheet of every colour. The clip carries its colours and a real
+   transparent background: black blended away showed as a box wherever a
+   computer plays black as dark grey. */
+.paper-bird { position: relative; display: block; aspect-ratio: 1; }
 .paper-bird video, .paper-bird img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .paper-bird video { opacity: 0; transition: opacity 0.3s ease; }
 .paper-bird.is-playing video { opacity: 1; }
 /* the still picture leaves once the clip covers it, so the bird never blinks */
 .paper-bird.is-playing img { opacity: 0; transition: opacity 0s 0.3s; }
-
-/* Folded from a sheet of every colour. The clip is violet on black: "color"
-   keeps its folds and shadows and only changes the hue, and black stays black. */
-.paper-bird.is-dyed { clip-path: inset(2%); filter: brightness(1.55) contrast(1.06); }
-.paper-bird.is-dyed::after {
-  content: ""; position: absolute; inset: 0; mix-blend-mode: color;
-  background: conic-gradient(from 250deg at 50% 54%, #ff4f9a, #ff7a45 14%, #ffb42e 30%, #41cf86 46%, #2bb8f0 60%, #8b5cf6 78%, #ff4f9a);
-}
 
 /* ---------- opening ---------- */
 .intro { display: none; }
@@ -193,7 +188,7 @@
 .welcome-notes svg { width: 22px; height: 22px; flex: none; color: var(--paper-amber); }
 .welcome-notes li:nth-child(2) svg { color: var(--paper-leaf); }
 .welcome-notes li:nth-child(3) svg { color: var(--paper-sky); }
-.welcome-art { grid-column: 2; grid-row: 1; display: grid; place-items: center; position: relative; mix-blend-mode: screen; pointer-events: none; }
+.welcome-art { grid-column: 2; grid-row: 1; display: grid; place-items: center; position: relative; pointer-events: none; }
 .welcome-art .paper-bird { width: min(50vw, 640px); margin: -40px -30px; }
 
 /* First visit: the bird opens in the middle of the window, then glides to its
@@ -560,7 +555,7 @@
 .home-demo-chat p { margin: 0; padding: 10px 14px; border-radius: 16px; font-size: 14.5px; line-height: 1.45; }
 .demo-me { justify-self: end; background: #6d3fd1; color: #fff; border-bottom-right-radius: 5px !important; }
 .demo-ai { justify-self: start; max-width: 88%; background: rgba(255, 255, 255, 0.1); color: #f1eaff; border-bottom-left-radius: 5px !important; }
-.home-demo-art { display: grid; place-items: center; mix-blend-mode: screen; }
+.home-demo-art { display: grid; place-items: center; }
 .home-demo-art .paper-bird { width: 118%; margin: -8%; }
 @media (max-width: 760px) {
   .is-guest .home-demo { grid-template-columns: 1fr; padding: 22px 18px; }
@@ -610,7 +605,7 @@
 .tutor-signin-actions button:active { transform: translateY(1px); }
 .tutor-signin-actions button:focus-visible { outline: 3px solid #d6c4ff; outline-offset: 3px; }
 .tutor-signin .tutor-signin-free { margin-top: 16px; font-size: 14px; color: #bcaedd; }
-.tutor-signin-art { display: grid; place-items: center; mix-blend-mode: screen; }
+.tutor-signin-art { display: grid; place-items: center; }
 .tutor-signin-art .paper-bird { width: 136%; margin: -18%; }
 @media (max-width: 760px) {
   .is-guest .tutor-signin { grid-template-columns: 1fr; align-content: center; min-height: calc(100vh - 190px); padding: 16px 20px 24px; text-align: center; }
