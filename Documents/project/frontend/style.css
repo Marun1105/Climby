@@ -200,6 +200,8 @@ html[data-theme="light"] { color-scheme: light; }
 /* Вълната: градиентът е по-широк от елемента и се движи бавно през него, така
    че цветовете преливат един в друг вместо да стоят закачени. Синьото се
    повтаря в двата края, затова обиколката няма шев. */
+/* Only under the pointer or while ClimbAI works. A moving background is painted
+   again on every frame, so one that never stops keeps the whole app busy. */
 @keyframes climby-ai-wave {
   from { background-position: 0% 50%; }
   to { background-position: 200% 50%; }
@@ -1355,8 +1357,6 @@ button:disabled { opacity: 0.4; cursor: default; }
    from ordinary primary buttons, so students learn to recognize "this calls the AI". */
 .btn-ai {
   background: var(--ai-gradient);
-  background-size: 200% 100%;
-  animation: climby-ai-wave 7s linear infinite;
   color: var(--on-ai);
   display: flex;
   align-items: center;
@@ -1379,8 +1379,6 @@ button:disabled { opacity: 0.4; cursor: default; }
   padding: 5px 11px 5px 8px;
   border-radius: 999px;
   background: var(--ai-gradient);
-  background-size: 200% 100%;
-  animation: climby-ai-wave 7s linear infinite;
   color: var(--on-ai);
   font-family: var(--font-heading);
   font-size: 12px;
@@ -1459,8 +1457,6 @@ button:disabled { opacity: 0.4; cursor: default; }
   top: 0; left: 0; right: 0;
   height: 3px;
   background: var(--ai-gradient);
-  background-size: 200% 100%;
-  animation: climby-ai-wave 7s linear infinite;
 }
 .answer.thinking { color: var(--text-dim); font-style: italic; }
 .ai-activity {
@@ -5195,13 +5191,13 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
 :root:is([data-bg="glow"], [data-bg="aurora"]) .ai-fab::after {
   content: ""; position: absolute; inset: -6px; border-radius: 50%;
   border: 1px solid color-mix(in srgb, var(--purple) 35%, transparent);
-  animation: climby-halo 3.2s ease-out infinite;
   pointer-events: none;
 }
+:root:is([data-bg="glow"], [data-bg="aurora"]) .ai-fab:hover::after { animation: climby-halo 1.6s ease-out; }
 @keyframes climby-halo { 0% { transform: scale(.92); opacity: .8; } 100% { transform: scale(1.25); opacity: 0; } }
 :root:is([data-bg="glow"], [data-bg="aurora"]) .entry-choice.entry-choice-ai, :root:is([data-bg="glow"], [data-bg="aurora"]) .paper-card.is-active { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 14px 40px -12px var(--ai-glow); }
 :root:is([data-bg="glow"], [data-bg="aurora"]) .answer::before { height: 3px; box-shadow: 0 0 18px var(--ai-glow); }
-@media (prefers-reduced-motion: reduce) { .ai-fab::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ai-fab:hover::after { animation: none !important; } }
 
 /* ============================================================================
    Settings as a window
@@ -5322,19 +5318,14 @@ button:not(.nav-link):not(.settings-nav-link):active, .entry-choice:active, .cha
 .ai-name {
   color: #c084fc;
   background: var(--ai-text-gradient);
-  background-size: 200% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  animation: climby-ai-wave 9s linear infinite;
 }
 :root[data-theme="light"] .nav-ai > span:not(.nav-badge):not(.nav-ai-mark),
 :root[data-theme="light"] #view-tutor .page-header h1,
 :root[data-theme="light"] .chat-title strong,
 :root[data-theme="light"] .ai-name { color: #7c3aed; }
-@media (prefers-reduced-motion: reduce) {
-  .nav-ai > span:not(.nav-badge):not(.nav-ai-mark), #view-tutor .page-header h1, .chat-title strong, .ai-name { animation: none; }
-}
 
 
 

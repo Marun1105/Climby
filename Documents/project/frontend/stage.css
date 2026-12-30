@@ -81,7 +81,8 @@
 .paper-bird video, .paper-bird img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .paper-bird video { opacity: 0; transition: opacity 0.3s ease; }
 .paper-bird.is-playing video { opacity: 1; }
-.paper-bird.is-playing img { opacity: 0; }
+/* the still picture leaves once the clip covers it, so the bird never blinks */
+.paper-bird.is-playing img { opacity: 0; transition: opacity 0s 0.3s; }
 
 /* Folded from a sheet of every colour. The clip is violet on black: "color"
    keeps its folds and shadows and only changes the hue, and black stays black. */
@@ -193,8 +194,7 @@
 .welcome-notes li:nth-child(2) svg { color: var(--paper-leaf); }
 .welcome-notes li:nth-child(3) svg { color: var(--paper-sky); }
 .welcome-art { grid-column: 2; grid-row: 1; display: grid; place-items: center; position: relative; mix-blend-mode: screen; pointer-events: none; }
-.welcome-art .paper-bird { width: min(50vw, 640px); margin: -40px -30px; animation: stage-float 9s ease-in-out infinite; }
-@keyframes stage-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -14px; } }
+.welcome-art .paper-bird { width: min(50vw, 640px); margin: -40px -30px; }
 
 /* First visit: the bird opens in the middle of the window, then glides to its
    side and the words arrive. */
@@ -611,7 +611,7 @@
 .tutor-signin-actions button:focus-visible { outline: 3px solid #d6c4ff; outline-offset: 3px; }
 .tutor-signin .tutor-signin-free { margin-top: 16px; font-size: 14px; color: #bcaedd; }
 .tutor-signin-art { display: grid; place-items: center; mix-blend-mode: screen; }
-.tutor-signin-art .paper-bird { width: 136%; margin: -18%; animation: stage-float 9s ease-in-out infinite; }
+.tutor-signin-art .paper-bird { width: 136%; margin: -18%; }
 @media (max-width: 760px) {
   .is-guest .tutor-signin { grid-template-columns: 1fr; align-content: center; min-height: calc(100vh - 190px); padding: 16px 20px 24px; text-align: center; }
   .tutor-signin-art { order: -1; }

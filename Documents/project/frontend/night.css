@@ -49,13 +49,12 @@
   :root[data-palette="midnight"].menu-hidden .main-area > .page-scraps { left: 0; }
   .main-area:has(> #view-crew:not(.hidden)) > .page-scraps { display: none !important; }   /* a quiet page */
 }
-.page-scraps b:nth-child(1) { right: 3.5%; top: 15%; width: 34px; height: 34px; --c: var(--paper-leaf); animation-duration: 19s; }
-.page-scraps b:nth-child(2) { right: 9%; top: 5%; width: 18px; height: 18px; --c: var(--paper-amber); clip-path: polygon(0 0, 100% 30%, 38% 100%); animation-duration: 23s; animation-direction: alternate-reverse; }
-.page-scraps b:nth-child(3) { right: 2.5%; top: 54%; width: 24px; height: 24px; --c: var(--paper-coral); clip-path: polygon(0 40%, 100% 0, 66% 100%); animation-duration: 21s; }
-.page-scraps b:nth-child(4) { left: 3%; top: 46%; width: 26px; height: 26px; --c: var(--paper-pink); animation-duration: 26s; animation-direction: alternate-reverse; }
-.page-scraps b:nth-child(5) { left: 6%; bottom: 7%; width: 20px; height: 20px; --c: var(--paper-sky); clip-path: polygon(20% 0, 100% 42%, 0 100%); animation-duration: 24s; }
-@media (prefers-reduced-motion: reduce) { .page-scraps b { animation: none; } }
-:root[data-motion="calm"] .page-scraps b { animation: none !important; }
+.page-scraps b:nth-child(1) { right: 3.5%; top: 15%; width: 34px; height: 34px; --c: var(--paper-leaf); }
+.page-scraps b:nth-child(2) { right: 9%; top: 5%; width: 18px; height: 18px; --c: var(--paper-amber); clip-path: polygon(0 0, 100% 30%, 38% 100%); }
+.page-scraps b:nth-child(3) { right: 2.5%; top: 54%; width: 24px; height: 24px; --c: var(--paper-coral); clip-path: polygon(0 40%, 100% 0, 66% 100%); }
+.page-scraps b:nth-child(4) { left: 3%; top: 46%; width: 26px; height: 26px; --c: var(--paper-pink); }
+.page-scraps b:nth-child(5) { left: 6%; bottom: 7%; width: 20px; height: 20px; --c: var(--paper-sky); clip-path: polygon(20% 0, 100% 42%, 0 100%); }
+.page-scraps b { animation: none; }   /* they drift on the welcome screen; a page to work on stays still */
 
 /* ---------- the menu ---------- */
 :root[data-palette="midnight"] .sidebar {

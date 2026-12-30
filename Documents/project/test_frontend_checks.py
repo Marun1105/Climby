@@ -2136,3 +2136,15 @@ def test_the_default_theme_carries_the_opening_look_and_only_it():
     # one colour for the window, the browser bar and the first paint
     for text in (html, _read("manifest.json"), open(os.path.join(os.path.dirname(__file__), "desktop", "main.js"), encoding="utf-8").read()):
         assert "#0a0618" in text and "#0d1117" not in text
+
+
+def test_nothing_moves_for_ever_on_a_page_at_rest():
+    """The shimmer, the scraps and the bird kept the app painting 60 times a second."""
+    css = _read("style.css")
+    for rule in re.findall(r"([^{}]+)\{([^{}]*climby-ai-wave[^{}]*infinite[^{}]*)\}", css):
+        assert ":hover" in rule[0], f"always moving: {rule[0].strip()[-80:]}"
+    assert not re.search(r"climby-halo[^;}]*infinite", css)
+    assert "stage-float" not in _read("stage.css")
+    assert ".page-scraps b { animation: none; }" in _read("night.css")
+    welcome = _read("welcome.js")
+    assert "done = true; video.pause();" in welcome and "if (done) return;" in welcome

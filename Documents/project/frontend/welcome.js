@@ -41,6 +41,9 @@ const Welcome = (() => {
   function bird() {
     if (!$('welcomePanel').classList.contains('hidden')) play($('welcomeBird'));
   }
+  // One fold and back, then it rests. The clip opens on the folded sheet and the
+  // picture shows the open bird, so it starts, and stops, where the two match.
+  const OPEN_BIRD = 4;
   function play(art) {
     if (!art || art.querySelector('video') || (window.Intro && Intro.calm())) return;
     const video = document.createElement('video');
@@ -49,10 +52,18 @@ const Welcome = (() => {
     video.playsInline = true;
     video.preload = 'none';
     video.src = 'media/climby-unfold.webm';
+    let folded = false;
+    let done = false;
+    video.addEventListener('loadedmetadata', () => { video.currentTime = OPEN_BIRD; }, { once: true });
+    video.addEventListener('timeupdate', () => {
+      if (video.currentTime < OPEN_BIRD - 1) folded = true;
+      else if (folded && video.currentTime >= OPEN_BIRD) { done = true; video.pause(); }
+    });
     video.addEventListener('playing', () => art.classList.add('is-playing'), { once: true });
     art.appendChild(video);
     // plays only while it can be seen: not behind the sign-in card or the app
     new IntersectionObserver(([e]) => {
+      if (done) return;
       if (e.isIntersecting) video.play().catch(() => { /* the still bird stays */ });
       else video.pause();
     }).observe(art);
