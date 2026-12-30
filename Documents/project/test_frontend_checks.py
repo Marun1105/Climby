@@ -1816,7 +1816,8 @@ def test_a_report_never_carries_the_camera():
     """Help says no camera picture is saved or sent. The report's picture is of
     the window, which can have the camera view in it."""
     shot = _read("support.js").split("async function takeShot()", 1)[1].split("\n  function ", 1)[0]
-    assert "v.srcObject" in shot and shot.index("drawImage(") < shot.index("fillRect("), "blacked out before anyone sees it"
+    assert shot.index("cameraBoxes()") < shot.index(".capture()") < shot.rindex("cameraBoxes()"), "a session can end meanwhile"
+    assert shot.index("drawImage(") < shot.index("fillRect("), "blacked out before anyone sees it"
     main = open(os.path.join(os.path.dirname(FRONTEND), "desktop", "main.js"), encoding="utf-8").read()
     capture = main.split("'climby:capture'", 1)[1].split("ipcMain.handle(", 1)[0]
     assert "event.senderFrame !== mainWindow.webContents.mainFrame" in capture

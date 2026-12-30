@@ -69,6 +69,8 @@ const Support = (() => {
   const within = (ms, work) => Promise.race([work, new Promise(done => setTimeout(done, ms, null))]);
   const bridge = () => { const d = window.CLIMBY_DESKTOP; return d && typeof d.capture === 'function' ? d : null; };
 
+  const cameraBoxes = () => [...document.querySelectorAll('video')].filter(v => v.srcObject).map(v => v.getBoundingClientRect());
+
   // The page as it is before the window covers it. No picture is not an error:
   // the report works without one.
   async function takeShot() {
@@ -77,9 +79,11 @@ const Support = (() => {
       // Opened from Settings, the picture is of the page underneath. Opacity,
       // not display: the button that was pressed keeps the focus.
       settings.style.opacity = '0';
+      // Climby promises that nothing from the camera is ever sent. Measured
+      // before and after: a session can end while the picture is being taken.
+      const cameras = cameraBoxes();
       const url = await within(1500, (async () => { await frame(); await frame(); return bridge().capture(); })());
-      // Climby promises that nothing from the camera is ever sent.
-      const cameras = [...document.querySelectorAll('video')].filter(v => v.srcObject).map(v => v.getBoundingClientRect());
+      cameras.push(...cameraBoxes());
       settings.style.opacity = '';
       if (!url) return null;
       const img = new Image();
@@ -170,6 +174,7 @@ const Support = (() => {
   // A report that failed comes back. If another is being written by then, that
   // one stands, picture and all, and the words of both are kept.
   function putBack(old) {
+    if (hiding) setHiding(false);
     const now = read();
     write(now.note
       ? { ...now, note: `${old.note}\n\n${now.note}`.slice(0, $('reportNote').maxLength) }
