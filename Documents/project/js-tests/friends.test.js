@@ -48,3 +48,80 @@ test('no points for a guest, a parent or a teacher', async () => {
     assert.deepEqual(await counters({ total: 50, ...who }), ['hidden', 'hidden']);
   }
 });
+
+// Friends as signed in, with one friend, and the report form open on them.
+async function reporting({ answer = async () => ({ ok: true, json: async () => ({ id: 'r1' }) }), onSent } = {}) {
+  const page = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'frontend', 'index.html'), 'utf8');
+  const sends = [];
+  const toasts = [];
+  let user = { id: 'u1' };
+  const friend = { name: 'Alex', username: 'alex.k' };
+  const win = load('crew.js', {
+    t, CLIMBY_BACKEND: '',
+    Auth: { isLoggedIn: () => true, getUser: () => user, getToken: () => 'x' },
+    Nav: { currentView: () => 'crew' }, Toast: { show: s => toasts.push(s) },
+    ResizeObserver: class { observe() {} disconnect() {} },
+    HoldsFx: { sync() {} }, Messages: { follow() {}, about: () => null, isOpen: () => false, openChat() {}, close() {}, closeWith() {} },
+    Net: { fetch: async (url, o) => {
+      if (url !== '/crew/report') return { ok: true, json: async () => ({ me: friend, friends: [friend], incoming: [], outgoing: [] }) };
+      sends.push(JSON.parse(o.body));
+      return answer();
+    } },
+  });
+  win.document.body.innerHTML = page.match(/<main id="view-crew"[\s\S]*?<\/main>/)[0].replace('view hidden', 'view');
+  win.document.dispatchEvent(new win.Event('DOMContentLoaded'));
+  const Crew = win.get('Crew');
+  const $ = s => win.document.querySelector(s);
+  const tick = () => new Promise(resolve => setTimeout(resolve, 20));
+  await Crew.load();
+  await tick();
+  const start = () => Crew.ui.reportPerson(friend, 'messages', onSent);
+  start();
+  return { $, sends, toasts, tick, start, open: () => $('#crewCardWrap').classList.contains('is-open'),
+    write: text => { $('#crewReportNote').value = text; $('#crewReportNote').dispatchEvent(new win.Event('input')); },
+    send: async () => { $('#crewReport form').dispatchEvent(new win.Event('submit', { cancelable: true })); await tick(); },
+    signIn: id => { user = { id }; win.dispatchEvent(new win.Event('climby:auth-changed')); } };
+}
+
+test('reporting a person files nothing before Send, and then all of it at once', async () => {
+  const blocked = [];
+  const p = await reporting({ onSent: b => blocked.push(b) });
+  p.$('[data-reason="threats"]').click();
+  p.write('he will wait for me');
+  p.$('.crew-card-close').click();
+  assert.deepEqual([p.sends.length, blocked.length], [0, 0]);
+  p.start();
+  assert.equal(p.$('#crewReportNote').value, 'he will wait for me', 'closed by accident: the words are still there');
+  p.$('[data-report-block]').click();
+  await p.send();
+  const { username, reason, note, block, screen } = p.sends[0];
+  assert.deepEqual([username, reason, note, block, screen], ['alex.k', 'threats', 'he will wait for me', false, 'messages']);
+  assert.deepEqual(blocked, [false]);
+  assert.match(p.$('#crewCardTitle').textContent, /reportThanks/);
+  p.start();
+  assert.ok(p.$('[data-reason]') && !p.$('#crewReportNote'), 'the next report starts empty');
+});
+
+test('a reason is enough, and a report that fails keeps the words', async () => {
+  const p = await reporting({ answer: async () => ({ ok: false, status: 500, json: async () => ({}) }), onSent: () => assert.fail('not sent') });
+  p.$('[data-reason="mean"]').click();
+  await p.send();
+  assert.equal(p.sends[0].note, null);
+  p.write('kept');
+  await p.send();
+  assert.equal(p.$('#crewReportNote').value, 'kept');
+  assert.equal(p.$('[role="alert"]').textContent, 'crew.error');
+  assert.ok(!p.$('[type="submit"]').disabled);
+  const late = p.send(); p.$('.crew-card-close').click(); await late;
+  assert.deepEqual(p.toasts, ['crew.reportNotSent']);
+});
+
+test('what one student wrote about someone is gone for the next one', async () => {
+  const p = await reporting();
+  p.$('[data-reason="mean"]').click();
+  p.write('private');
+  p.signIn('u2');
+  assert.ok(!p.open());
+  p.start();
+  assert.ok(p.$('[data-reason]') && !p.$('#crewReportNote'));
+});

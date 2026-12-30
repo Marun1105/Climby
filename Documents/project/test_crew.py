@@ -309,7 +309,7 @@ def _reports(reporter_id):
 
 
 def test_one_tap_files_a_report_with_its_context_and_blocks(monkeypatch):
-    """GAP-01 / Design 2: no form. The tap files it, with what the child could
+    """How apps up to 1.2.0 do it: the tap files it, with what the child could
     see, how they were connected and what passed between them, and blocks."""
     mail = []
     monkeypatch.setenv("SUPPORT_INBOX", "inbox@example.com")
@@ -335,6 +335,32 @@ def test_one_tap_files_a_report_with_its_context_and_blocks(monkeypatch):
     assert client.patch(f"/crew/report/{row.id}", json={"reason": "mean"}, headers=ha).json()["reason"] == "mean"
     assert client.patch(f"/crew/report/{row.id}", json={"reason": "mean"}, headers=hb).status_code == 404
     assert client.patch(f"/crew/report/{row.id}", json={"reason": "rude"}, headers=ha).status_code == 422
+
+
+def test_the_form_sends_the_reason_and_the_words_at_once(monkeypatch):
+    mail = []
+    monkeypatch.setenv("SUPPORT_INBOX", "inbox@example.com")
+    monkeypatch.setattr(email_service, "send_email", lambda to, s, h, t="": to == "inbox@example.com" and mail.append(t))
+    ida, ha = _login("crew-rg@example.com")
+    _, hb = _login("crew-rh@example.com")
+    _setup(ha, "rep_g"); _setup(hb, "rep_h")
+    body = {"username": "rep_h", "block": False, "reason": "threats", "note": "  He said he will wait for me  "}
+    assert client.post("/crew/report", json=body, headers=ha).json()["blocked"] is False
+    assert "Reason: Threats" in mail[0] and "He said he will wait for me" in mail[0] and "second email" not in mail[0]
+
+    # the same again: nothing new to email; then new words the same day
+    client.post("/crew/report", json=body, headers=ha)
+    assert len(mail) == 1
+    client.post("/crew/report", json={**body, "reason": "mean", "note": "And again today"}, headers=ha)
+    [row] = _reports(ida)
+    assert (row.reason, row.note, row.taps) == ("mean", "He said he will wait for me\n\nAnd again today", 3)
+    assert len(mail) == 2 and "And again today" in mail[1] and "Reason: Mean or bullying" in mail[1]
+
+    [mine] = client.get("/account/export", headers=ha).json()["friends"]["reports_made"]
+    assert mine["note"] == row.note
+    assert "And again" not in client.get("/account/export", headers=hb).text
+    for bad in ({"reason": "rude"}, {"note": "x" * (crew.MAX_REPORT_NOTE + 1)}):
+        assert client.post("/crew/report", json={**body, **bad}, headers=ha).status_code == 422
 
 
 def test_a_second_tap_the_same_day_counts_on_the_same_report():

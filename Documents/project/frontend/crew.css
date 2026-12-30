@@ -216,12 +216,12 @@
 
 /* Report (GAP-01): the sheet after the tap. */
 .crew-report-mark { width: 52px; height: 52px; margin-bottom: 14px; border-radius: 50%; display: grid; place-items: center; background: var(--success-soft); color: var(--success); font: 700 24px var(--font-heading); }
-.crew-report-q { margin: 20px 0 8px; font: 700 15px var(--font-heading); }
-.crew-report-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
-.crew-report-chip { min-height: 46px; padding: 6px 14px; border-radius: 12px; border: 1.5px solid var(--border); background: transparent; color: var(--text); font: 600 14px/1.2 var(--font-body); }
-.crew-report-chip:hover { border-color: var(--text-dim); }
-.crew-report-chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-fg); }
-.crew-report-chip[aria-pressed="true"]::before { content: "✓ "; }
+.crew-report .crew-name { padding-right: 44px; }
+.crew-report .crew-name:focus { outline: none; }
+.crew-report .report-kinds { margin: 18px -24px -22px; }
+.crew-report .report-fields { margin-top: 14px; }
+.crew-report-head { display: flex; align-items: center; gap: 6px; min-height: 40px; margin: -8px 0 0 -12px; }
+.crew-report .crew-report-block { margin-top: 10px; }
 .crew-report-safe { margin: 12px 0 0; font: 500 14px/1.5 var(--font-body); color: var(--text-dim); }
 
 /* -- the parent's switch, on a child's card in Family --------------------- */

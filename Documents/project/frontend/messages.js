@@ -374,7 +374,7 @@ const Messages = (() => {
       listening.go();
       return r;
     });
-    menu.appendChild(button('msg-link is-danger', t('crew.report'), b => report(p, b)));
+    menu.appendChild(button('msg-link is-danger', t('crew.report'), () => report(p)));
     add(t('crew.block'), t('crew.blockSure', { name: p.name }), async () => {
       const r = await Crew.ui.api('/crew/block', { method: 'POST', body: JSON.stringify({ username: p.username }) });
       if (r.ok) { closeWith(p.username); Crew.load(); }
@@ -388,14 +388,9 @@ const Messages = (() => {
     outbox.set(username, waiting(username).filter(m => m.state === 'sending'));
     helped.delete(username);
   }
-  // The report takes the last messages with it, and closes the chat: whoever is
-  // reported is blocked as well, unless that is switched off on the next card.
-  async function report(p, b) {
-    const mine = view;
-    await Crew.ui.reportPerson(p, 'messages', b);
-    if (!b.disabled) { mine.said = t('crew.error'); drawStatus(); return; }
-    if (view === mine) close({ focusBack: false });       // the thank-you card has the focus now
-  }
+  // The form opens over the chat. The chat closes only once the report is sent
+  // and the friend is blocked with it.
+  const report = p => Crew.ui.reportPerson(p, 'messages', blocked => { if (blocked) closeWith(p.username); });
 
   function drawStatus() {
     const line = $('messagesStatus');
@@ -496,7 +491,7 @@ const Messages = (() => {
         const press = askTwice(b, t('msg.deleteSure'), () => remove(m, b));
         line.appendChild(b);
       } else {
-        line.appendChild(iconButton('msg-act', 'flag', t('crew.report'), b => report(view.friend, b)));
+        line.appendChild(iconButton('msg-act', 'flag', t('crew.report'), () => report(view.friend)));
       }
     }
     li.appendChild(line);

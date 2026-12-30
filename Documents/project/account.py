@@ -324,7 +324,7 @@ def _friends_export(db: Session, user: User) -> dict:
         "blocked": names(b.blocked_id for b in db.query(Block).filter(Block.blocker_id == user.id)),
         "points": [{"amount": e.amount, "for": e.reason, "at": _iso(e.created_at)} for e in entries],
         # Reports you made. Reports about you are not listed: they would say who made them.
-        "reports_made": [{"about": n, "reason": r.reason, "at": _iso(r.created_at)}
+        "reports_made": [{"about": n, "reason": r.reason, "note": r.note, "at": _iso(r.created_at)}
                          for r, n in db.query(UserReport, User.display_name)
                          .join(User, User.id == UserReport.reported_id)
                          .filter(UserReport.reporter_id == user.id).order_by(UserReport.created_at)],

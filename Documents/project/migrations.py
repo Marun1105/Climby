@@ -730,6 +730,8 @@ def run() -> list:
             if _tolerantly(f"problem_reports.{column}",
                            lambda c=column, d=ddl: _add_nullable_column("problem_reports", c, d)):
                 applied.append(f"problem_reports.{column}")
+        if _tolerantly("user_reports.note", lambda: _add_nullable_column("user_reports", "note", "VARCHAR")):
+            applied.append("user_reports.note")
         # Подреждане на заварените имейли към смъкнатия вид, с който работи auth.py.
         normalized = _tolerantly("users.email:lower", _normalize_existing_emails)
         if normalized:

@@ -520,12 +520,13 @@ class Block(Base):
 
 
 class UserReport(Base):
-    """A one-tap report about someone in Friends (GAP-01, solutions Design 2).
+    """A report about someone in Friends (GAP-01).
 
-    The tap files it with everything attached: what the reporter could see of
-    the other person at that moment, how they were connected, and the recent
-    requests and cheers between them. The reason is optional and comes after.
-    Taps about the same person within a day count on the same report."""
+    Everything that helps is attached: what the reporter could see of the other
+    person at that moment, how they were connected, the end of their chat, and
+    the recent requests and cheers between them. Reports about the same person
+    within a day count on the same row. Apps up to 1.2.0 file it with one tap,
+    without words and with the reason, if any, afterwards."""
     __tablename__ = "user_reports"
     __table_args__ = (Index("ix_user_reports_pair_created", "reporter_id", "reported_id", "created_at"),)
 
@@ -536,7 +537,8 @@ class UserReport(Base):
     relation = Column(String(20), nullable=False)      # friend, request_in, request_out, stranger
     snapshot = Column(String, nullable=False)          # JSON: name, username, grade, photo if it was visible
     interactions = Column(String, nullable=False)      # JSON: the last 10 requests and cheers between them
-    reason = Column(String(20), nullable=True)         # mean, personal, pretending, other
+    reason = Column(String(20), nullable=True)         # one of crew.REASON_NAMES
+    note = Column(String, nullable=True)               # what the reporter wrote
     app_version = Column(String(40), nullable=True)
     taps = Column(Integer, nullable=False, default=1)
     status = Column(String(20), nullable=False, default="new")

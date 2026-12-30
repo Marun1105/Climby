@@ -6155,17 +6155,17 @@ html[data-reading="easy"] .chat-msg p { max-width: 58ch; }
 .report-card.is-hiding #reportHideDone { flex: none; width: auto; min-width: 140px; margin-left: auto; }
 .report-missing { margin: 8px 0 0; font: 600 14px/1.4 var(--font-body); color: var(--danger); }
 .report-missing.hidden { display: none; }
-.report-card textarea {
+:is(.report-card, .crew-report) textarea {
   box-sizing: border-box; display: block; width: 100%; min-height: 76px; padding: 12px 14px; resize: vertical;
   border: 1px solid var(--border); border-radius: 12px; background: var(--bg-sunken); color: var(--text); font: 400 16px/1.5 var(--font-body);
 }
 #reportNote { min-height: 104px; }
-.report-card textarea[aria-invalid="true"] { border-color: var(--danger); }
-.report-card textarea::placeholder { color: var(--text-faint); }
-.report-card textarea:focus-visible { outline: 2px solid var(--accent-fg); outline-offset: 1px; }
+:is(.report-card, .crew-report) textarea[aria-invalid="true"] { border-color: var(--danger); }
+:is(.report-card, .crew-report) textarea::placeholder { color: var(--text-faint); }
+:is(.report-card, .crew-report) textarea:focus-visible { outline: 2px solid var(--accent-fg); outline-offset: 1px; }
 .report-with { margin: 12px 0 18px; font: 400 13.5px/1.5 var(--font-body); color: var(--text-dim); }
-.report-card :is(.btn-primary, .btn-secondary) { width: 100%; min-height: 48px; font-size: 16px; }
-.report-card .is-error { margin: 0 0 14px; }
+:is(.report-card, .crew-report) :is(.btn-primary, .btn-secondary) { width: 100%; min-height: 48px; font-size: 16px; }
+:is(.report-card, .crew-report) .is-error { margin: 0 0 14px; }
 .report-thanks { margin: 0 0 20px; font: 400 16px/1.55 var(--font-body); }
 .report-thanks:focus { outline: none; }
 .report-this {

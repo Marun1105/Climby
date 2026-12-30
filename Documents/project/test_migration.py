@@ -641,3 +641,17 @@ def test_old_problem_reports_survive_the_full_form(old_engine):
     assert not added & set(migrations.run()), "a second run changes nothing"
     with old_engine.begin() as conn:
         conn.execute(text("DROP TABLE problem_reports"))
+
+
+def test_old_reports_about_people_get_room_for_words(old_engine):
+    _make_old_schema(old_engine)
+    with old_engine.begin() as conn:
+        conn.execute(text("CREATE TABLE user_reports (id VARCHAR PRIMARY KEY, reporter_id VARCHAR, reported_id VARCHAR, "
+                          "reason VARCHAR(20), created_at DATETIME)"))
+        conn.execute(text("INSERT INTO user_reports (id, reason) VALUES ('r1', 'mean')"))
+    assert "user_reports.note" in migrations.run()
+    with old_engine.begin() as conn:
+        assert tuple(conn.execute(text("SELECT reason, note FROM user_reports")).one()) == ("mean", None)
+    assert "user_reports.note" not in migrations.run()
+    with old_engine.begin() as conn:
+        conn.execute(text("DROP TABLE user_reports"))

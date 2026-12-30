@@ -168,7 +168,7 @@ const Crew = (() => {
     host.querySelectorAll('[data-decline]').forEach(b => b.addEventListener('click', () => answer('decline', b.dataset.decline, b, host)));
     host.querySelectorAll('[data-report]').forEach(b => b.addEventListener('click', () => {
       const p = data.incoming.find(x => x.username === b.dataset.report);
-      if (p) reportPerson(p, 'crew-request', b, host);
+      if (p) reportPerson(p, 'crew-request');
     }));
   }
 
@@ -289,12 +289,13 @@ const Crew = (() => {
     // takes the focus with it, and Escape must still close the card.
     document.addEventListener('keydown', e => {
       if (document.querySelector('.report-panel:not(.hidden)')) return;   // on top of the card, and closes first
-      if (e.key === 'Escape' && $('crewCardWrap').classList.contains('is-open')) { e.stopPropagation(); closeCard(); }
+      if (e.key === 'Escape' && $('crewCardWrap').classList.contains('is-open')) { e.stopImmediatePropagation(); closeCard(); }
     }, true);
   }
 
   function openCard(html, focusSel) {
-    cameFrom = document.activeElement;
+    // From one card to the next, the way back is still to where the first began.
+    if (!$('crewCardWrap').classList.contains('is-open')) cameFrom = document.activeElement;
     const card = $('crewCard');
     card.innerHTML = `<button class="crew-card-close" type="button" aria-label="${esc(t('crew.close'))}">${CLOSE}</button>` + html;
     card.querySelector('.crew-card-close').addEventListener('click', closeCard);
@@ -361,7 +362,7 @@ const Crew = (() => {
       });
     });
     const reportBtn = card.querySelector('[data-act="report"]');
-    reportBtn.addEventListener('click', () => reportPerson(p, 'crew-card', reportBtn, card));
+    reportBtn.addEventListener('click', () => reportPerson(p, 'crew-card'));
   }
 
   function personRow(p, action, after = '') {
@@ -464,72 +465,114 @@ const Crew = (() => {
   }
 
   // ---------------------------------------------------------------- reporting
-  // One tap files it (GAP-01, solutions Design 2): no form, and the block is
-  // already on. The sheet that follows thanks first, then asks — optionally —
-  // what happened. Closing it at any point is fine: the report exists.
+  // First a tap on what it is about, then a few words if they want, whether to
+  // block as well, and Send. Nothing is filed and nobody is blocked before that.
   const FLAG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4.5h12l-2.5 4 2.5 4H5"/></svg>';
-  const REASONS = [['mean', 'crew.reasonMean'], ['personal', 'crew.reasonPersonal'],
-                   ['pretending', 'crew.reasonPretending'], ['other', 'crew.reasonOther']];
+  const REASONS = [
+    ['mean', 'crew.reasonMean', '<path d="M4 5.5h16v11H11l-4.5 3.5v-3.5H4z"/><path d="m10 9 4 4M14 9l-4 4"/>'],
+    ['threats', 'crew.reasonThreats', '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.2v.1"/>'],
+    ['sexual', 'crew.reasonSexual', '<circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/>'],
+    ['personal', 'crew.reasonPersonal', '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><circle cx="9" cy="11" r="1.9"/><path d="M6 15.5c.6-1.5 1.7-2 3-2s2.4.5 3 2M14.5 10h3M14.5 13.5h3"/>'],
+    ['pretending', 'crew.reasonPretending', '<circle cx="12" cy="8.5" r="3.8"/><path stroke-dasharray="2.6 2.6" d="M4.5 20c1.2-3.8 4-5.5 7.5-5.5s6.3 1.7 7.5 5.5"/>'],
+    ['other', 'crew.reasonOther', '<path stroke-width="2.6" d="M6 12h.01M12 12h.01M18 12h.01"/>'],
+  ];
+  const line = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 
-  async function reportPerson(p, screen, btn, card) {
+  // One unsent report per person: closing the card by accident, or a send that
+  // fails, loses nothing. `reporting` is the one on the card now.
+  const unsent = new Map();
+  let reporting = null;
+  const reportOpen = r => reporting === r && !!$('crewReport') && $('crewCardWrap').classList.contains('is-open');
+
+  // `onSent(blocked)` runs once it has reached the server.
+  function reportPerson(p, screen, onSent) {
     if (mode !== 'live') return;
-    if (btn) btn.disabled = true;
-    const version = window.Support ? await Support.version() : 'web';
-    const r = await api('/crew/report', {
-      method: 'POST',
-      body: JSON.stringify({ username: p.username, screen, app_version: version, block: true }),
-    });
-    if (!r.ok) {
-      if (btn) btn.disabled = false;
-      if (card) say(card, detail(r));
-      return;
-    }
-    load();
-    reportSheet(p, r.data.id);
+    const r = unsent.get(p.username) || { p, step: 1, reason: '', note: '', block: true, error: '', sending: false };
+    Object.assign(r, { screen, onSent });
+    unsent.set(p.username, r);
+    reporting = r;
+    openCard('<div id="crewReport" class="crew-report"></div>', '#crewCardTitle');
+    drawReport(r);
   }
 
-  function reportSheet(p, id) {
-    const card = openCard(`
-      <div class="crew-report-mark" aria-hidden="true">✓</div>
-      <h2 id="crewCardTitle" class="crew-name" tabindex="-1">${esc(t('crew.reportThanks'))}</h2>
-      <p class="crew-card-sub">${esc(t('crew.reportSub', { name: p.name }))}</p>
-      <p class="crew-report-q" id="crewReportQ">${esc(t('crew.reportWhat'))}</p>
-      <div class="crew-report-chips" role="group" aria-labelledby="crewReportQ">
-        ${REASONS.map(([v, k]) => `<button type="button" class="crew-report-chip" data-reason="${v}" aria-pressed="false">${esc(t(k))}</button>`).join('')}
-      </div>
-      <label class="crew-share-row crew-report-block"><input type="checkbox" role="switch" data-report-block checked><span>${esc(t('crew.reportBlock', { name: p.name }))}</span></label>
-      <p class="crew-report-safe">${esc(t('crew.reportSafe'))}</p>
-      <div class="crew-actions"><button class="btn-primary" type="button" data-act="done">${esc(t('crew.reportDone'))}</button></div>
-      <p class="crew-card-msg" role="status"></p>`, '#crewCardTitle');
-    card.querySelector('[data-act="done"]').addEventListener('click', closeCard);
+  function drawReport(r) {
+    const host = $('crewReport');
+    const name = { name: r.p.name };
+    const safe = `<p class="crew-report-safe">${esc(t('crew.reportSafe'))}</p>`;
+    const go = (step, focus) => { r.step = step; r.error = ''; drawReport(r); host.querySelector(focus).focus(); };
+    if (r.step === 1) {
+      host.innerHTML = `<h2 id="crewCardTitle" class="crew-name" tabindex="-1">${esc(t('crew.reportAria', name))}</h2>
+        <p class="crew-card-sub">${esc(t('crew.reportAbout'))}</p>
+        <ul class="report-kinds">${REASONS.map(([v, k, d]) => `<li><button type="button" class="report-kind" data-reason="${v}">${line(d)}<span>${esc(t(k))}</span>${line('<path d="m9.5 6 6 6-6 6"/>')}</button></li>`).join('')}</ul>`;
+      host.querySelectorAll('[data-reason]').forEach(b => b.addEventListener('click', () => { r.reason = b.dataset.reason; go(2, '#crewReportNote'); }));
+      return;
+    }
+    if (r.step === 3) {
+      host.innerHTML = `<div class="crew-report-mark" aria-hidden="true">✓</div>
+        <h2 id="crewCardTitle" class="crew-name" tabindex="-1">${esc(t('crew.reportThanks'))}</h2>
+        <p class="crew-card-sub">${esc(t('crew.reportSub', name))}</p>${safe}
+        <div class="crew-actions"><button class="btn-primary" type="button" data-act="done">${esc(t('crew.reportDone'))}</button></div>`;
+      host.querySelector('[data-act="done"]').addEventListener('click', closeCard);
+      host.querySelector('#crewCardTitle').focus();
+      return;
+    }
+    host.innerHTML = `<form novalidate autocomplete="off">
+      <div class="crew-report-head"><button class="report-icon" type="button" data-act="back" aria-label="${esc(t('help.back'))}">${line('<path d="m14.5 6-6 6 6 6"/>')}</button>
+        <h2 id="crewCardTitle" class="crew-name" tabindex="-1">${esc(t(REASONS.find(([v]) => v === r.reason)[1]))}</h2></div>
+      <fieldset class="report-fields"${r.sending ? ' disabled' : ''}>
+        <label class="report-label" for="crewReportNote">${esc(t('crew.reportWhat'))}</label>
+        <textarea id="crewReportNote" rows="4" maxlength="1000" placeholder="${esc(t('crew.reportPlaceholder'))}"></textarea>
+        <label class="crew-share-row crew-report-block"><input type="checkbox" role="switch" data-report-block${r.block ? ' checked' : ''}><span>${esc(t('crew.reportBlock', name))}</span></label>
+      </fieldset>
+      <p class="report-with">${esc(t('crew.reportWith', name))}</p>
+      <p class="settings-note is-error${r.error ? '' : ' hidden'}" role="alert">${esc(r.error)}</p>
+      <button class="btn-primary" type="submit"${r.sending ? ' disabled' : ''}>${esc(t(r.sending ? 'help.reportSending' : 'crew.reportSend'))}</button>
+      ${safe}</form>`;
+    const note = $('crewReportNote');
+    const back = host.querySelector('[data-act="back"]');
+    note.value = r.note;
+    note.addEventListener('input', () => { r.note = note.value; });
+    host.querySelector('[data-report-block]').addEventListener('change', e => { r.block = e.target.checked; });
+    back.disabled = r.sending;
+    back.addEventListener('click', () => go(1, `[data-reason="${r.reason}"]`));
+    host.querySelector('form').addEventListener('submit', e => { e.preventDefault(); sendReport(r); });
+  }
 
-    const chips = [...card.querySelectorAll('[data-reason]')];
-    chips.forEach(chip => chip.addEventListener('click', async () => {
-      const on = chip.getAttribute('aria-pressed') !== 'true';
-      const before = chips.map(c => c.getAttribute('aria-pressed'));
-      chips.forEach(c => c.setAttribute('aria-pressed', String(on && c === chip)));
-      if (!id) return;
-      const r = await api('/crew/report/' + encodeURIComponent(id), {
-        method: 'PATCH', body: JSON.stringify({ reason: on ? chip.dataset.reason : null }),
-      });
-      if (!r.ok) {
-        chips.forEach((c, i) => c.setAttribute('aria-pressed', before[i]));
-        say(card, detail(r));
-        return;
-      }
-      say(card, '');
-    }));
-
-    const blockBox = card.querySelector('[data-report-block]');
-    blockBox.addEventListener('change', async () => {
-      blockBox.disabled = true;
-      const r = await api(blockBox.checked ? '/crew/block' : '/crew/unblock', {
-        method: 'POST', body: JSON.stringify({ username: p.username }),
-      });
-      blockBox.disabled = false;
-      if (!r.ok) { blockBox.checked = !blockBox.checked; say(card, detail(r)); return; }
-      load();
+  async function sendReport(r) {
+    if (r.sending) return;
+    r.sending = true;
+    r.error = '';
+    drawReport(r);
+    const version = window.Support ? await Support.version() : 'web';
+    const res = await api('/crew/report', {
+      method: 'POST',
+      body: JSON.stringify({ username: r.p.username, screen: r.screen, app_version: version, block: r.block, reason: r.reason, note: r.note.trim() || null }),
     });
+    r.sending = false;
+    if (unsent.get(r.p.username) !== r) return;      // somebody else is signed in now
+    if (!res.ok) {
+      r.error = detail(res);
+      if (reportOpen(r)) { drawReport(r); $('crewReport').querySelector('[type="submit"]').focus(); }
+      else if (window.Toast) Toast.show(t('crew.reportNotSent'));
+      return;
+    }
+    unsent.delete(r.p.username);
+    r.step = 3;
+    if (r.onSent) r.onSent(r.block);
+    if (reportOpen(r)) drawReport(r);
+    load();
+  }
+
+  // Unsent words belong to whoever wrote them.
+  let reporter = '';
+  function forgetReports() {
+    const u = window.Auth && Auth.getUser && Auth.getUser();
+    const id = u ? String(u.id) : '';
+    if (id === reporter) return;
+    reporter = id;
+    unsent.clear();
+    if (reporting && reportOpen(reporting)) closeCard();
+    reporting = null;
   }
 
   function say(card, text) {
@@ -805,7 +848,8 @@ const Crew = (() => {
       else closeCard();
     });
     window.addEventListener('climby:lang-changed', () => { if (visible()) shown(); });
-    window.addEventListener('climby:auth-changed', () => { photoShared = null; if (visible()) shown(); });
+    forgetReports();
+    window.addEventListener('climby:auth-changed', () => { forgetReports(); photoShared = null; if (visible()) shown(); });
     window.addEventListener('climby:photo-changed', () => {
       uploadPhoto().then(() => { if (visible()) shown(); });
     });

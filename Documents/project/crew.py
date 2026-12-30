@@ -672,10 +672,12 @@ def unblock(body: UsernameIn, request: Request,
 # their data download.
 
 REPORT_MERGE = timedelta(days=1)
-REPORT_REASONS = ("mean", "personal", "pretending", "other")
-# the same, as the emails to the developer say them
-REASON_NAMES = {"mean": "Being mean", "personal": "Personal info", "pretending": "Pretending to be someone",
+MAX_REPORT_NOTE = 1000
+# What the form offers, and how the emails to the developer say it.
+REASON_NAMES = {"mean": "Mean or bullying", "threats": "Threats", "sexual": "Something sexual",
+                "personal": "Asks for or shares personal info", "pretending": "Pretends to be someone else",
                 "other": "Something else"}
+Reason = Literal["mean", "threats", "sexual", "personal", "pretending", "other"]
 RELATIONS = {"friend": "friends", "request_in": "a waiting request from the reported person",
              "request_out": "a waiting request to the reported person", "stranger": "not connected"}
 
@@ -685,10 +687,13 @@ class ReportIn(BaseModel):
     screen: str = Field(default="friends", max_length=40, pattern=r"^[\w-]+$")
     app_version: Optional[str] = Field(default=None, max_length=40, pattern=r"^[\w .,:/()+-]*$")
     block: bool = True
+    # apps up to 1.2.0 send neither
+    reason: Optional[Reason] = None
+    note: Optional[str] = Field(default=None, max_length=MAX_REPORT_NOTE)
 
 
 class ReportReasonIn(BaseModel):
-    reason: Optional[Literal["mean", "personal", "pretending", "other"]] = None
+    reason: Optional[Reason] = None
 
 
 def _relation(db: Session, me: str, other: str) -> str:
@@ -753,13 +758,14 @@ def report(body: ReportIn, request: Request, background: BackgroundTasks,
     if other is None or other.id == user.id or db.get(SocialProfile, other.id) is None:
         return {"status": "ok", "id": None, "blocked": False}
 
+    note = (body.note or "").strip() or None
     since = _now() - REPORT_MERGE
     existing = (db.query(UserReport)
                 .filter(UserReport.reporter_id == user.id, UserReport.reported_id == other.id,
                         UserReport.created_at >= since)
                 .order_by(UserReport.created_at.desc()).first())
     # The report takes the end of their chat with it: messages can be deleted by
-    # either of them, and a second tap on the same day adds what came since.
+    # either of them, and a second report on the same day adds what came since.
     messages = _reported_messages(db, user.id, other.id)
     if existing is not None:
         existing.taps = (existing.taps or 1) + 1
@@ -769,26 +775,35 @@ def report(body: ReportIn, request: Request, background: BackgroundTasks,
         messages = [m for m in messages if m not in kept]
         if messages:
             existing.snapshot = json.dumps({**snapshot, "messages": kept + messages}, ensure_ascii=False)
-        row, new = existing, False
+        fresh = bool(messages or (note and note not in (existing.note or ""))
+                     or (body.reason and body.reason != existing.reason))
+        if note and note not in (existing.note or ""):
+            existing.note = f"{existing.note}\n\n{note}" if existing.note else note
+        existing.reason = body.reason or existing.reason
+        row = existing
     else:
         relation = _relation(db, user.id, other.id)
         row = UserReport(reporter_id=user.id, reported_id=other.id, screen=body.screen, relation=relation,
                          snapshot=json.dumps({**_snapshot(db, other, relation), "messages": messages},
                                              ensure_ascii=False),
                          interactions=json.dumps(_interactions(db, user.id, other.id)),
-                         app_version=body.app_version)
+                         reason=body.reason, note=note, app_version=body.app_version)
         db.add(row)
-        new = True
+        fresh = True
     if body.block:
         _apply_block(db, user, other)
     _commit(db)
-    if new or messages:
+    if fresh:
         by = {"reporter": f"@{user.username or '-'}", "them": f"@{other.username}"}
         background.add_task(
             support._notify, row.id, "Climby: someone was reported in Friends",
             title=f"@{other.username} was reported",
-            intro="Someone reported them in Friends. If they also say why, it comes in a second email.",
-            facts=[("Reported", f"@{other.username} ({other.display_name})"), ("Account", other.id),
+            intro="Someone reported them in Friends"
+                  + (" and wrote:" if note else "." if body.reason
+                     else ". If they also say why, it comes in a second email."),
+            note=note or "",
+            facts=[*([("Reason", REASON_NAMES[body.reason])] if body.reason else []),
+                   ("Reported", f"@{other.username} ({other.display_name})"), ("Account", other.id),
                    ("Reported by", by["reporter"]), ("Account", user.id),
                    ("Connection", RELATIONS.get(row.relation, row.relation)),
                    ("From", support.screen_name(row.screen)),

@@ -5,6 +5,8 @@
 # Пускане:  python -m pytest test_frontend_checks.py -q
 import os
 import re
+
+import crew
 from pathlib import Path
 
 import pytest
@@ -1849,16 +1851,15 @@ def test_blocked_people_are_listed_with_unblock_and_undo():
     assert "climby:settings-opened', refreshBlocked" in js
 
 
-def test_reporting_someone_in_friends_is_one_tap_then_optional():
-    """GAP-01 / Design 2: Report sits on friend cards and on requests; the tap
-    files it with the block on, and the sheet only thanks and asks."""
+def test_reporting_someone_in_friends_sends_nothing_before_send():
+    """GAP-01: Report sits on friend cards, on requests and in the chat. It opens
+    a form; only Send files it, with the block on unless it is switched off."""
     js = _read("crew.js")
     assert 'data-act="report"' in js and 'data-report="${esc(p.username)}"' in js
-    body = js.split("async function reportPerson(", 1)[1].split("\n  function ", 1)[0]
-    assert "api('/crew/report'" in body and "block: true" in body and "reportSheet(p, r.data.id)" in body
-    sheet = js.split("function reportSheet(", 1)[1].split("\n  function ", 1)[0]
-    assert 'aria-pressed="false"' in sheet and 'role="switch" data-report-block checked' in sheet
-    assert "'/crew/unblock'" in sheet
+    opening = js.split("function reportPerson(", 1)[1].split("\n  function ", 1)[0]
+    assert "api(" not in opening and "block: true" in opening
+    assert js.count("api('/crew/report'") == 1
+    assert re.findall(r"^    \['(\w+)', 'crew\.reason", js, re.M) == list(crew.REASON_NAMES)
     assert "cameFrom !== document.body && cameFrom.isConnected" in js, "focus never drops to the page"
     css = _read("crew.css")
     close = css.split(".crew-card-close {", 1)[1].split("}", 1)[0]
