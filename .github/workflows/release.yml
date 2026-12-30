@@ -133,6 +133,35 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # A test build has a Linux copy as well. A real release gets its own from
+  # linux-release.yml, built from the tag.
+  linux-test:
+    if: ${{ !inputs.publish }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: Documents/project/desktop
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Documents/project/desktop/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npx electron-builder --linux --publish never
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: climby-linux-${{ inputs.version }}
+          path: Documents/project/desktop/dist/*.AppImage
+          if-no-files-found: error
+          retention-days: 7
+
   # Holds the write token, and runs only GitHub's own tools: no checkout, no
   # npm. It checks the files against the build's checksums first.
   publish:

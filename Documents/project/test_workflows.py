@@ -227,3 +227,10 @@ def test_the_linux_build_follows_a_release_made_by_the_workflow():
     _, on = _triggers("linux-release.yml")
     assert on["workflow_call"]["inputs"]["tag"]["required"] is True
     assert linux["with"]["tag"] == "v${{ inputs.version }}"
+
+
+def test_a_test_build_has_a_linux_copy_that_cannot_publish():
+    flow, _ = _triggers("release.yml")
+    job = flow["jobs"]["linux-test"]
+    assert job["if"] == "${{ !inputs.publish }}" and job["permissions"] == {"contents": "read"}
+    assert any("--linux --publish never" in s.get("run", "") for s in job["steps"])
