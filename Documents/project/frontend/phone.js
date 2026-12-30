@@ -32,6 +32,11 @@ const Phone = (() => {
     return !!(window.Auth && Auth.isLoggedIn());
   }
 
+  // Not in init: the scanner empties itself on the same event, and an empty
+  // scanner asks for the next photo waiting here. Listeners on window run in the
+  // order they were added, so this one has to be there before the scanner's.
+  window.addEventListener('climby:account-left', () => { queue = []; renderQueue(); });
+
   function userId() { const u = loggedIn() && Auth.getUser(); return u ? String(u.id) : ''; }
 
   // Кой раздел се вижда точно сега. Четем го от страницата, вместо да чакаме
@@ -309,7 +314,6 @@ const Phone = (() => {
       }
     });
 
-    window.addEventListener('climby:account-left', () => { queue = []; renderQueue(); });
     window.addEventListener('climby:auth-changed', () => {
       if (pairing) cancelPairing();
       refreshDevices().then(syncPolling);

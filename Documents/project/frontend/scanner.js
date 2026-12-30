@@ -428,6 +428,8 @@ const Scanner = (() => {
   // и да е дошла: избран файл, или кадър, пратен от телефона (виж phone.js).
   // Нарочно е една функция, а не две почти еднакви: правилата за изрязване и
   // филтрите трябва да важат и за трите пътя, а два екземпляра се разминават тихо.
+  let arriving = 0;       // raised by forget()
+
   function loadIntoAdjust(dataUrl) {
     cameFrom = 'entryStage';
     needCv();
@@ -436,7 +438,9 @@ const Scanner = (() => {
     // the crop screen, light and all.
     stop();
     const img = new Image();
+    const mine = arriving;
     img.onload = () => {
+      if (mine !== arriving) return;       // its student left while it was loading
       const cap = $('capture');
       cap.width = img.naturalWidth;
       cap.height = img.naturalHeight;
@@ -900,6 +904,7 @@ const Scanner = (() => {
 
   // Another student is next: their page must not start with this one's photos.
   function forget() {
+    arriving++;
     stop();
     if (warpedMat) { warpedMat.delete(); warpedMat = null; }
     rawCropCanvas = null;

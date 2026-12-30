@@ -197,13 +197,15 @@ def _live_request(db: Session, secret: str) -> PairRequest:
 
 
 @router.get("/pair/{secret}/info", response_model=PairInfoOut)
-def pairing_info(secret: str, db: Session = Depends(get_db)):
+def pairing_info(secret: str, authorization: str = Header(default=""), db: Session = Depends(get_db)):
     """Телефонът пита към кой профил го канят, преди човекът да потвърди."""
     pair = _live_request(db, secret)
     owner = db.get(User, pair.user_id)
     if not owner:
         raise HTTPException(400, BAD_PAIR_CODE)
-    return PairInfoOut(display_name=owner.display_name, confirm_code=pair.confirm_code)
+    now = _linked_device(db, authorization)
+    return PairInfoOut(display_name=owner.display_name, confirm_code=pair.confirm_code,
+                       linked_already=now is not None and now.user_id == owner.id)
 
 
 @router.post("/pair/{secret}/claim", response_model=PairClaimOut)

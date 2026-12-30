@@ -417,6 +417,7 @@ class PairInfoOut(BaseModel):
     """Каквото телефонът показва, преди човекът да потвърди."""
     display_name: str
     confirm_code: str
+    linked_already: bool = False      # this phone already sends to the same account
 
 
 class PairClaimRequest(BaseModel):

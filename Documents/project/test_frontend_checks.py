@@ -1142,6 +1142,15 @@ def test_the_offer_is_a_suggestion_until_it_is_pressed():
     assert "Checklist.addTask(" in accept, "pressing the button is what adds it"
 
 
+def test_waiting_phone_photos_go_before_the_scanner_asks_for_the_next():
+    """Both listen for account-left on window, and listeners there run in the
+    order they were added: phone.js adds its own while loading, scanner.js later."""
+    phone = _read("phone.js")
+    assert phone.index("'climby:account-left'") < phone.index("function init(")
+    scanner = _read("scanner.js")
+    assert scanner.index("'climby:account-left'") > scanner.index("function init(")
+
+
 def test_adding_from_the_chat_can_be_undone():
     js = _read("suggest.js")
     assert "Checklist.removeTask(added.id)" in js, "by id: two tasks can have the same words"

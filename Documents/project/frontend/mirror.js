@@ -287,6 +287,11 @@ const Mirror = (() => {
     const all = document.querySelector('#recentAsked .recent-asked-all');
     if (all) all.addEventListener('click', () => { if (window.Nav) Nav.activate('history'); });
     window.addEventListener('climby:view-shown', e => { if (e.detail.view === 'home') render(); if (e.detail.view === 'tutor') renderRecent(); });
+    window.addEventListener('climby:account-left', () => {
+      nextSeq++;
+      ['routeNext', 'recentAsked', 'mirror'].forEach(id => $(id) && $(id).classList.add('hidden'));
+      ['routeNextList', 'recentAskedList', 'mirror'].forEach(id => $(id) && $(id).replaceChildren());
+    });
     window.addEventListener('climby:auth-changed', render);
     window.addEventListener('climby:lang-changed', render);
     // Something just happened on another screen — a task ticked, a session

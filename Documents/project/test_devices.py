@@ -494,6 +494,9 @@ def test_a_linked_phone_moves_to_the_account_whose_code_it_scans():
     _, phone = _pair(first)
     started = client.post("/devices/pair", headers=second)
     secret = _secret_from(started.json()["url"])
+    assert client.get(f"/devices/pair/{secret}/info", headers=phone).json()["linked_already"] is False
+    own = _secret_from(client.post("/devices/pair", headers=first).json()["url"])
+    assert client.get(f"/devices/pair/{own}/info", headers=phone).json()["linked_already"] is True
     claimed = client.post(f"/devices/pair/{secret}/claim", json={"device_name": None}, headers=phone)
     assert claimed.status_code == 200
     assert client.get("/devices", headers=first).json() == [], "one phone, one link"

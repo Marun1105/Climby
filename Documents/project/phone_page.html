@@ -555,10 +555,13 @@
     return call('/devices/me', { headers: { Authorization: 'Device ' + token } }).then(function (res) {
       if (!res.ok) { forgetToken(); return askToPair(); }
       return res.json().then(function (now) {
-        return call('/devices/pair/' + encodeURIComponent(secret) + '/info').then(function (res) {
+        return call('/devices/pair/' + encodeURIComponent(secret) + '/info', {
+          headers: { Authorization: 'Device ' + token }
+        }).then(function (res) {
           // Изтекъл или вече използван код: остава старата връзка.
           if (!res.ok) { secret = ''; return checkExisting(); }
           return res.json().then(function (d) {
+            if (d.linked_already) return showInvite(d);   // същият профил: няма какво да спира
             fillWithName($('confirmNow'), 'confirmNow', now.user_display_name);
             $('confirmNow').classList.remove('hidden');
             $('keepBtn').classList.remove('hidden');

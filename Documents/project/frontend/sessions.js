@@ -167,6 +167,10 @@ const Sessions = (() => {
 
   function init() {
     window.addEventListener('climby:view-shown', e => { if (e.detail.view === 'focus') render(); });
+    window.addEventListener('climby:account-left', () => {
+      const host = document.getElementById('sessionHistory');
+      if (host) { host.classList.add('hidden'); host.replaceChildren(); }
+    });
     window.addEventListener('climby:auth-changed', render);
     // a session that just ended belongs at the top of its own history
     window.addEventListener('climby:activity', render);
