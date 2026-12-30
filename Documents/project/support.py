@@ -1,12 +1,15 @@
 # support.py: Help & contact, "Report a problem" (GAP-01).
 #
-# The form sends the kind of problem, the screen, what happened, what should
-# have happened and how often, with the app version and the kind of device.
+# The app sends the kind of problem, a few words, the screen, the app version
+# and the kind of device, and from the desktop app a picture of the window.
 # Apps up to 1.2.0 file a report with one tap and may add the note afterwards,
-# so everything the form added is optional here and the PATCH stays.
+# so all of that is optional here and the PATCH stays.
 #
 # Reports are kept for the dev console (solutions, Design 3). If SUPPORT_INBOX
 # is set, each one is also emailed there so nothing waits for the console.
+# The picture is only ever in that email: it is not stored and not logged.
+import base64
+import binascii
 import os
 import re
 from datetime import datetime, timedelta, timezone
@@ -30,12 +33,14 @@ router = APIRouter(prefix="/support", tags=["support"])
 NOTE_WINDOW = timedelta(hours=1)
 MAX_NOTE = 2000
 MAX_EXPECTED = 1000
+MAX_PICTURE = 1_500_000      # bytes, decoded
+_JPEG = "data:image/jpeg;base64,"
 
 # What the form offers, and how the email says it.
 KINDS = {
     "broken": "something doesn’t work", "wrong_answer": "wrong answer from ClimbAI",
     "looks_wrong": "something looks wrong", "slow": "slow or freezing",
-    "account": "account or sign-in", "other": "something else",
+    "account": "account or signing in", "other": "something else",
 }
 FREQUENCIES = {"once": "Just once", "sometimes": "Sometimes", "always": "Every time"}
 
@@ -58,6 +63,22 @@ class ProblemIn(BaseModel):
     note: Optional[str] = Field(default=None, max_length=MAX_NOTE)
     expected: Optional[str] = Field(default=None, max_length=MAX_EXPECTED)
     frequency: Optional[Literal["once", "sometimes", "always"]] = None
+
+    picture: Optional[str] = Field(default=None, max_length=len(_JPEG) + MAX_PICTURE * 4 // 3 + 4)
+
+    @field_validator("picture")
+    @classmethod
+    def _a_jpeg(cls, value):
+        """Back to bare base64, and only if it really is a JPEG."""
+        if value is None:
+            return None
+        try:
+            raw = base64.b64decode(value.removeprefix(_JPEG), validate=True)
+        except (binascii.Error, ValueError):
+            raise ValueError("That picture could not be read.") from None
+        if not (raw.startswith(b"\xff\xd8\xff") and raw.endswith(b"\xff\xd9")):
+            raise ValueError("That picture could not be read.")
+        return base64.b64encode(raw).decode()
 
     @field_validator("screen", "app_version", "platform", "lang")
     @classmethod
@@ -86,13 +107,19 @@ def screen_name(view: Optional[str]) -> str:
     return SCREEN_NAMES.get(view, view)
 
 
-def _notify(report_id: str, subject: str, **parts) -> None:
-    """Email the developer. `parts` are those of email_design.report."""
+def _notify(report_id: str, subject: str, picture: Optional[str] = None, **parts) -> None:
+    """Email the developer. `parts` are those of email_design.report, and
+    `picture` is a JPEG in base64."""
     inbox = os.environ.get("SUPPORT_INBOX", "").strip()
     if not inbox:
         return
-    page, text = email_design.report(**parts)
-    email_service.send_email(inbox, f"{subject} [{report_id[:8]}]", page, text)
+    if not picture:
+        page, text = email_design.report(**parts)
+        email_service.send_email(inbox, f"{subject} [{report_id[:8]}]", page, text)
+        return
+    page, text = email_design.report(**parts, picture="cid:screen")
+    email_service.send_email(inbox, f"{subject} [{report_id[:8]}]", page, text, attachments=[
+        {"filename": "screen.jpg", "content": picture, "content_type": "image/jpeg", "content_id": "screen"}])
 
 
 def _who(user: Optional[User]) -> list:
@@ -130,7 +157,7 @@ def report_problem(body: ProblemIn, request: Request, background: BackgroundTask
               "Someone sent a report without words. If they add what happened, it comes in a second email.",
         facts=[*_answers(report), *_who(user), ("Screen", screen), ("App", f"{report.app_version} on {report.platform}"),
                ("Language", LANGUAGES.get(report.lang, report.lang or "-"))],
-        note=report.note or "")
+        note=report.note or "", picture=body.picture)
     return {"id": report.id}
 
 

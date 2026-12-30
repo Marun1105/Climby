@@ -339,6 +339,16 @@ if (!gotLock) {
   ipcMain.handle('climby:version', () => app.getVersion());
   ipcMain.handle('climby:check-updates', () => checkForUpdatesManually());
 
+  // The picture in a problem report: what this page shows and nothing else on
+  // the screen, and only for the main window's own page.
+  ipcMain.handle('climby:capture', async event => {
+    if (!mainWindow || mainWindow.isDestroyed() || event.senderFrame !== mainWindow.webContents.mainFrame) return null;
+    const image = await mainWindow.webContents.capturePage();
+    if (image.isEmpty()) return null;
+    const small = image.getSize().width > 1600 ? image.resize({ width: 1600, quality: 'good' }) : image;
+    return `data:image/jpeg;base64,${small.toJPEG(85).toString('base64')}`;
+  });
+
   // The break reminder (frontend/breaks.js). The page's own Notification API
   // stays denied by the permission handler below; this is the one way the
   // page can show a notification, and it carries a title and a line of text

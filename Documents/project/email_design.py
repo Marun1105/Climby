@@ -127,6 +127,13 @@ def _note(text: str) -> str:
         </td></tr>"""
 
 
+def _picture(src: str) -> str:
+    return f"""
+        <tr><td style="padding:24px 32px 0;">
+          <img src="{esc(src)}" width="416" alt="A picture of the screen" style="display:block;width:100%;max-width:100%;height:auto;border:1px solid {LINE};border-radius:12px;">
+        </td></tr>"""
+
+
 def _when(at: str) -> str:
     return at[:16].replace("T", " ")
 
@@ -144,13 +151,15 @@ def _chat(messages) -> str:
     return "".join(out)
 
 
-def report(title: str, intro: str, facts=(), note: str = "", chat=(), footer: str = "") -> tuple:
+def report(title: str, intro: str, facts=(), note: str = "", chat=(), footer: str = "", picture: str = "") -> tuple:
     """An email to the developer, as (HTML, plain text), both from the same parts
     so that neither can say less than the other."""
-    middle = (_note(note) if note else "") + (_facts(facts) if facts else "") + (_chat(chat) if chat else "")
+    middle = (_note(note) if note else "") + (_picture(picture) if picture else "") + (_facts(facts) if facts else "") + (_chat(chat) if chat else "")
     lines = [title, "", intro]
     if note:
         lines += ["", note]
+    if picture:
+        lines += ["", "A picture of the screen is attached."]
     if facts:
         lines += ["", *(f"{label}: {value}" for label, value in facts)]
     if chat:

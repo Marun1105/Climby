@@ -1,9 +1,10 @@
-// support.js: "Report a problem" (GAP-01).
+// support.js: "Report a problem" (GAP-01), in two steps.
 //
-// One form, opened from the menu above the account, from Settings › Help &
-// contact, and from "Report this" under an error that is Climby's fault. It asks
-// for the kind of problem, the screen, what happened, what should have happened
-// and how often. The kind and what happened are required; the screen is filled in.
+// First a tap on what went wrong, then a few words, with a picture of the
+// screen where the desktop app can take one. Everything else that helps (the
+// screen, the version, the kind of device) is known without asking. It opens
+// from the menu above the account, from Settings › Help & contact, and from
+// "Report this" under an error that is Climby's fault.
 const Support = (() => {
   const $ = id => document.getElementById(id);
   const BACKEND = window.CLIMBY_BACKEND;
@@ -58,52 +59,146 @@ const Support = (() => {
     return { app_version: await version(), platform: platform(), lang: /^[a-z]{2}$/.test(lang) ? lang : null };
   }
 
+  // --------------------------------------------------------------- the picture
+  // { base: canvas, boxes: [[x, y, w, h], ...] } in the picture's own pixels.
+  // What is hidden is painted into the pixels that leave, never laid over them.
+  let shot = null;
+  let hiding = false;
+
+  const frame = () => new Promise(done => requestAnimationFrame(done));
+  const within = (ms, work) => Promise.race([work, new Promise(done => setTimeout(done, ms, null))]);
+  const bridge = () => { const d = window.CLIMBY_DESKTOP; return d && typeof d.capture === 'function' ? d : null; };
+
+  // The page as it is before the window covers it. No picture is not an error:
+  // the report works without one.
+  async function takeShot() {
+    const settings = $('settingsOverlay');
+    try {
+      // Opened from Settings, the picture is of the page underneath. Opacity,
+      // not display: the button that was pressed keeps the focus.
+      settings.style.opacity = '0';
+      const url = await within(1500, (async () => { await frame(); await frame(); return bridge().capture(); })());
+      // Climby promises that nothing from the camera is ever sent.
+      const cameras = [...document.querySelectorAll('video')].filter(v => v.srcObject).map(v => v.getBoundingClientRect());
+      settings.style.opacity = '';
+      if (!url) return null;
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const base = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight });
+      const ctx = base.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const k = base.width / window.innerWidth;
+      for (const r of cameras) if (r.width && r.height) ctx.fillRect((r.left - 8) * k, (r.top - 8) * k, (r.width + 16) * k, (r.height + 16) * k);
+      return { base, boxes: [] };
+    } catch {
+      return null;
+    } finally {
+      settings.style.opacity = '';
+    }
+  }
+
+  function drawShot(extra) {
+    $('reportShot').classList.toggle('hidden', !shot);
+    if (!shot) return;
+    const canvas = $('reportCanvas');
+    canvas.width = shot.base.width;
+    canvas.height = shot.base.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(shot.base, 0, 0);
+    ctx.fillStyle = '#000';
+    for (const box of extra ? [...shot.boxes, extra] : shot.boxes) ctx.fillRect(...box);
+  }
+
+  function setHiding(on) {
+    hiding = on;
+    $('reportCard').classList.toggle('is-hiding', on);
+    for (const id of ['reportHide', 'reportRemove', 'reportBack']) $(id).classList.toggle('hidden', on);
+    for (const id of ['reportHideHint', 'reportUndo', 'reportHideDone']) $(id).classList.toggle('hidden', !on);
+    $('reportTitle').textContent = t(on ? 'help.hide' : 'help.kind.' + kind);
+    $('reportUndo').disabled = !shot || !shot.boxes.length;
+  }
+
+  function startHiding() { setHiding(true); $('reportHideDone').focus(); }
+  function stopHiding() { setHiding(false); $('reportHide').focus(); }
+
+  function dragToHide(down) {
+    if (!hiding || !shot) return;
+    down.preventDefault();
+    const canvas = $('reportCanvas'), edge = canvas.getBoundingClientRect(), of = shot;
+    const at = e => [Math.min(Math.max(e.clientX - edge.left, 0), edge.width) * canvas.width / edge.width,
+                     Math.min(Math.max(e.clientY - edge.top, 0), edge.height) * canvas.height / edge.height];
+    const [x, y] = at(down);
+    const box = e => { const [a, b] = at(e); return [Math.min(x, a), Math.min(y, b), Math.abs(a - x), Math.abs(b - y)]; };
+    const move = e => { if (shot === of) drawShot(box(e)); };
+    const stop = e => {
+      canvas.removeEventListener('pointermove', move);
+      canvas.removeEventListener('pointerup', stop);
+      canvas.removeEventListener('pointercancel', stop);
+      if (shot !== of) return;
+      const done = box(e);
+      if (e.type === 'pointerup' && done[2] > 5 && done[3] > 5) shot.boxes.push(done);
+      drawShot();
+      $('reportUndo').disabled = !shot.boxes.length;
+    };
+    canvas.setPointerCapture(down.pointerId);
+    canvas.addEventListener('pointermove', move);
+    canvas.addEventListener('pointerup', stop);
+    canvas.addEventListener('pointercancel', stop);
+  }
+
   // ------------------------------------------------------------------ the form
+  let kind = '';                // what was tapped in the first step
+  let about = 'unknown';        // the screen it was opened on
   let opening = 0;              // which opening the form belongs to now
   let who = '';                 // whose words are in it
 
   const userId = () => { const u = window.Auth && Auth.getUser(); return u ? String(u.id) : ''; };
-  const chosen = name => { const r = $('reportForm').querySelector(`[name="${name}"]:checked`); return r ? r.value : ''; };
-  const choose = (name, value) => $('reportForm').querySelectorAll(`[name="${name}"]`).forEach(r => { r.checked = r.value === value; });
 
-  // Everything a person fills in, in one place: whatever is kept, cleared or
-  // put back is the whole form, never one field of it.
-  function read() {
-    return { kind: chosen('kind'), screen: $('reportWhere').value, note: $('reportNote').value.trim(),
-             expected: $('reportExpected').value.trim(), frequency: chosen('often') };
-  }
+  // The whole report in one place: whatever is kept, cleared or put back is
+  // all of it, never one part.
+  const read = () => ({ kind, screen: about, note: $('reportNote').value.trim(), shot });
   function write(form) {
-    choose('kind', form.kind);
-    $('reportWhere').value = form.screen;
+    kind = form.kind;
+    about = form.screen;
     $('reportNote').value = form.note;
-    $('reportExpected').value = form.expected;
-    choose('often', form.frequency);
+    shot = form.shot;
+    drawShot();
   }
-  const clear = () => write({ kind: '', screen: 'other', note: '', expected: '', frequency: '' });
-  const started = form => !!(form.note || form.expected);
+  const clear = () => write({ kind: '', screen: 'unknown', note: '', shot: null });
 
-  // A report that failed comes back. If another is being written by then, its
-  // choices stand and the words of both are kept.
+  // A report that failed comes back. If another is being written by then, that
+  // one stands, picture and all, and the words of both are kept.
   function putBack(old) {
     const now = read();
-    if (!started(now)) { write({ ...old, kind: now.kind || old.kind }); return; }
-    const both = id => (a, b) => [a, b].filter(Boolean).join('\n\n').slice(0, $(id).maxLength);
-    write({ kind: now.kind || old.kind, screen: now.screen, note: both('reportNote')(old.note, now.note),
-            expected: both('reportExpected')(old.expected, now.expected), frequency: now.frequency || old.frequency });
+    write(now.note
+      ? { ...now, note: `${old.note}\n\n${now.note}`.slice(0, $('reportNote').maxLength) }
+      : old);
+    if (!$('reportForm').classList.contains('hidden')) $('reportTitle').textContent = t('help.kind.' + kind);
   }
 
-  function listScreens() {
-    const role = window.Auth && Auth.isLoggedIn() && Auth.getRole ? Auth.getRole() : '';
-    const own = role === 'parent' ? ['week'] : role === 'teacher' ? ['myclasses'] : ['home'];
-    const names = [...own, 'tutor', 'checklist', 'focus', 'history', 'crew'].map(v => [v, t('nav.' + v)])
-      .concat(['settings', 'sign-in', 'other'].map(v => [v, t('help.where.' + v)]));
-    const kept = $('reportWhere').value;
-    $('reportWhere').replaceChildren(...names.map(([value, text]) => Object.assign(document.createElement('option'), { value, textContent: text })));
-    pickScreen(kept);
+  // 1: what went wrong. 2: the words and the picture. 3: thanks.
+  function show(step) {
+    if (hiding) setHiding(false);
+    $('reportKinds').classList.toggle('hidden', step !== 1);
+    $('reportForm').classList.toggle('hidden', step !== 2);
+    $('reportDone').classList.toggle('hidden', step !== 3);
+    $('reportBack').classList.toggle('hidden', step !== 2);
+    $('reportTitle').textContent = t(step === 1 ? 'help.kindAsk' : step === 2 ? 'help.kind.' + kind : 'help.reportTitle');
+    $('reportPanel').scrollTop = 0;
   }
-  function pickScreen(view) {
-    $('reportWhere').value = view;
-    if (!$('reportWhere').value) $('reportWhere').value = 'other';
+
+  function pick(value) {
+    kind = value;
+    missing(false);
+    $('reportError').classList.add('hidden');
+    show(2);
+    $('reportNote').focus();
+  }
+
+  function back() {
+    show(1);
+    $('reportKinds').querySelector(`[data-kind="${kind}"]`).focus();
   }
 
   // Unsent words belong to whoever wrote them, not to the next one here.
@@ -111,68 +206,67 @@ const Support = (() => {
     if (who === userId()) return;
     who = userId();
     opening++;
+    closeReport();
     clear();
     ready();
-    closeReport();
   }
 
-  function ready() {
-    $('reportFields').disabled = false;
-    $('reportSend').disabled = false;
-    $('reportSend').textContent = t('help.reportSend');
+  function lock(on) {
+    $('reportFields').disabled = on;      // changes made now would not be in it
+    $('reportBack').disabled = on;
+    $('reportSend').disabled = on;
+    $('reportSend').textContent = t(on ? 'help.reportSending' : 'help.reportSend');
+  }
+  const ready = () => lock(false);
+
+  function missing(on) {
+    $('reportNoteError').classList.toggle('hidden', !on);
+    $('reportNote').setAttribute('aria-invalid', String(on));
   }
 
-  function missing(field, on) {
-    $(field + 'Error').classList.toggle('hidden', !on);
-    if (field === 'reportNote') $('reportNote').setAttribute('aria-invalid', String(on));
-  }
-
-  function openReport(where) {
+  // `where`: the screen, when that is not the page underneath. `known`: the
+  // kind, when the error it was opened from already says it.
+  async function openReport(where, known) {
     if (window.Nav) Nav.closeSidebar();
     forgetOthers();
-    opening++;
-    listScreens();
+    const mine = ++opening;
     // The last one is still on its way with its words: this is a new report.
-    const sending = $('reportSend').disabled;
+    if ($('reportSend').disabled || !read().note) clear();
     ready();
-    if (sending || !started(read())) { clear(); pickScreen(where || screen()); }
-    missing('reportKind', false);
-    missing('reportNote', false);
-    $('reportError').classList.add('hidden');
-    $('reportDone').classList.add('hidden');
-    $('reportForm').classList.remove('hidden');
-    $('reportPanel').classList.remove('hidden');
-    $('reportPanel').scrollTop = 0;
-    // The tour offer would sit on top of Send.
+    // Offers at the bottom of the screen would sit on top of Send.
     window.dispatchEvent(new CustomEvent('climby:report-opened'));
+    const picture = !read().note && bridge() ? await takeShot() : null;
+    if (mine !== opening) return;         // pressed twice, or somebody else signed in
+    if (!read().note) write({ kind: known || '', screen: where || screen(), note: '', shot: picture });
+    missing(false);
+    $('reportError').classList.add('hidden');
+    show(kind ? 2 : 1);
+    $('reportPanel').classList.remove('hidden');
+    // dialog.js puts the focus on the first control, which here is Back.
+    if (kind) setTimeout(() => { if (mine === opening && !$('reportForm').classList.contains('hidden')) $('reportNote').focus(); }, 60);
   }
 
-  function closeReport() { $('reportPanel').classList.add('hidden'); }
+  function closeReport() {
+    if (hiding) setHiding(false);
+    $('reportPanel').classList.add('hidden');
+  }
 
   async function submitReport(e) {
     e.preventDefault();
-    const btn = $('reportSend');
-    if (btn.disabled) return;
+    if ($('reportSend').disabled || hiding) return;
     const form = read();
-    missing('reportKind', !form.kind);
-    missing('reportNote', !form.note);
-    if (!form.kind) { $('reportForm').querySelector('[name="kind"]').focus(); return; }
+    missing(!form.note);
     if (!form.note) { $('reportNote').focus(); return; }
+    const picture = form.shot ? $('reportCanvas').toDataURL('image/jpeg', 0.82) : null;
     const mine = opening, from = who;
-    btn.disabled = true;
-    btn.textContent = t('help.reportSending');
-    $('reportFields').disabled = true;    // changes made now would not be in it
+    lock(true);
     $('reportError').classList.add('hidden');
     try {
-      const filled = Object.fromEntries(Object.entries(form).filter(([, value]) => value));
-      await send('/support/problem', 'POST', { ...await facts(), ...filled });
+      await send('/support/problem', 'POST', { ...await facts(), kind: form.kind, screen: form.screen, note: form.note, ...(picture ? { picture } : {}) });
       if (mine !== opening) return;       // the form holds another report by now
       // Unless an earlier one failed meanwhile and put its words back.
-      const now = read();
-      if (now.note === form.note && now.expected === form.expected) clear();
-      $('reportForm').classList.add('hidden');
-      $('reportDone').classList.remove('hidden');
-      $('reportPanel').scrollTop = 0;
+      if (read().note === form.note) clear();
+      show(3);
       $('reportThanks').focus();
     } catch (err) {
       if (from !== who) return;           // somebody else is signed in now
@@ -188,7 +282,7 @@ const Support = (() => {
       if (mine === opening) {
         ready();
         // A disabled button drops the focus; the next step is to try again.
-        if (!$('reportError').classList.contains('hidden')) btn.focus();
+        if (!$('reportError').classList.contains('hidden')) $('reportSend').focus();
       }
     }
   }
@@ -203,7 +297,7 @@ const Support = (() => {
     btn.type = 'button';
     btn.className = 'report-this';
     btn.textContent = t('help.reportThis');
-    btn.addEventListener('click', () => openReport(where));
+    btn.addEventListener('click', () => openReport(where, status === 'slow' ? 'slow' : 'broken'));
     under.append(btn);
   }
 
@@ -211,8 +305,14 @@ const Support = (() => {
     if (!$('reportForm')) return;
     $('reportOpen').addEventListener('click', () => openReport());
     $('helpReportBtn').addEventListener('click', () => openReport());
-    $('reportForm').addEventListener('change', () => { if (chosen('kind')) missing('reportKind', false); });
-    $('reportNote').addEventListener('input', () => { if ($('reportNote').value.trim()) missing('reportNote', false); });
+    $('reportKinds').addEventListener('click', e => { const row = e.target.closest('[data-kind]'); if (row) pick(row.dataset.kind); });
+    $('reportBack').addEventListener('click', back);
+    $('reportNote').addEventListener('input', () => { if ($('reportNote').value.trim()) missing(false); });
+    $('reportHide').addEventListener('click', startHiding);
+    $('reportHideDone').addEventListener('click', stopHiding);
+    $('reportUndo').addEventListener('click', () => { shot.boxes.pop(); drawShot(); $('reportUndo').disabled = !shot.boxes.length; if (!shot.boxes.length) $('reportHideDone').focus(); });
+    $('reportRemove').addEventListener('click', () => { shot = null; drawShot(); $('reportNote').focus(); });
+    $('reportCanvas').addEventListener('pointerdown', dragToHide);
     $('reportClose').addEventListener('click', closeReport);
     $('reportDoneBtn').addEventListener('click', closeReport);
     $('reportForm').addEventListener('submit', submitReport);
@@ -221,7 +321,7 @@ const Support = (() => {
     // leaves the focus on the page, and Escape would close the chat behind.
     document.addEventListener('keydown', e => {
       if ($('reportPanel').classList.contains('hidden')) return;
-      if (e.key === 'Escape') { e.stopImmediatePropagation(); closeReport(); }   // crew.js listens here too
+      if (e.key === 'Escape') { e.stopImmediatePropagation(); if (hiding) stopHiding(); else closeReport(); }   // crew.js listens here too
       else if (e.key === 'Tab' && !$('reportPanel').contains(document.activeElement)) { e.preventDefault(); $('reportClose').focus(); }
     }, true);
     who = userId();

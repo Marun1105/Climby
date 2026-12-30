@@ -778,6 +778,53 @@
   </div>
 </div>
 
+<!-- Outside .app-shell, like Settings: inside it, it would open under Settings. -->
+<div id="reportPanel" class="report-panel hidden" role="dialog" aria-labelledby="reportTitle">
+  <div id="reportCard" class="report-card">
+    <div class="report-head">
+      <button id="reportBack" class="report-icon hidden" type="button" data-i18n-aria="help.back" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.500 6-6 6 6 6"/></svg></button>
+      <h2 id="reportTitle">What went wrong?</h2>
+      <button id="reportClose" class="report-icon report-close" type="button" data-i18n-aria="help.reportClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <ul id="reportKinds" class="report-kinds">
+      <li><button type="button" class="report-kind" data-kind="broken"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.2v.1"/></svg><span data-i18n="help.kind.broken">Something doesn’t work</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.500 6 6 6-6 6"/></svg></button></li>
+      <li><button type="button" class="report-kind" data-kind="wrong_answer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m9 9 6 6M15 9l-6 6"/></svg><span data-i18n="help.kind.wrong_answer">ClimbAI got it wrong</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.500 6 6 6-6 6"/></svg></button></li>
+      <li><button type="button" class="report-kind" data-kind="looks_wrong"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="m3.5 15 5-4 4 3 3-2 5 4"/></svg><span data-i18n="help.kind.looks_wrong">Something looks wrong</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.500 6 6 6-6 6"/></svg></button></li>
+      <li><button type="button" class="report-kind" data-kind="slow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span data-i18n="help.kind.slow">It’s slow or it freezes</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.500 6 6 6-6 6"/></svg></button></li>
+      <li><button type="button" class="report-kind" data-kind="account"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-3.8 4-5.5 7.5-5.5s6.3 1.700 7.500 5.500"/></svg><span data-i18n="help.kind.account">My account or signing in</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.500 6 6 6-6 6"/></svg></button></li>
+      <li><button type="button" class="report-kind" data-kind="other"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke-width="2.6" d="M6 12h.01M12 12h.01M18 12h.01"/></svg><span data-i18n="help.kind.other">Something else</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.500 6 6 6-6 6"/></svg></button></li>
+    </ul>
+    <form id="reportForm" class="hidden" novalidate autocomplete="off">
+      <fieldset id="reportFields" class="report-fields">
+        <div class="report-words">
+          <label class="report-label" for="reportNote" data-i18n="help.reportAsk">What happened?</label>
+          <textarea id="reportNote" rows="4" maxlength="2000" aria-required="true" aria-describedby="reportNoteError" data-i18n-placeholder="help.notePlaceholder"></textarea>
+          <p id="reportNoteError" class="report-missing hidden" data-i18n="help.noteMissing">Write a few words, so we know what to look for.</p>
+        </div>
+        <div id="reportShot" class="report-shot hidden">
+          <p id="reportHideHint" class="report-hint hidden" data-i18n="help.hideHint">Drag over anything you don’t want to send.</p>
+          <canvas id="reportCanvas" role="img" data-i18n-aria="help.picture" aria-label="A picture of your screen that goes with the report"></canvas>
+          <div class="report-tools">
+            <button id="reportHide" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l16 16M9.900 5.700A9.500 9.500 0 0 1 12 5.500c5 0 8.500 4.500 9.300 6.500a13 13 0 0 1-2.700 3.700M6.300 7.600A13.500 13.500 0 0 0 2.700 12c.8 2 4.300 6.500 9.300 6.500 1.700 0 3.200-.5 4.500-1.200"/></svg><span data-i18n="help.hide">Hide something</span></button>
+            <button id="reportRemove" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span data-i18n="help.removePicture">Remove picture</span></button>
+            <button id="reportUndo" class="hidden" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7 4.500 11.500 9 16"/><path d="M4.500 11.500H15a4.500 4.500 0 0 1 0 9h-2"/></svg><span data-i18n="help.undoHide">Undo</span></button>
+            <button id="reportHideDone" class="btn-secondary hidden" type="button" data-i18n="help.hideDone">Done</button>
+          </div>
+        </div>
+      </fieldset>
+      <div class="report-end">
+        <p class="report-with" data-i18n="help.reportWith">Sent with the screen you were on, the app version, your kind of device, the app language and, if you are signed in, your username.</p>
+        <p id="reportError" class="settings-note is-error hidden" role="alert"></p>
+        <button id="reportSend" class="btn-primary" type="submit" data-i18n="help.reportSend">Send report</button>
+      </div>
+    </form>
+    <div id="reportDone" class="hidden">
+      <p id="reportThanks" class="report-thanks" role="status" tabindex="-1" data-i18n="help.reportThanks">Thanks, we got it. We read every report.</p>
+      <button id="reportDoneBtn" class="btn-secondary" type="button" data-i18n="help.reportClose">Close</button>
+    </div>
+  </div>
+</div>
+
 <div class="app-shell">
 
   <aside id="sidebar" class="sidebar">
@@ -887,61 +934,6 @@
   <div id="sidebarOverlay" class="sidebar-overlay hidden"></div>
 
   <!-- Report a problem, from the menu or from under an error (support.js). -->
-  <div id="reportPanel" class="report-panel hidden" role="dialog" aria-labelledby="reportTitle">
-    <div class="report-card">
-      <button id="reportClose" class="report-close" type="button" data-i18n-aria="help.reportClose" aria-label="Close">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>
-      </button>
-      <h2 id="reportTitle" data-i18n="help.reportTitle">Report a problem</h2>
-      <form id="reportForm" novalidate autocomplete="off">
-        <fieldset id="reportFields" class="report-fields">
-          <div id="reportKind" class="report-field" role="radiogroup" aria-labelledby="reportKindLabel" aria-describedby="reportKindError">
-            <p id="reportKindLabel" class="report-label" data-i18n="help.kindAsk">What kind of problem is it?</p>
-            <div class="report-chips">
-            <label class="report-chip"><input type="radio" name="kind" value="broken"><span data-i18n="help.kind.broken">Something doesn’t work</span></label>
-            <label class="report-chip"><input type="radio" name="kind" value="wrong_answer"><span data-i18n="help.kind.wrong_answer">Wrong answer from ClimbAI</span></label>
-            <label class="report-chip"><input type="radio" name="kind" value="looks_wrong"><span data-i18n="help.kind.looks_wrong">Something looks wrong</span></label>
-            <label class="report-chip"><input type="radio" name="kind" value="slow"><span data-i18n="help.kind.slow">Slow or freezing</span></label>
-            <label class="report-chip"><input type="radio" name="kind" value="account"><span data-i18n="help.kind.account">Account or sign-in</span></label>
-            <label class="report-chip"><input type="radio" name="kind" value="other"><span data-i18n="help.kind.other">Something else</span></label>
-            </div>
-            <p id="reportKindError" class="report-missing hidden" data-i18n="help.kindMissing">Choose the closest one.</p>
-          </div>
-          <div class="report-pair">
-          <div class="report-field">
-            <label class="report-label" for="reportWhere" data-i18n="help.whereAsk">Where did it happen?</label>
-            <select id="reportWhere" class="settings-select"></select>
-          </div>
-          <div class="report-field" role="radiogroup" aria-labelledby="reportOftenLabel">
-            <p id="reportOftenLabel" class="report-label"><span data-i18n="help.oftenAsk">How often does it happen?</span> <small data-i18n="help.optional">optional</small></p>
-            <div class="report-chips">
-            <label class="report-chip"><input type="radio" name="often" value="once"><span data-i18n="help.often.once">Just once</span></label>
-            <label class="report-chip"><input type="radio" name="often" value="sometimes"><span data-i18n="help.often.sometimes">Sometimes</span></label>
-            <label class="report-chip"><input type="radio" name="often" value="always"><span data-i18n="help.often.always">Every time</span></label>
-            </div>
-          </div>
-          </div>
-          <div class="report-field">
-            <label class="report-label" for="reportNote" data-i18n="help.reportAsk">What happened?</label>
-            <textarea id="reportNote" rows="4" maxlength="2000" aria-required="true" aria-describedby="reportNoteError" data-i18n-placeholder="help.morePlaceholder"></textarea>
-            <p id="reportNoteError" class="report-missing hidden" data-i18n="help.noteMissing">Write a few words, so we know what to look for.</p>
-          </div>
-          <div class="report-field">
-            <label class="report-label" for="reportExpected"><span data-i18n="help.expectedAsk">What should have happened?</span> <small data-i18n="help.optional">optional</small></label>
-            <textarea id="reportExpected" rows="2" maxlength="1000"></textarea>
-          </div>
-        </fieldset>
-        <p class="report-with" data-i18n="help.reportWith">We also send the app version, the kind of device, the app language and, if you are signed in, your username.</p>
-        <p id="reportError" class="settings-note is-error hidden" role="alert"></p>
-        <button id="reportSend" class="btn-primary" type="submit" data-i18n="help.reportSend">Send report</button>
-      </form>
-      <div id="reportDone" class="hidden">
-        <p id="reportThanks" class="report-thanks" role="status" tabindex="-1" data-i18n="help.reportThanks">Thanks, we got it. We read every report.</p>
-        <button id="reportDoneBtn" class="btn-secondary" type="button" data-i18n="help.reportClose">Close</button>
-      </div>
-    </div>
-  </div>
-
   <div id="onboarding" class="onboarding hidden" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
     <div class="onboarding-card">
       <div id="onboardingSteps" class="onboarding-steps"></div>

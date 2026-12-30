@@ -6093,7 +6093,7 @@ html[data-reading="easy"] .chat-msg p { max-width: 58ch; }
 }
 .sidebar-report svg { width: 20px; height: 20px; flex: none; color: var(--warn); }
 .sidebar-report:hover { background: var(--nav-hover); border-color: var(--text-faint); }
-.sidebar-report:focus-visible, .report-this:focus-visible, .report-close:focus-visible { outline: 2px solid var(--accent-fg); outline-offset: 2px; }
+.sidebar-report:focus-visible, .report-this:focus-visible, .report-icon:focus-visible, .report-tools button:focus-visible { outline: 2px solid var(--accent-fg); outline-offset: 2px; }
 
 .report-panel {
   position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 16px; overflow-y: auto;
@@ -6101,28 +6101,58 @@ html[data-reading="easy"] .chat-msg p { max-width: 58ch; }
 }
 .report-panel.hidden { display: none; }
 .report-card {
-  position: relative; box-sizing: border-box; width: min(620px, 100%); padding: 28px 30px 28px;
+  position: relative; box-sizing: border-box; width: min(480px, 100%); padding: 24px 26px 26px;
   border: 1px solid var(--border); border-radius: 20px; background: var(--bg-elevated); color: var(--text); box-shadow: var(--shadow-overlay);
 }
-.report-card h2 { margin: 0 44px 20px 0; font: 700 22px/1.25 var(--font-heading); }
+.report-head { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 14px; }
+.report-head h2 { flex: 1; min-width: 0; margin: 0; font: 700 22px/1.25 var(--font-heading); }
+.report-icon {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; min-width: 0; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--text-dim); cursor: pointer;
+}
+.report-icon.hidden { display: none; }
+.report-icon svg { width: 21px; height: 21px; }
+.report-icon:hover { background: var(--nav-hover); color: var(--text); }
+.report-close { margin-right: -10px; }
+#reportBack { margin-left: -12px; }
+
+.report-kinds { margin: 0 -26px -26px; padding: 0; list-style: none; border-top: 1px solid var(--border); }
+.report-kinds.hidden { display: none; }
+.report-kinds li + li { border-top: 1px solid var(--border); }
+.report-kind {
+  display: flex; align-items: center; gap: 16px; box-sizing: border-box; width: 100%; min-height: 60px; margin: 0; padding: 10px 24px;
+  border: 0; border-radius: 0; background: transparent; color: var(--text); font: 600 16px/1.3 var(--font-body); text-align: left; cursor: pointer;
+  transition: background .15s ease;
+}
+.report-kinds li:last-child .report-kind { border-radius: 0 0 19px 19px; }
+.report-kind span { flex: 1; min-width: 0; }
+.report-kind svg { flex: none; width: 23px; height: 23px; color: var(--accent-fg); }
+.report-kind svg:last-child { width: 18px; height: 18px; color: var(--text-faint); }
+.report-kind:hover { background: var(--nav-hover); }
+.report-kind:focus-visible { outline: 2px solid var(--accent-fg); outline-offset: -3px; }
+
 .report-fields { min-width: 0; margin: 0; padding: 0; border: 0; transition: opacity .15s ease; }
 .report-fields:disabled { opacity: .6; }
-.report-field { margin: 0 0 20px; }
-.report-pair { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0 20px; }
-.report-pair .report-chip span { padding: 6px 6px; }
 .report-label { display: block; margin: 0 0 9px; font: 600 15px/1.4 var(--font-body); color: var(--text); }
-.report-label small { margin-left: 4px; font: 400 13.5px/1.4 var(--font-body); color: var(--text-dim); }
-.report-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.report-chip { position: relative; display: grid; cursor: pointer; }
-.report-chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
-.report-chip span {
-  display: grid; place-items: center; min-height: 48px; padding: 6px 12px; border: 1.5px solid var(--border); border-radius: 12px;
-  font: 600 14px/1.25 var(--font-body); text-align: center; color: var(--text); transition: background .15s ease, border-color .15s ease;
+.report-shot { margin-top: 16px; }
+.report-shot.hidden { display: none; }
+#reportCanvas { display: block; box-sizing: border-box; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 12px; }
+.report-hint { margin: 0 0 12px; font: 400 15px/1.5 var(--font-body); color: var(--text-dim); }
+.report-tools { display: flex; align-items: center; gap: 6px 20px; flex-wrap: wrap; margin-top: 4px; }
+.report-tools button:not(.btn-secondary) {
+  flex: none; display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 44px; padding: 0; border: 0; border-radius: 8px;
+  background: none; color: var(--text); font: 600 14.5px/1.3 var(--font-body); cursor: pointer;
 }
-.report-chip:hover span { border-color: var(--text-dim); }
-.report-chip input:checked + span { background: var(--accent-soft); border-color: var(--accent-fg); box-shadow: inset 0 0 0 1px var(--accent-fg); }
-.report-chip input:focus-visible + span { outline: 2px solid var(--accent-fg); outline-offset: 2px; }
-.report-card .settings-select { width: 100%; min-height: 48px; font: 500 16px/1.3 var(--font-body); border: 1px solid var(--border); border-radius: 12px; }
+.report-tools button:not(.btn-secondary):hover { text-decoration: underline; text-underline-offset: 3px; }
+.report-tools button.hidden { display: none; }
+.report-tools svg { width: 18px; height: 18px; color: var(--text-dim); }
+/* Hiding needs room to aim: the picture takes the window, the rest waits. */
+.report-card.is-hiding { width: min(980px, 100%); }
+.report-card.is-hiding :is(.report-words, .report-end) { display: none; }
+.report-card.is-hiding .report-shot { margin-top: 0; }
+.report-card.is-hiding #reportCanvas { width: auto; max-width: 100%; max-height: calc(100vh - 250px); margin: 0 auto; cursor: crosshair; touch-action: none; }
+.report-card.is-hiding .report-tools { justify-content: space-between; margin-top: 14px; }
+.report-card.is-hiding #reportHideDone { flex: none; width: auto; min-width: 140px; margin-left: auto; }
 .report-missing { margin: 8px 0 0; font: 600 14px/1.4 var(--font-body); color: var(--danger); }
 .report-missing.hidden { display: none; }
 .report-card textarea {
@@ -6133,17 +6163,11 @@ html[data-reading="easy"] .chat-msg p { max-width: 58ch; }
 .report-card textarea[aria-invalid="true"] { border-color: var(--danger); }
 .report-card textarea::placeholder { color: var(--text-faint); }
 .report-card textarea:focus-visible { outline: 2px solid var(--accent-fg); outline-offset: 1px; }
-.report-with { margin: 0 0 18px; font: 400 14px/1.5 var(--font-body); color: var(--text-dim); }
+.report-with { margin: 12px 0 18px; font: 400 13.5px/1.5 var(--font-body); color: var(--text-dim); }
 .report-card :is(.btn-primary, .btn-secondary) { width: 100%; min-height: 48px; font-size: 16px; }
 .report-card .is-error { margin: 0 0 14px; }
 .report-thanks { margin: 0 0 20px; font: 400 16px/1.55 var(--font-body); }
 .report-thanks:focus { outline: none; }
-.report-close {
-  position: absolute; right: 14px; top: 14px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
-  display: grid; place-items: center; background: transparent; color: var(--text-dim); cursor: pointer;
-}
-.report-close svg { width: 16px; height: 16px; }
-.report-close:hover { background: var(--nav-hover); color: var(--text); }
 .report-this {
   display: block; min-height: 44px; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--text);
   font: 600 14.5px/1.4 var(--font-body); text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
@@ -6151,10 +6175,9 @@ html[data-reading="easy"] .chat-msg p { max-width: 58ch; }
 .crew-card > .report-this { margin: 10px auto 0; }
 @media (max-width: 560px) {
   .report-panel { padding: 10px; }
-  .report-card { padding: 22px 18px 18px; }
-  .report-pair { grid-template-columns: minmax(0, 1fr); }
-  #reportKind .report-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .report-chip span { padding: 6px 8px; }
+  .report-card { padding: 18px 18px 18px; }
+  .report-kinds { margin: 0 -18px -18px; }
+  .report-kind { padding: 10px 18px; }
 }
 @keyframes report-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .report-panel { animation: none; } }

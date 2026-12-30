@@ -1800,15 +1800,27 @@ def test_report_button_sits_by_the_account_and_never_sends_by_accident():
     html = _read("index.html")
     menu = html.split('id="reportOpen"', 1)[1]
     assert menu.index("</button>") < menu.index('class="sidebar-account"') < menu.index('id="accountBtn"')
+    assert html.index('id="reportPanel"') < html.index('class="app-shell"'), "inside it, Settings would cover the form"
     js = _read("support.js")
-    opening = js.split("function openReport(where)", 1)[1].split("\n  function ", 1)[0]
+    opening = js.split("function openReport(where, known)", 1)[1].split("\n  function ", 1)[0]
     assert "send(" not in opening and "closeSidebar" in opening
     sending = js.split("async function submitReport(", 1)[1].split("\n  // ", 1)[0]
     assert sending.index("await send(") < sending.index("clear()"), "a failed report keeps the words"
-    assert "btn.focus()" in sending, "a failed send must not leave the keyboard outside"
+    assert "('reportSend').focus()" in sending, "a failed send must not leave the keyboard outside"
     assert ".report-panel" in _read("dialog.js"), "Tab stays inside and focus comes back"
     css = _read("style.css").split(".sidebar-report {", 1)[1].split("}", 1)[0]
     assert "flex: none" in css, "a <button> in the menu grows by default (.sidebar is a column)"
+
+
+def test_a_report_never_carries_the_camera():
+    """Help says no camera picture is saved or sent. The report's picture is of
+    the window, which can have the camera view in it."""
+    shot = _read("support.js").split("async function takeShot()", 1)[1].split("\n  function ", 1)[0]
+    assert "v.srcObject" in shot and shot.index("drawImage(") < shot.index("fillRect("), "blacked out before anyone sees it"
+    main = open(os.path.join(os.path.dirname(FRONTEND), "desktop", "main.js"), encoding="utf-8").read()
+    capture = main.split("'climby:capture'", 1)[1].split("ipcMain.handle(", 1)[0]
+    assert "event.senderFrame !== mainWindow.webContents.mainFrame" in capture
+    assert "desktopCapturer" not in main, "Climby's own window, never the whole screen"
 
 
 def test_report_this_is_offered_only_for_climbys_own_errors():

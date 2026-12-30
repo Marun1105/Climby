@@ -59,7 +59,7 @@ def _mask(address: str) -> str:
     return f"{name[:1]}***@{domain}" if domain else "***"
 
 
-def send_email(to: str, subject: str, html: str, text: str = "") -> None:
+def send_email(to: str, subject: str, html: str, text: str = "", attachments: list = None) -> None:
     if not RESEND_API_KEY:
         # No key (local development) — just print the code to the console.
         # On a real server (DATABASE_URL is set) the body is a sign-in code and
@@ -80,6 +80,8 @@ def send_email(to: str, subject: str, html: str, text: str = "") -> None:
         # and screen readers prefer it to a table layout.
         if text:
             payload["text"] = text
+        if attachments:
+            payload["attachments"] = attachments
         resend.Emails.send(payload)
         _delivery["sent"] += 1
     except Exception as err:

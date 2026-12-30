@@ -1,6 +1,7 @@
 # test_support.py — Help & contact: one-tap "Report a problem" (GAP-01).
 #
 # Run:  python -m pytest test_support.py -q
+import base64
 import os
 import re
 import tempfile
@@ -38,7 +39,7 @@ def mail(monkeypatch):
     monkeypatch.setenv("SUPPORT_INBOX", "inbox@example.com")
     # only what reaches the support inbox (sign-up sends its own code email)
     monkeypatch.setattr(email_service, "send_email",
-                        lambda to, subject, html, text="": to == "inbox@example.com" and sent.append((to, subject, text)))
+                        lambda to, subject, html, text="", attachments=None: to == "inbox@example.com" and sent.append((to, subject, text)))
     return sent
 
 
@@ -136,15 +137,45 @@ def test_the_form_takes_only_its_own_answers(field, value):
     assert client.post("/support/problem", json={**FORM, field: value}).status_code == 422
 
 
-def test_the_page_and_the_server_offer_the_same_answers():
-    front = Path(__file__).resolve().parent / "frontend"
-    page = (front / "index.html").read_text(encoding="utf-8")
-    assert re.findall(r'name="kind" value="([a-z_]+)"', page) == list(support.KINDS)
-    assert re.findall(r'name="often" value="([a-z_]+)"', page) == list(support.FREQUENCIES)
-    js = (front / "support.js").read_text(encoding="utf-8").split("function listScreens()", 1)[1].split("const kept", 1)[0]
-    offered = set(re.findall(r"'([a-z-]+)'", js)) - {"parent", "teacher"}
-    assert offered >= {"home", "settings", "sign-in", "other"}
-    assert offered <= set(support.SCREEN_NAMES)
+def test_the_page_and_the_server_offer_the_same_kinds():
+    page = (Path(__file__).resolve().parent / "frontend" / "index.html").read_text(encoding="utf-8")
+    assert re.findall(r'data-kind="([a-z_]+)"', page) == list(support.KINDS)
+
+
+JPEG = b"\xff\xd8\xff\xe0 the screen \xff\xd9"
+
+
+def _picture(raw):
+    return "data:image/jpeg;base64," + base64.b64encode(raw).decode()
+
+
+def test_the_picture_is_in_the_email_and_nowhere_else(monkeypatch, caplog):
+    calls = []
+    monkeypatch.setenv("SUPPORT_INBOX", "inbox@example.com")
+    monkeypatch.setattr(email_service, "RESEND_API_KEY", "key")
+    monkeypatch.setattr(email_service.resend.Emails, "send", lambda payload: calls.append(payload))
+    _, h = _login("picture@example.com")
+    calls.clear()
+    res = client.post("/support/problem", json={**FORM, "picture": _picture(JPEG)}, headers=h)
+    assert res.status_code == 201
+    (mail,), encoded = calls, base64.b64encode(JPEG).decode()
+    assert mail["attachments"] == [{"filename": "screen.jpg", "content": encoded, "content_type": "image/jpeg", "content_id": "screen"}]
+    assert 'src="cid:screen"' in mail["html"] and "picture of the screen is attached" in mail["text"]
+    report = _report(res.json()["id"])
+    assert all(encoded not in str(getattr(report, c.key)) for c in ProblemReport.__table__.columns)
+    assert encoded not in caplog.text and encoded not in client.get("/account/export", headers=h).text
+    client.post("/support/problem", json=FORM, headers=h)
+    assert "attachments" not in calls[-1] and "cid:" not in calls[-1]["html"]
+
+
+@pytest.mark.parametrize("picture", [
+    "data:image/jpeg;base64,@@@", "data:image/png;base64,iVBORw0KGgo=", _picture(b"<svg onload=x>"), "",
+    _picture(b"\xff\xd8\xff" + b"x" * support.MAX_PICTURE + b"\xff\xd9"),
+])
+def test_only_a_jpeg_of_a_sensible_size_is_taken(picture):
+    res = client.post("/support/problem", json={**FORM, "picture": picture})
+    assert res.status_code == 422
+    assert len(res.text) < 1000, "the picture does not come back in the error"
 
 
 def test_a_report_without_a_screen_still_reads_well(mail):
