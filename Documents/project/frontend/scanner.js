@@ -898,7 +898,21 @@ const Scanner = (() => {
     window.dispatchEvent(new CustomEvent('climby:scan-ready', { detail: { dataUrls } }));
   }
 
+  // Another student is next: their page must not start with this one's photos.
+  function forget() {
+    stop();
+    if (warpedMat) { warpedMat.delete(); warpedMat = null; }
+    rawCropCanvas = null;
+    pendingDataUrl = null;
+    pages.length = 0;
+    renderPageStrip();
+    const cap = $('capture');
+    cap.width = cap.height = 0;
+    showStage('entryStage');
+  }
+
   function init() {
+    window.addEventListener('climby:account-left', forget);
     $('shootBtn').addEventListener('click', capture);
     $('uploadInput').addEventListener('change', handleFileUpload);
     document.addEventListener('paste', handlePaste);

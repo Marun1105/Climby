@@ -48,6 +48,9 @@ def test_secrets_in_a_path_are_masked_and_record_ids_are_not():
     uid = "0f8fad5b-d9cb-469f-a165-70867728950e"
     assert logs.safe_path(f"/tasks/{uid}") == f"/tasks/{uid}"
     assert logs.safe_path("/auth/login") == "/auth/login"
+    # who writes to whom is not for the log, however short the name is
+    assert logs.safe_path("/messages/with/mira") == "/messages/with/…"
+    assert logs.safe_path("/messages/with/mira/read") == "/messages/with/…/read"
 
 
 def test_the_keep_awake_ping_writes_no_access_line(capsys):

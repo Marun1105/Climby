@@ -32,6 +32,8 @@ const Phone = (() => {
     return !!(window.Auth && Auth.isLoggedIn());
   }
 
+  function userId() { const u = loggedIn() && Auth.getUser(); return u ? String(u.id) : ''; }
+
   // Кой раздел се вижда точно сега. Четем го от страницата, вместо да чакаме
   // събитието climby:view-shown: то се обажда чак при натискане на връзка в
   // менюто, а приложението СТАРТИРА на "Учител". Без това питането за снимки не
@@ -227,6 +229,7 @@ const Phone = (() => {
   async function poll() {
     if (!loggedIn() || polling) return;
     polling = true;
+    const asked = userId();
     let photos;
     try {
       photos = await api('/devices/photos');
@@ -235,7 +238,7 @@ const Phone = (() => {
     } finally {
       polling = false;
     }
-    if (!photos.length) return;
+    if (!photos.length || userId() !== asked) return;   // big photos: the account can change while they download
 
     // Първата пристигнала снимка значи, че телефонът е потвърден от другата
     // страна: QR кодът вече не трябва на никого.
@@ -306,8 +309,8 @@ const Phone = (() => {
       }
     });
 
+    window.addEventListener('climby:account-left', () => { queue = []; renderQueue(); });
     window.addEventListener('climby:auth-changed', () => {
-      queue = [];
       if (pairing) cancelPairing();
       refreshDevices().then(syncPolling);
     });

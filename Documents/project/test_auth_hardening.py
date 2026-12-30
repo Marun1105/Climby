@@ -1184,3 +1184,56 @@ def test_a_forgotten_password_can_be_reset_by_username(monkeypatch):
     before = len(sent)
     res = client.post("/auth/forgot-password", json={"channel": "email", "contact": "nobody.here"})
     assert res.status_code == 200 and len(sent) == before
+
+
+# ---------------------------------------------------------------------------
+# a stranger's wrong passwords, a whole class, and the stopwatch
+# ---------------------------------------------------------------------------
+
+def _from(address, identifier, password):
+    rate_limit._hits.clear()
+    return client.post("/auth/login", json={"identifier": identifier, "password": password},
+                       headers={"X-Forwarded-For": address})
+
+
+def test_a_strangers_wrong_passwords_do_not_keep_the_owner_out(monkeypatch):
+    monkeypatch.setattr(rate_limit, "TRUSTED_PROXY_HOPS", 1)      # as behind Render
+    _account("mira-lock@example.com", username="mira_lock")
+    for i in range(3):
+        assert _from("203.0.113.7", "mira_lock", f"guess-{i}").status_code == 401
+    assert _from("203.0.113.7", "mira_lock", "guess-x").status_code == 429
+    assert _from("198.51.100.4", "mira_lock", "testpass123").status_code == 200
+
+
+def test_wrong_passwords_from_many_places_ask_the_right_one_for_a_code(monkeypatch):
+    monkeypatch.setattr(rate_limit, "TRUSTED_PROXY_HOPS", 1)
+    monkeypatch.setattr(auth, "SIGN_IN_CODE_AFTER_ANYWHERE", 5)
+    monkeypatch.setattr(email_service, "send_sign_in_code_email", lambda to, code: None)
+    _account("spread@example.com")
+    for i in range(5):
+        assert _from(f"203.0.113.{i + 20}", "spread@example.com", "guess").status_code == 401
+    res = _from("198.51.100.5", "spread@example.com", "testpass123")
+    assert res.status_code == 403 and res.json()["detail"] == {"needs": "email_code"}
+
+
+def test_a_whole_class_can_confirm_its_email_from_one_address():
+    rate_limit._hits.clear()
+    codes = {client.post("/auth/verify-email", json={
+        "email": f"class-{i}@example.com", "code": "123456", "password": "testpass123"}).status_code for i in range(40)}
+    assert codes == {400}
+
+
+def test_no_code_is_hashed_before_the_reply(monkeypatch):
+    """The slow hash ran only for an address with an account, so the time of the
+    reply said which addresses have one. Now it runs after the reply."""
+    _account("timing@example.com")
+    later = []
+    monkeypatch.setattr(auth, "_send_code_later", lambda *a: later.append(a[1]))
+    monkeypatch.setattr(security, "hash_code", lambda code: pytest.fail("hashed before the reply"))
+    rate_limit._hits.clear()
+    assert client.post("/auth/forgot-password", json={"channel": "email", "contact": "timing@example.com"}).status_code == 200
+    db = SessionLocal()
+    db.query(User).filter(User.email == "timing@example.com").update({User.is_email_verified: False})
+    db.commit(); db.close()
+    assert client.post("/auth/resend-code", json={"email": "timing@example.com"}).status_code == 200
+    assert len(later) == 2

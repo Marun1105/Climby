@@ -449,7 +449,7 @@ def test_a_sign_in_the_app_did_not_ask_for_is_ignored():
     and a child's homework landing in a stranger's account."""
     js = _read("auth.js")
     assert "climby-oauth-nonce" in js
-    assert "payload.nonce !== expected" in js, "the deep link is accepted unchecked"
+    assert "payload.nonce !== await nonceHash(expected)" in js, "the deep link is accepted unchecked"
 
 
 def test_the_sign_in_nonce_is_not_guessable():
@@ -1144,12 +1144,11 @@ def test_the_offer_is_a_suggestion_until_it_is_pressed():
 
 def test_adding_from_the_chat_can_be_undone():
     js = _read("suggest.js")
-    assert "removeNewestMatching" in js
+    assert "Checklist.removeTask(added.id)" in js, "by id: two tasks can have the same words"
     assert "Toast.show" in js and "checklist.undo" in js
     # and the Route actually offers that door
     checklist = _read("checklist.js")
-    assert "removeNewestMatching" in checklist
-    assert re.search(r"return { init, getPendingTasks, syncBadge, addTask, removeNewestMatching[,} ]", checklist)
+    assert re.search(r"return { init, getPendingTasks, syncBadge, addTask, removeTask[,} ]", checklist)
 
 
 def test_a_typed_yes_costs_no_ai_call():
@@ -1911,10 +1910,11 @@ def test_the_app_renews_its_session_and_offers_sign_out_everywhere():
 
 
 def test_google_sign_in_swaps_a_one_time_code_for_the_session():
-    """SEC-17: the app asks for a code (v=2) and swaps it with its nonce."""
+    """SEC-17: the app asks for a code (v=3) and swaps it with its nonce, which
+    never travels in an address: only its hash does."""
     read = lambda name: open(os.path.join(FRONTEND, name), encoding="utf-8").read()
     auth = read("auth.js")
-    assert "google/start?v=2&app=" in auth and "/auth/google/exchange" in auth
+    assert "google/start?v=3&app=' + await nonceHash(nonce)" in auth and "/auth/google/exchange" in auth
     shell = open(os.path.join(os.path.dirname(__file__), "desktop", "main.js"), encoding="utf-8").read()
     assert "searchParams.get('c')" in shell
 

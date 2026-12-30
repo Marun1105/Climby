@@ -510,11 +510,12 @@ function findChromium() {
     window.__route = [];
     window.__asks = 0;
     window.Checklist.addTask = (text, subject, deadline) => {
-      window.__route.push({ text, subject, deadline });
-      return Promise.resolve();
+      const task = { id: 'task-' + window.__route.length, text, subject, deadline };
+      window.__route.push(task);
+      return Promise.resolve(task);
     };
-    window.Checklist.removeNewestMatching = (text) => {
-      const i = window.__route.map(t => t.text).lastIndexOf(text);
+    window.Checklist.removeTask = (id) => {
+      const i = window.__route.findIndex(t => t.id === id);
       if (i >= 0) window.__route.splice(i, 1);
       return Promise.resolve(i >= 0);
     };

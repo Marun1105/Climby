@@ -31,7 +31,18 @@ const Planner = (() => {
     el.textContent = text;
   }
 
+  let turn = 0;      // raised when the account changes: an older answer is dropped
+
+  function forget() {
+    turn++;
+    const el = $('planAdvice');
+    el.classList.remove('error', 'thinking');
+    el.classList.add('hidden');
+    el.replaceChildren();
+  }
+
   async function ask() {
+    const mine = turn;
     const el = $('planAdvice');
     el.classList.remove('hidden', 'error');
     el.classList.add('thinking');
@@ -52,6 +63,7 @@ const Planner = (() => {
         body: JSON.stringify({ tasks, lang: I18n.get() }),
       });
       const data = await res.json().catch(() => ({}));
+      if (mine !== turn) return;
       el.classList.remove('thinking');
       if (!res.ok) {
         showError(typeof data.detail === 'string' && data.detail ? data.detail : t('checklist.planErrOffline'));
@@ -63,11 +75,13 @@ const Planner = (() => {
         showError(t('checklist.planErrEmpty'));
       }
     } catch (err) {
+      if (mine !== turn) return;
       showError(t('checklist.planErrOffline'));
     }
   }
 
   function init() {
+    window.addEventListener('climby:account-left', forget);
     $('planBtn').addEventListener('click', () => Net.guardClick($('planBtn'), ask));
   }
 

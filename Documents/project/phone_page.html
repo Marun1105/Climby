@@ -303,9 +303,11 @@
   <section id="confirm" class="hidden">
     <h1 data-i18n="confirmTitle">Link this phone?</h1>
     <p id="confirmBody"></p>
+    <p id="confirmNow" class="hidden"></p>
     <div class="code" id="confirmCode"></div>
     <p class="code-hint" data-i18n="codeHint">Check that the same code is showing on your computer.</p>
     <button id="confirmBtn" type="button" data-i18n="confirmBtn">Yes, link this phone</button>
+    <button id="keepBtn" class="ghost hidden" type="button" data-i18n="keepBtn">No, keep it as it is</button>
   </section>
 
   <section id="ready" class="hidden">
@@ -353,6 +355,9 @@
       codeHint: 'Провери, че същият код се вижда и на компютъра.',
       confirmBtn: 'Да, свържи телефона',
       confirmBtnBusy: 'Свързвам…',
+      confirmNow: 'Сега изпраща към {name}. Това ще спре.',
+      keepBtn: 'Не, остави го така',
+      keptNote: 'Телефонът остава свързан както досега.',
       readyTitle: 'Свързан',
       readyBody: 'Снимай страница и тя ще се появи на компютъра на {name}.',
       shootBtn: 'Снимай страница',
@@ -389,6 +394,9 @@
       codeHint: 'Check that the same code is showing on your computer.',
       confirmBtn: 'Yes, link this phone',
       confirmBtnBusy: 'Linking…',
+      confirmNow: 'It sends to {name} now. That will stop.',
+      keepBtn: 'No, keep it as it is',
+      keptNote: 'This phone stays linked as before.',
       readyTitle: 'Connected',
       readyBody: "Take a photo of a page and it will show up on {name}'s computer.",
       shootBtn: 'Photograph a page',
@@ -459,7 +467,9 @@
   // ---------- състояние ----------
   // Тайната от QR кода стои в адреса. Тя важи веднъж и десет минути — след
   // потвърждаване тук остава само токенът на устройството.
-  var secret = decodeURIComponent(location.pathname.replace(/^\/p\//, '').replace(/\/$/, ''));
+  // На /phone тайна няма: телефонът вече е свързан.
+  var secret = /^\/p\//.test(location.pathname)
+    ? decodeURIComponent(location.pathname.replace(/^\/p\//, '').replace(/\/$/, '')) : '';
   var TOKEN_KEY = 'climby.device.token';
   var token = null;
   try { token = localStorage.getItem(TOKEN_KEY); } catch (e) { token = null; }
@@ -538,7 +548,34 @@
       });
   }
 
+  // Свързан телефон, който е сканирал НОВ код. Преди новият код се
+  // пренебрегваше мълчаливо и снимките продължаваха към стария профил. Сега
+  // човекът вижда накъде праща телефонът и избира.
+  function askToSwitch() {
+    return call('/devices/me', { headers: { Authorization: 'Device ' + token } }).then(function (res) {
+      if (!res.ok) { forgetToken(); return askToPair(); }
+      return res.json().then(function (now) {
+        return call('/devices/pair/' + encodeURIComponent(secret) + '/info').then(function (res) {
+          // Изтекъл или вече използван код: остава старата връзка.
+          if (!res.ok) { secret = ''; return checkExisting(); }
+          return res.json().then(function (d) {
+            fillWithName($('confirmNow'), 'confirmNow', now.user_display_name);
+            $('confirmNow').classList.remove('hidden');
+            $('keepBtn').classList.remove('hidden');
+            showInvite(d);
+          });
+        });
+      });
+    });
+  }
+
   // ---------- стъпка 2: поканата ----------
+  function showInvite(d) {
+    fillWithName($('confirmBody'), 'confirmBody', d.display_name);
+    $('confirmCode').textContent = d.confirm_code;
+    show('confirm');
+  }
+
   function askToPair() {
     if (!secret) return fail('errNoCodeTitle', 'errNoCodeBody');
     return call('/devices/pair/' + encodeURIComponent(secret) + '/info').then(function (res) {
@@ -548,9 +585,7 @@
         });
       }
       return res.json().then(function (d) {
-        fillWithName($('confirmBody'), 'confirmBody', d.display_name);
-        $('confirmCode').textContent = d.confirm_code;
-        show('confirm');
+        showInvite(d);
       });
     });
   }
@@ -561,7 +596,9 @@
     btn.textContent = t('confirmBtnBusy');
     call('/devices/pair/' + encodeURIComponent(secret) + '/claim', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: token   // старата връзка си отива с новата
+        ? { 'Content-Type': 'application/json', Authorization: 'Device ' + token }
+        : { 'Content-Type': 'application/json' },
       body: JSON.stringify({ device_name: null }),
     }).then(function (res) {
       if (!res.ok) {
@@ -590,6 +627,16 @@
     }).then(function () {
       btn.disabled = false;
       btn.textContent = t('confirmBtn');
+    });
+  });
+
+  $('keepBtn').addEventListener('click', function () {
+    secret = '';
+    try {   // иначе презареждане пита пак за кода, който човекът току-що отказа
+      history.replaceState(null, '', '/phone?' + new URLSearchParams({ lang: lang, theme: theme }).toString());
+    } catch (e) { /* и без това върви */ }
+    checkExisting().then(function () { setStatus(t('keptNote'), false); }).catch(function () {
+      fail('errOfflineTitle', 'errOfflineBody');
     });
   });
 
@@ -955,7 +1002,7 @@
   });
 
   // ---------- начало ----------
-  (token ? checkExisting() : askToPair()).catch(function () {
+  (!token ? askToPair() : secret ? askToSwitch() : checkExisting()).catch(function () {
     fail('errOfflineTitle', 'errOfflineBody');
   });
 })();

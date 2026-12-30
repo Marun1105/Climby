@@ -66,6 +66,8 @@ def _sweep(db: Session) -> None:
                                  ParentCheck.created_at < _now() - FORGET_UNUSED).delete(synchronize_session=False)
 
 
+SWITCHED_OFF = ("A parent switched this off. Only the same parent can allow it again, "
+                "so use their email address.")
 PURPOSES = ("friends", "account", "messages")
 
 
@@ -77,6 +79,38 @@ def _purpose(value: str) -> str:
 
 def is_allowed(db: Session, student_id: str, purpose: str = "friends") -> bool:
     return ages.parent_said_yes(db, student_id, purpose)
+
+
+def who_said_no(db: Session, student_id: str, purpose: str) -> Optional[str]:
+    """The address of the parent who last switched this off, or None. Until it
+    is allowed again, only that parent may say yes."""
+    row = (db.query(ParentCheck.parent_email)
+           .filter(ParentCheck.student_id == student_id, ParentCheck.purpose == purpose,
+                   ParentCheck.withdrawn_at.isnot(None))
+           .order_by(ParentCheck.withdrawn_at.desc()).first())
+    return row[0].strip().lower() if row else None
+
+
+def retire_links(db: Session, student_id: str, purpose: str) -> None:
+    """Links that were sent and not answered stop working. The caller commits."""
+    db.query(ParentCheck).filter(ParentCheck.student_id == student_id, ParentCheck.purpose == purpose,
+                                 ParentCheck.confirmed_at.is_(None)) \
+        .update({ParentCheck.expires_at: _now()}, synchronize_session=False)
+
+
+def switched_off_in_app(db: Session, student_id: str, purpose: str, parent_email: Optional[str]) -> None:
+    """A linked parent used the switch in Family: every emailed yes ends. If they
+    are the confirmed parent, the newest no is theirs. The caller commits."""
+    now = _now()
+    db.query(ParentCheck).filter(
+        ParentCheck.student_id == student_id, ParentCheck.purpose == purpose,
+        ParentCheck.confirmed_at.isnot(None), ParentCheck.withdrawn_at.is_(None)) \
+        .update({ParentCheck.withdrawn_at: now}, synchronize_session=False)
+    retire_links(db, student_id, purpose)
+    if parent_email:
+        db.add(ParentCheck(student_id=student_id, purpose=purpose, parent_email=parent_email.strip().lower(),
+                           link_hash=_hash(secrets.token_urlsafe(32)), code="", expires_at=now,
+                           confirmed_at=now, withdrawn_at=now + timedelta(microseconds=1)))
 
 
 def _pending(db: Session, student_id: str, purpose: str) -> Optional[ParentCheck]:
@@ -155,6 +189,9 @@ def ask_a_parent(body: AskIn, request: Request, background: BackgroundTasks, pur
     email = str(body.email).strip().lower()
     if email == (user.email or "").strip().lower():
         raise HTTPException(400, "Use your parent's email address, not your own.")
+    said_no = who_said_no(db, user.id, purpose)
+    if said_no and email != said_no:
+        raise HTTPException(400, SWITCHED_OFF)
     # Counted in the database, so a restart or a second worker does not reset it.
     sent_today = db.query(ParentCheck.id).filter(
         ParentCheck.student_id == user.id, ParentCheck.purpose == purpose,
@@ -163,9 +200,7 @@ def ask_a_parent(body: AskIn, request: Request, background: BackgroundTasks, pur
         raise HTTPException(429, "That is enough emails for today. Try again tomorrow.")
 
     # One live link at a time: a new one (a typo fixed, say) retires the last.
-    db.query(ParentCheck).filter(ParentCheck.student_id == user.id, ParentCheck.purpose == purpose,
-                                 ParentCheck.confirmed_at.is_(None)) \
-        .update({ParentCheck.expires_at: _now()}, synchronize_session=False)
+    retire_links(db, user.id, purpose)
     token = secrets.token_urlsafe(32)
     lang = body.lang if body.lang in ("bg", "en") else "en"
     row = ParentCheck(student_id=user.id, purpose=purpose, parent_email=email, lang=lang, link_hash=_hash(token),
@@ -182,9 +217,7 @@ def ask_a_parent(body: AskIn, request: Request, background: BackgroundTasks, pur
 def cancel(purpose: str = "friends", user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """The address was wrong: retire the link so the parent's page says so."""
     purpose = _purpose(purpose)
-    db.query(ParentCheck).filter(ParentCheck.student_id == user.id, ParentCheck.purpose == purpose,
-                                 ParentCheck.confirmed_at.is_(None)) \
-        .update({ParentCheck.expires_at: _now()}, synchronize_session=False)
+    retire_links(db, user.id, purpose)
     db.commit()
     return status_for(db, user.id, purpose)
 
@@ -484,10 +517,13 @@ def withdraw(token: str, request: Request, db: Session = Depends(get_db)):
     if row is None or row.withdrawn_at is not None:
         return withdraw_page(token, db)
     row.withdrawn_at = _now()
+    retire_links(db, row.student_id, _p(row))
     # A focus session glowing for friends stops at once, as when a parent
     # switches Friends off from their own account.
     profile = db.get(SocialProfile, row.student_id) if _p(row) == "friends" else None
     if profile is not None:
         profile.live_since = profile.live_until = None
+        # the yes given in the app ends as well, or Friends would stay open
+        profile.parent_approved_at = profile.parent_approved_by = None
     db.commit()
     return _page(row.lang, _t(row.lang, "off_done", _p(row), name=_child_name(db, row)), "")

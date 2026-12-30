@@ -592,6 +592,7 @@ const Crew = (() => {
 
   // ---------------------------------------------------------------- showing
   function demoShown() {
+    loadSeq++;                // an answer still on its way is for somebody else
     mode = 'demo';
     render(demo());
   }
@@ -846,6 +847,7 @@ const Crew = (() => {
       if (e.detail.view === 'crew') shown();
       else closeCard();
     });
+    window.addEventListener('climby:account-left', () => { loadSeq++; closeCard(); demoShown(); });
     window.addEventListener('climby:lang-changed', () => { if (visible()) shown(); });
     forgetReports();
     window.addEventListener('climby:auth-changed', () => { forgetReports(); photoShared = null; if (visible()) shown(); });

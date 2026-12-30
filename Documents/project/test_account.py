@@ -3,7 +3,7 @@
 # Run:  python -m pytest test_account.py -q
 import os
 import tempfile
-from datetime import date
+from datetime import date, datetime, timezone
 
 _tmp_db = os.path.join(tempfile.mkdtemp(), "account.db")
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_db}"
@@ -342,3 +342,46 @@ def test_the_profile_editor_changes_the_name_and_the_phone():
     assert client.patch("/account/profile", json={"display_name": "   "}, headers=h).status_code == 422
     gone = client.patch("/account/profile", json={"phone": None}, headers=h).json()
     assert gone["phone"] is None and gone["display_name"] == "Ани Петрова" and gone["city"] == "Plovdiv"
+
+
+def test_leaving_does_not_erase_what_others_reported():
+    """A report used to disappear with the account it was about. It stays for 90
+    days without the name, and goes at once if the person who made it leaves."""
+    import json
+    from datetime import timedelta
+    from sqlalchemy import text
+    import account
+    import retention
+    from models import KeptReport
+    uid, _ = _login("reported-leaves@example.com")
+    db = SessionLocal()
+    db.query(User).filter(User.id == uid).update({User.username: "threatener"})
+    victims = [User(display_name="V", username=f"victim{i}", email=f"victim{i}@example.com") for i in (1, 2)]
+    db.add_all(victims); db.flush()
+    ids = [v.id for v in victims]
+    for v in ids:
+        db.add(UserReport(reporter_id=v, reported_id=uid, screen="chat", relation="friend", reason="threat", note="He scares me",
+                          snapshot=json.dumps({"name": "Real Name", "username": "threatener", "grade": 7, "photo": "data:x",
+                                               "messages": [{"by": "them", "text": "wait for me", "at": "2026-01-01"}]}),
+                          interactions="[]"))
+        a, b = sorted((uid, v))
+        db.add(MessageFlag(user_a=a, user_b=b, about_id=uid, reason="threat",
+                           excerpt=json.dumps([{"by": "@threatener", "text": "wait for me", "at": "2026-01-01"}])))
+    db.commit()
+    if db.get_bind().dialect.name == "sqlite":
+        db.execute(text("PRAGMA foreign_keys=ON"))      # as strict as Postgres
+    account.erase_user(db, uid); db.commit()
+
+    kept = db.query(KeptReport).filter(KeptReport.other_id.in_(ids)).all()
+    assert sorted(k.kind for k in kept) == ["flag", "flag", "report", "report"] and len({k.about for k in kept}) == 1
+    everything = " ".join(k.detail + k.about for k in kept)
+    assert "wait for me" in everything and "He scares me" in everything
+    assert not any(x in everything for x in ("Real Name", "threatener", "data:x", uid))
+
+    account.erase_user(db, ids[0]); db.commit()
+    assert db.query(KeptReport).filter(KeptReport.other_id == ids[0]).count() == 0
+    retention.sweep(db, now=datetime.now(timezone.utc) + timedelta(days=91))
+    assert db.query(KeptReport).count() == 0
+    if db.get_bind().dialect.name == "sqlite":
+        db.execute(text("PRAGMA foreign_keys=OFF"))
+    db.close()

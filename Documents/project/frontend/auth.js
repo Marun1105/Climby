@@ -18,7 +18,22 @@ const Auth = (() => {
 
   function isLoggedIn() { return !!getToken(); }
 
+  // Whose things are on the screen. Signing out never reloads the page, so
+  // what one student left there has to be put away before the next one comes:
+  // `climby:account-left` is fired on "Log out", while the session still works,
+  // and when a different account signs in. Not when a session runs out by itself
+  // (the same student usually signs straight back in), and not for a guest who
+  // signs in and keeps what they were doing.
+  let owner = userId();
+  function userId() { const u = isLoggedIn() && getUser(); return u ? String(u.id) : ''; }
+  function accountLeft(next) {
+    const left = owner;
+    owner = next;
+    if (left && left !== next) window.dispatchEvent(new CustomEvent('climby:account-left'));
+  }
+
   function _setSession(token, user, remember) {
+    accountLeft(String(user.id));
     try { localStorage.setItem(KNOWN_KEY, '1'); } catch { /* the welcome shows again; harmless */ }
     const store = remember ? localStorage : sessionStorage;
     const other = remember ? sessionStorage : localStorage;
@@ -32,6 +47,7 @@ const Auth = (() => {
   // showGate: true for an explicit "Log out" click (bring back the entry gate);
   // false for a silent session-expiry logout (401), which shouldn't interrupt whatever else is on screen.
   function logout(showGate) {
+    if (showGate) accountLeft('');
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
     sessionStorage.removeItem(TOKEN_KEY);
@@ -738,9 +754,15 @@ const Auth = (() => {
       .catch(() => { /* asleep or unreachable: leave it hidden */ });
   }
 
-  function startGoogle() {
-    // A value only this copy of Climby knows. It travels to the server and comes
-    // back in the climby:// link, and a link that does not carry it is ignored
+  // SHA-256 in base64url without padding, as oauth.nonce_hash makes it.
+  async function nonceHash(nonce) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(nonce));
+    return btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  async function startGoogle() {
+    // A value only this copy of Climby knows. Its hash travels to the server and
+    // comes back in the climby:// link, and a link that does not carry it is ignored
     // below — otherwise a link someone mails you signs your app into their
     // account, and everything you write afterwards lands in their profile.
     // crypto.getRandomValues, not Math.random: this is a security token, and
@@ -750,46 +772,34 @@ const Auth = (() => {
     crypto.getRandomValues(bytes);
     const nonce = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
     try { sessionStorage.setItem(NONCE_KEY, nonce); } catch { /* private mode: the check below fails closed */ }
-    // v=2: the link brings back a one-time code, not the session itself (SEC-17)
-    window.open(BACKEND + '/auth/google/start?v=2&app=' + encodeURIComponent(nonce), '_blank');
+    // v=3: the link brings back a one-time code and only the hash of the nonce.
+    // The nonce itself is never in an address; it goes with the exchange below.
+    window.open(BACKEND + '/auth/google/start?v=3&app=' + await nonceHash(nonce), '_blank');
   }
 
   // The desktop shell catches climby://auth and hands the payload here.
-  function receiveDesktopSignIn(payload) {
-    if (!payload || !(payload.token || payload.code)) return;
+  async function receiveDesktopSignIn(payload) {
+    if (!payload || !payload.code) return;
     let expected = null;
     try { expected = sessionStorage.getItem(NONCE_KEY); } catch { /* nothing remembered */ }
-    if (!expected || payload.nonce !== expected) {
+    if (!expected || payload.nonce !== await nonceHash(expected)) {
       // We never asked for this sign-in. Say nothing and change nothing.
       return;
     }
     try { sessionStorage.removeItem(NONCE_KEY); } catch { /* it was one-use anyway */ }
 
-    if (payload.code) {
-      // The link carried a 60-second, one-use code. Only this copy of the app
-      // knows the nonce that goes with it, so a program that caught the link
-      // has nothing it can use.
-      fetch(BACKEND + '/auth/google/exchange', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: payload.code, nonce: expected }),
-      })
-        .then(res => (res.ok ? res.json() : Promise.reject(res.status)))
-        .then(data => {
-          _setSession(data.token, data.user, true);
-          if (data.is_new) showRoleChoice();
-          else hideEntryGate();
-        })
-        .catch(googleFailed);
-      return;
-    }
-
-    // An older server still sends the token itself.
-    fetch(BACKEND + '/auth/me', { headers: { Authorization: 'Bearer ' + payload.token } })
+    // The link carried a 60-second, one-use code. Only this copy of the app
+    // knows the nonce that goes with it, so a program that caught the link
+    // has nothing it can use.
+    fetch(BACKEND + '/auth/google/exchange', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: payload.code, nonce: expected }),
+    })
       .then(res => (res.ok ? res.json() : Promise.reject(res.status)))
-      .then(user => {
-        _setSession(payload.token, user, true);
-        if (payload.isNew) showRoleChoice();
+      .then(data => {
+        _setSession(data.token, data.user, true);
+        if (data.is_new) showRoleChoice();
         else hideEntryGate();
       })
       .catch(googleFailed);

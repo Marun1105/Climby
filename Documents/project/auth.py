@@ -12,7 +12,7 @@ import email_service
 import rate_limit
 import security
 import sms_service
-from db import get_db
+from db import SessionLocal, get_db
 from models import CodeAttempt, CodePurpose, LoginThrottle, User, VerificationCode
 import hashlib
 import re
@@ -210,6 +210,17 @@ def _issue_code(db: Session, user: User, purpose: CodePurpose) -> Optional[str]:
     return code
 
 
+def _send_code_later(user_id: str, purpose: CodePurpose, send, to: str) -> None:
+    """Issue a code and send it, after the reply has gone out. Hashing a code is
+    slow on purpose: done before the reply, and only for an address that has an
+    account, it told anyone with a stopwatch which addresses do."""
+    with SessionLocal() as db:
+        user = db.get(User, user_id)
+        code = _issue_code(db, user, purpose) if user is not None else None
+    if code:
+        send(to, code)
+
+
 def _consume_code(db: Session, user: User, purpose: CodePurpose, code: str,
                   reveal_lock: bool = False) -> bool:
     """True if `code` is this account's live code for `purpose`, which is then used.
@@ -336,7 +347,14 @@ def username_check(request: Request, username: str = "", db: Session = Depends(g
     return {"ok": True, "reason": None, "suggestions": []}
 
 
+# Before sign-in the only thing to count by is the address, and a school is one
+# address: these are sized for a class that signs up in the same lesson. What
+# stops guessing is counted per account: a code dies after MAX_CODE_ATTEMPTS
+# wrong tries, an account gets MAX_CODES_PER_HOUR, wrong passwords wait.
 REGISTER_PER_HOUR = 40
+CODE_TRIES_PER_HOUR = 120
+CODE_REQUESTS_PER_HOUR = 60
+SIGN_INS_PER_15_MIN = 80
 
 
 @router.post("/register")
@@ -410,9 +428,8 @@ def register(body: RegisterRequest, request: Request, background: BackgroundTask
         except IntegrityError:
             db.rollback()
             raise HTTPException(400, "That username is taken. Please choose another.")
-        code = _issue_code(db, stale, CodePurpose.verify_email)
-        if code:
-            background.add_task(email_service.send_verification_email, stale.email, code)
+        background.add_task(_send_code_later, stale.id, CodePurpose.verify_email,
+                            email_service.send_verification_email, stale.email)
         return NEUTRAL
 
     user = User(
@@ -450,15 +467,14 @@ def register(body: RegisterRequest, request: Request, background: BackgroundTask
         raise HTTPException(400, "That username is taken. Please choose another.")
     db.refresh(user)
 
-    code = _issue_code(db, user, CodePurpose.verify_email)
-    if code:
-        background.add_task(email_service.send_verification_email, user.email, code)
+    background.add_task(_send_code_later, user.id, CodePurpose.verify_email,
+                        email_service.send_verification_email, user.email)
     return NEUTRAL
 
 
 @router.post("/verify-email", response_model=AuthResponse)
 def verify_email(body: VerifyEmailRequest, request: Request, db: Session = Depends(get_db)):
-    rate_limit.enforce(request, "verify-email", max_calls=10, window_seconds=3600,
+    rate_limit.enforce(request, "verify-email", max_calls=CODE_TRIES_PER_HOUR, window_seconds=3600,
                         message="Too many attempts. Please wait a moment and try again.")
     # Един и същ отговор за непознат адрес, за вече потвърден и за сгрешен код.
     # Досега трите случая се различаваха (404 / 400 / 400 с друг текст) и това
@@ -535,6 +551,13 @@ def _send_sms_quietly(phone: str, code: str) -> None:
         pass
 
 
+def _send_reset_sms_quietly(phone: str, code: str) -> None:
+    try:
+        sms_service.send_reset_sms(phone, code)
+    except RuntimeError:
+        pass
+
+
 @router.post("/resend-registration-phone")
 def resend_registration_phone(body: ResendCodeRequest, request: Request, background: BackgroundTasks,
                               db: Session = Depends(get_db)):
@@ -546,16 +569,14 @@ def resend_registration_phone(body: ResendCodeRequest, request: Request, backgro
     # goes out after the response, so its delay does not tell either.
     user = db.query(User).filter(_email_matches(body.email)).first()
     if user and user.is_email_verified and user.phone and not user.is_phone_verified:
-        code = _issue_code(db, user, CodePurpose.verify_phone)
-        if code:
-            background.add_task(_send_sms_quietly, user.phone, code)
+        background.add_task(_send_code_later, user.id, CodePurpose.verify_phone, _send_sms_quietly, user.phone)
     return {"status": "ok"}
 
 
 @router.post("/resend-code")
 def resend_code(body: ResendCodeRequest, request: Request, background: BackgroundTasks,
                 db: Session = Depends(get_db)):
-    rate_limit.enforce(request, "resend-code", max_calls=5, window_seconds=3600,
+    rate_limit.enforce(request, "resend-code", max_calls=CODE_REQUESTS_PER_HOUR, window_seconds=3600,
                         message="Too many attempts. Please wait a moment and try again.")
     # Отговорът е един и същ, каквото и да намерим: 400 за регистриран адрес и
     # 404 за нерегистриран правеха от този ендпойнт списък на чуждите акаунти.
@@ -563,9 +584,8 @@ def resend_code(body: ResendCodeRequest, request: Request, background: Backgroun
     # сгрешило адреса си, защо кодът не идва.
     user = db.query(User).filter(_email_matches(body.email)).first()
     if user and not user.is_email_verified:
-        code = _issue_code(db, user, CodePurpose.verify_email)
-        if code:
-            background.add_task(email_service.send_verification_email, user.email, code)
+        background.add_task(_send_code_later, user.id, CodePurpose.verify_email,
+                            email_service.send_verification_email, user.email)
     return {"status": "ok", "message": "If an unverified account exists for this email, "
                                        "we have sent a new code. Please check your spam folder too."}
 
@@ -580,11 +600,22 @@ MAX_LOGIN_WAIT_SECONDS = 30
 # also needs a code sent to the account's email. A guessed password is then
 # worth nothing without the inbox.
 SIGN_IN_CODE_AFTER = 10
+# The wait and the ten are counted per account AND network address, or a stranger
+# who knows a username could keep its owner out from anywhere. Wrong passwords
+# from everywhere are still added up for the account: past this many the emailed
+# code is asked for wherever the right password comes from, and nobody waits.
+SIGN_IN_CODE_AFTER_ANYWHERE = 50
 
 
 def _throttle_key(user: Optional[User], identifier: str) -> str:
     raw = f"u:{user.id}" if user is not None else f"i:{identifier.strip().lower()}"
     return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def _throttle_key_here(request: Request, account_key: str) -> str:
+    """The same account, from this network address. Keyed, like the addresses in
+    rate_hits, so the table does not hold them."""
+    return rate_limit._who(f"{account_key}|{rate_limit._client_key(request)}")
 
 
 def _wait_if_throttled(db: Session, key: str) -> None:
@@ -599,7 +630,12 @@ def _wait_if_throttled(db: Session, key: str) -> None:
                             headers={"Retry-After": str(wait)})
 
 
-def _login_failed(db: Session, key: str) -> None:
+def _login_failed(db: Session, account_key: str, here: str) -> None:
+    _count_failure(db, account_key, waits=False)
+    _count_failure(db, here, waits=True)
+
+
+def _count_failure(db: Session, key: str, waits: bool) -> None:
     now = datetime.now(timezone.utc)
     # Old rows are cleared on the way past: a day without a wrong try starts over.
     db.query(LoginThrottle).filter(LoginThrottle.updated_at < now - timedelta(days=1)) \
@@ -611,7 +647,7 @@ def _login_failed(db: Session, key: str) -> None:
     row.failures = (row.failures or 0) + 1
     row.updated_at = now
     over = row.failures - FREE_LOGIN_FAILURES
-    row.blocked_until = now + timedelta(seconds=min(2 ** (over - 1), MAX_LOGIN_WAIT_SECONDS)) if over > 0 else None
+    row.blocked_until = now + timedelta(seconds=min(2 ** (over - 1), MAX_LOGIN_WAIT_SECONDS)) if waits and over > 0 else None
     try:
         db.commit()
     except IntegrityError:
@@ -623,28 +659,30 @@ def _login_failed(db: Session, key: str) -> None:
 def login(body: LoginRequest, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
     # Позволяваме сгрешена парола много пъти — сгрешава се често — но не и
     # безброй: без лимит паролата на всеки акаунт е въпрос на време и скрипт.
-    rate_limit.enforce(request, "login", max_calls=20, window_seconds=900,
+    rate_limit.enforce(request, "login", max_calls=SIGN_INS_PER_15_MIN, window_seconds=900,
                         message="Too many sign-in attempts. Please wait a moment and try again.")
     identifier = body.identifier.strip()
     if "@" in identifier:
         user = db.query(User).filter(_email_matches(identifier)).first()
     else:
         user = db.query(User).filter(func.lower(User.username) == identifier.lower()).first()
-    throttle_key = _throttle_key(user, identifier)
-    _wait_if_throttled(db, throttle_key)
+    account_key = _throttle_key(user, identifier)
+    here = _throttle_key_here(request, account_key)
+    _wait_if_throttled(db, here)
     # Сравнението се прави ВИНАГИ, дори когато акаунт няма. Иначе непознатият
     # адрес се връщаше за няколко милисекунди, а познатият — за четвърт секунда,
     # и всеки можеше да провери кой имейл има профил, колкото и общо да е
     # написано съобщението.
     if not user:
         security.verify_password(body.password, security.DUMMY_PASSWORD_HASH)
-        _login_failed(db, throttle_key)
+        _login_failed(db, account_key, here)
         raise HTTPException(401, "Incorrect username or email, or password.")
     if not security.verify_password(body.password, user.password_hash):
-        _login_failed(db, throttle_key)
+        _login_failed(db, account_key, here)
         raise HTTPException(401, "Incorrect username or email, or password.")
-    row = db.get(LoginThrottle, throttle_key)
-    if row is not None and row.failures >= SIGN_IN_CODE_AFTER:
+    failed = {r.key: r.failures or 0 for r in
+              db.query(LoginThrottle).filter(LoginThrottle.key.in_([account_key, here]))}
+    if failed.get(here, 0) >= SIGN_IN_CODE_AFTER or failed.get(account_key, 0) >= SIGN_IN_CODE_AFTER_ANYWHERE:
         if not body.code:
             code = _issue_code(db, user, CodePurpose.sign_in)
             if code is not None and user.email:
@@ -654,7 +692,7 @@ def login(body: LoginRequest, request: Request, background: BackgroundTasks, db:
             return JSONResponse({"detail": {"needs": "email_code"}}, status_code=403, background=background)
         if not _consume_code(db, user, CodePurpose.sign_in, body.code.strip()):
             raise HTTPException(400, "That code is incorrect or has expired.")
-    db.query(LoginThrottle).filter(LoginThrottle.key == throttle_key).delete(synchronize_session=False)
+    db.query(LoginThrottle).filter(LoginThrottle.key.in_([account_key, here])).delete(synchronize_session=False)
     db.commit()
     if not user.is_email_verified:
         raise HTTPException(403, "Please verify your email address before signing in.")
@@ -759,25 +797,15 @@ def _reset_target(db: Session, channel: str, contact: str) -> Optional[User]:
 @router.post("/forgot-password")
 def forgot_password(body: ForgotPasswordRequest, request: Request, background: BackgroundTasks,
                     db: Session = Depends(get_db)):
-    rate_limit.enforce(request, "forgot-password", max_calls=5, window_seconds=3600,
+    rate_limit.enforce(request, "forgot-password", max_calls=CODE_REQUESTS_PER_HOUR, window_seconds=3600,
                         message="Too many attempts. Please wait a moment and try again.")
     user = _reset_target(db, body.channel, body.contact)
 
     # Не издаваме дали акаунтът съществува — винаги отговаряме успешно.
     if user:
-        code = _issue_code(db, user, CodePurpose.reset_password)
-        if code is None:
-            pass                               # capped: say the same, send nothing
-        elif body.channel == "email":
-            background.add_task(email_service.send_reset_email, user.email, code)
-        else:
-            # Swallowed on purpose. Raising here answered 500 only for numbers
-            # that have an account and 200 for the rest — a way to test which
-            # phone numbers are registered. Every caller gets the same reply.
-            try:
-                sms_service.send_reset_sms(user.phone, code)
-            except RuntimeError:
-                pass
+        send, to = ((email_service.send_reset_email, user.email) if body.channel == "email"
+                    else (_send_reset_sms_quietly, user.phone))
+        background.add_task(_send_code_later, user.id, CodePurpose.reset_password, send, to)
     return {"status": "ok", "message": "If that account exists, we have sent a code."}
 
 
@@ -785,7 +813,7 @@ def forgot_password(body: ForgotPasswordRequest, request: Request, background: B
 def reset_password(body: ResetPasswordRequest, request: Request, db: Session = Depends(get_db)):
     # Кодът е 6 цифри и живее 15 минути. Без лимит той се познава с изчакване и
     # скрипт, а познатият код сменя паролата — тоест взима акаунта.
-    rate_limit.enforce(request, "reset-password", max_calls=10, window_seconds=3600,
+    rate_limit.enforce(request, "reset-password", max_calls=CODE_TRIES_PER_HOUR, window_seconds=3600,
                         message="Too many attempts. Please wait a moment and try again.")
     user = _reset_target(db, body.channel, body.contact)
 

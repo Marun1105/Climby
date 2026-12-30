@@ -6,9 +6,12 @@
 # human running a database query. Until now the only answer to "delete my
 # child's account" was exactly that.
 #
-# Deletion is total and immediate. Nothing is soft-deleted or kept "for a
-# while": the privacy policy says what is stored, and after this nothing is.
+# Deletion is immediate and nothing is soft-deleted. One exception, written in the
+# privacy policy: reports and flags about the account stay 90 days without its
+# name (_keep_reports_about), so deleting it is not a way to erase them.
 import hashlib
+import json
+import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -26,7 +29,7 @@ from auth import get_current_user
 from db import get_db
 from models import (
     Block, ClassroomMember, Classroom, CodeAttempt, FamilyInvite, FamilyLink, FocusSession,
-    FriendMessage, FriendRequest, Friendship, HoldEntry, LoginThrottle, MessageFlag, OAuthIdentity,
+    FriendMessage, FriendRequest, Friendship, HoldEntry, KeptReport, LoginThrottle, MessageFlag, OAuthIdentity,
     PairRequest, PairedDevice, ParentCheck, PhonePhoto, ProblemBrief, ProblemReport, SafetySignal,
     ScanHistory, SignInHandoff, SocialProfile, Task, User, UserReport, VerificationCode,
 )
@@ -381,6 +384,34 @@ def delete_account(
 
 
 
+def _keep_reports_about(db: Session, uid: str) -> None:
+    """Copy what others reported about this account, and what was flagged in its
+    chats, to KeptReport, without who it was."""
+    about = str(uuid.uuid4())
+    handle = db.query(User.username).filter(User.id == uid).scalar()
+    mine = f"@{handle}" if handle else None
+
+    def keep(kind, other_id, reason, detail, at):
+        db.add(KeptReport(about=about, other_id=other_id, kind=kind, reason=reason,
+                          detail=json.dumps(detail, ensure_ascii=False), happened_at=at))
+
+    for r in db.query(UserReport).filter(UserReport.reported_id == uid):
+        seen = json.loads(r.snapshot)
+        keep("report", r.reporter_id, r.reason,
+             {"note": r.note, "screen": r.screen, "relation": r.relation, "grade": seen.get("grade"),
+              "messages": seen.get("messages", []), "lately": json.loads(r.interactions)}, r.created_at)
+    for f in db.query(MessageFlag).filter(MessageFlag.about_id == uid):
+        other_id = f.user_b if f.user_a == uid else f.user_a
+        other = db.query(User.username).filter(User.id == other_id).scalar()
+        # a name neither of them has now is an old one of either: "?"
+        who = {f"@{other}": "other", mine: "them"}
+        chat = [{**m, "by": who.get(m.get("by"), "?")} for m in json.loads(f.excerpt)]
+        keep("flag", other_id, f.reason, {"messages": chat}, f.created_at)
+    for s in db.query(SafetySignal).filter(SafetySignal.user_id == uid, SafetySignal.other_id.isnot(None)):
+        keep("signal", s.other_id, s.kind, json.loads(s.detail or "{}"), s.created_at)
+    db.flush()
+
+
 def erase_user(db: Session, uid: str) -> None:
     """Everything an account owns, then the account. The caller commits.
 
@@ -413,6 +444,8 @@ def erase_user(db: Session, uid: str) -> None:
     db.query(ScanHistory).filter(ScanHistory.user_id == uid).delete(synchronize_session=False)
     db.query(ProblemBrief).filter(ProblemBrief.user_id == uid).delete(synchronize_session=False)
     db.query(ProblemReport).filter(ProblemReport.user_id == uid).delete(synchronize_session=False)
+    _keep_reports_about(db, uid)
+    db.query(KeptReport).filter(KeptReport.other_id == uid).delete(synchronize_session=False)
     db.query(UserReport).filter((UserReport.reporter_id == uid) | (UserReport.reported_id == uid)).delete(synchronize_session=False)
     db.query(ParentCheck).filter(ParentCheck.student_id == uid).delete(synchronize_session=False)
     db.query(LoginThrottle).filter(LoginThrottle.key == hashlib.sha256(f"u:{uid}".encode()).hexdigest()).delete(synchronize_session=False)

@@ -114,6 +114,19 @@ def _device_name_from_agent(user_agent: str) -> str:
     return "Phone"
 
 
+DEVICE_PREFIX = "Device "
+
+
+def _linked_device(db: Session, authorization: str) -> Optional[PairedDevice]:
+    if not authorization.startswith(DEVICE_PREFIX):
+        return None
+    return (
+        db.query(PairedDevice)
+        .filter(PairedDevice.token_hash == _fingerprint(authorization[len(DEVICE_PREFIX):]))
+        .first()
+    )
+
+
 def get_device(
     authorization: str = Header(default=""),
     db: Session = Depends(get_db),
@@ -125,14 +138,9 @@ def get_device(
     един от останалите ендпойнти: телефон, забравен отключен на чина, може да
     прати снимка и нищо друго.
     """
-    prefix = "Device "
-    if not authorization.startswith(prefix):
+    if not authorization.startswith(DEVICE_PREFIX):
         raise HTTPException(401, "This phone is not linked.")
-    device = (
-        db.query(PairedDevice)
-        .filter(PairedDevice.token_hash == _fingerprint(authorization[len(prefix):]))
-        .first()
-    )
+    device = _linked_device(db, authorization)
     if not device:
         # Същият отговор и когато телефонът е бил откачен от компютъра: за човека
         # това е едно и също положение и едно и също действие — свържи пак.
@@ -204,6 +212,7 @@ def claim_pairing(
     body: PairClaimRequest,
     request: Request,
     user_agent: str = Header(default=""),
+    authorization: str = Header(default=""),
     db: Session = Depends(get_db),
 ):
     """Човекът е потвърдил на телефона — тук поканата става връзка."""
@@ -219,6 +228,14 @@ def claim_pairing(
     # екрана и след неуспешен опит.
     db.delete(pair)
     db.flush()
+
+    # A phone holds one link. The one it had until now ends here, with whatever
+    # it sent there and nobody collected.
+    old = _linked_device(db, authorization)
+    if old is not None:
+        db.query(PhonePhoto).filter(PhonePhoto.device_id == old.id).delete(synchronize_session=False)
+        db.delete(old)
+        db.flush()
 
     paired = db.query(PairedDevice).filter(PairedDevice.user_id == owner.id).count()
     if paired >= MAX_DEVICES_PER_USER:

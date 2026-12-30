@@ -38,8 +38,9 @@ const Suggest = (() => {
     if (!window.Checklist || !Checklist.addTask) return false;
     const btn = card && card.querySelector('.suggest-add');
     if (btn) btn.disabled = true;
+    let added;
     try {
-      await Checklist.addTask(task.text, task.subject, task.deadline);
+      added = await Checklist.addTask(task.text, task.subject, task.deadline);
     } catch (err) {
       if (btn) btn.disabled = false;
       if (window.Toast) Toast.show(window.t ? t('suggest.failed') : 'Could not add it. Try again.');
@@ -63,20 +64,19 @@ const Suggest = (() => {
       Toast.show(window.t ? t('suggest.addedToast') : 'Added to Homework', {
         action: {
           label: window.t ? t('checklist.undo') : 'Undo',
-          onClick: () => undo(task, card),
+          onClick: () => undo(task, card, added),
         },
       });
     }
     return true;
   }
 
-  // Undo removes the task that was just made. Its id is not known here, so the
-  // Route is asked for the newest one matching the text — which is the one
-  // that was just added a second ago.
-  async function undo(task, card) {
-    if (!window.Checklist || !Checklist.removeNewestMatching) return;
+  // Undo removes exactly the task that was just made, by the id the server gave
+  // it: there may be an older one with the same words.
+  async function undo(task, card, added) {
+    if (!window.Checklist || !added || !added.id) return;
     try {
-      await Checklist.removeNewestMatching(task.text);
+      await Checklist.removeTask(added.id);
     } catch { /* leaving it on the Route is the safe way to fail */ }
     if (card) {
       card.classList.remove('is-added');

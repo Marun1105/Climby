@@ -146,8 +146,15 @@ const Net = (() => {
     if (res && res.status === 403 && AI_ROUTES.test(String(url)) && window.AgeGate) AgeGate.check();
   }
 
+  const whose = () => { const u = window.Auth && Auth.isLoggedIn() && Auth.getUser(); return u ? String(u.id) : ''; };
+
   async function request(url, options = {}) {
+    // An answer can take a minute from a sleeping server. If somebody else is
+    // signed in by then (or nobody), it is not theirs to see: it fails like a
+    // lost connection. Same account with a newer token: still theirs.
+    const asked = options.headers && options.headers.Authorization ? whose() : null;
     const res = await requestOnce(url, options);
+    if (asked !== null && whose() !== asked) throw new Error('The account changed while waiting.');
     noteRefusal(url, res);
     return res;
   }

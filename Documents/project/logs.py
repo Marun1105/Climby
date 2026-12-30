@@ -33,7 +33,12 @@ _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 _SECRETISH = re.compile(r"^[A-Za-z0-9_-]{16,}$")
 
 
+# /messages/with/{username}: who writes to whom is nobody's business here.
+_CHAT_WITH = re.compile(r"^(/messages/with/)[^/]+")
+
+
 def safe_path(path: str) -> str:
+    path = _CHAT_WITH.sub(r"\1…", path)
     parts = [("…" if _SECRETISH.match(p) and not _UUID.match(p) else p) for p in path.split("/")]
     return "/".join(parts)[:200]
 

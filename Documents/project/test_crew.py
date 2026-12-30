@@ -1012,3 +1012,53 @@ def test_first_letter_search_shows_at_most_eight_and_hides_the_blocked_and_the_u
     found = [p["username"] for p in client.get("/crew/search?q=many", headers=ha).json()]
     assert len(found) == 8 and "many_00" not in found and "many_young" not in found
     assert all(p["avatar"] is None and p["holds_total"] == 0 for p in client.get("/crew/search?q=many", headers=ha).json())
+
+
+# ---------------------------------------------------------------------------
+# a parent's no
+# ---------------------------------------------------------------------------
+
+def _young_and_linked(tag, purpose):
+    kid, hk = _login(f"{tag}-kid@example.com")
+    parent, hp = _login(f"{tag}-parent@example.com", role="parent")
+    _setup(hk, f"{tag}_kid", age=12)
+    db = SessionLocal()
+    db.add(FamilyLink(parent_user_id=parent, student_user_id=kid))
+    db.add(ParentCheck(student_id=kid, purpose=purpose, parent_email=f"{tag}-parent@example.com",
+                       link_hash=os.urandom(16).hex(), code="1234", expires_at=datetime.now(timezone.utc),
+                       confirmed_at=datetime.now(timezone.utc)))
+    db.commit(); db.close()
+    return kid, hk, hp
+
+
+@pytest.mark.parametrize("purpose", ["friends", "account"])
+def test_the_switch_in_family_really_closes_friends_and_opens_it_again(purpose):
+    kid, hk, hp = _young_and_linked("off" + purpose, purpose)
+    switch = lambda on: client.post("/crew/approvals", json={"student_id": kid, "allow": on}, headers=hp)
+    if purpose == "account":
+        assert switch(True).status_code == 200
+    assert client.get("/crew", headers=hk).json()["needs"] is None
+
+    assert switch(False).json()["approved"] is False
+    assert client.get("/crew", headers=hk).json()["needs"] == "parent"
+    assert client.get("/crew/approvals", headers=hp).json()[0] | {"student_id": ""} == {
+        "student_id": "", "needs_approval": True, "approved": False, "can_approve": True}
+    # the child cannot get round it with an inbox of their own
+    res = client.post("/parent-check", json={"email": "my-second-inbox@example.com"}, headers=hk)
+    assert res.status_code == 400 and "same parent" in res.json()["detail"]
+
+    assert switch(True).status_code == 200
+    assert client.get("/crew", headers=hk).json()["needs"] is None
+
+
+def test_the_emailed_off_link_closes_what_the_app_switch_opened():
+    import parent_check
+    kid, hk, hp = _young_and_linked("offmail", "friends")
+    assert client.post("/crew/approvals", json={"student_id": kid, "allow": True}, headers=hp).status_code == 200
+    db = SessionLocal()
+    db.query(ParentCheck).filter(ParentCheck.student_id == kid).update({ParentCheck.withdraw_hash: parent_check._hash("off-link")})
+    db.commit(); db.close()
+    assert client.post("/parent-check/off/off-link").status_code == 200
+    assert client.get("/crew", headers=hk).json()["needs"] == "parent"
+    asked = client.post("/parent-check", json={"email": "offmail-parent@example.com"}, headers=hk)
+    assert asked.status_code == 201, "the same parent can be asked again"

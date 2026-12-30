@@ -941,9 +941,18 @@ def approvals(user: User = Depends(get_current_user), db: Session = Depends(get_
             "needs_approval": young,
             "approved": young and _approved(db, profile),
             # only the adult whose email the parent check confirmed may say yes here
-            "can_approve": young and is_confirmed_parent(db, user, link.student_user_id),
+            "can_approve": young and _may_allow(db, user, link.student_user_id),
         })
     return out
+
+
+def _may_allow(db: Session, parent: User, student_id: str) -> bool:
+    """The adult the parent check confirmed; after a no, only the one who said it."""
+    from parent_check import who_said_no
+    said_no = who_said_no(db, student_id, "friends")
+    if said_no and not allowed_by_email(db, student_id):
+        return (parent.email or "").strip().lower() == said_no
+    return is_confirmed_parent(db, parent, student_id)
 
 
 class ApprovalIn(BaseModel):
@@ -960,12 +969,17 @@ def set_approval(body: ApprovalIn, user: User = Depends(get_current_user), db: S
     profile = db.get(SocialProfile, body.student_id) if linked else None
     if profile is None:
         raise HTTPException(404, "No linked child with Friends set up.")
-    if body.allow and not is_confirmed_parent(db, user, body.student_id):
+    if body.allow and not _may_allow(db, user, body.student_id):
         raise HTTPException(403, {"needs": "parent_email"})
     if body.allow:
         profile.parent_approved_at = _now()
         profile.parent_approved_by = user.id
     else:
+        # An emailed yes counts too (_approved), so it has to end with the switch.
+        if _approved(db, profile):
+            from parent_check import switched_off_in_app
+            switched_off_in_app(db, body.student_id, "friends",
+                                user.email if _may_allow(db, user, body.student_id) else None)
         profile.parent_approved_at = None
         profile.parent_approved_by = None
         profile.live_since = profile.live_until = None

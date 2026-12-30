@@ -66,8 +66,11 @@ const Focus = (() => {
 
   function setEnabled(v) {
     localStorage.setItem(ENABLED_KEY, v ? '1' : '0');
-    if (!v) stopSession(true);
+    // Off in the middle of a session ends it like Finish does: saved, with the
+    // summary. That goes last, because updateToggleUI hides it.
+    if (!v && !sessionStart) stopSession(true);
     updateToggleUI();
+    if (!v && sessionStart) stopSession(false);
     renderStreak();
   }
 
@@ -1284,7 +1287,7 @@ const Focus = (() => {
     $('focusPlainBtn').addEventListener('click', startPlainSession);
     $('focusStopBtn').addEventListener('click', () => stopSession(false));
     $('focusVerifyResumeBtn').addEventListener('click', verifyAndResume);
-    $('focusAgainBtn').addEventListener('click', () => showStage('Idle'));
+    $('focusAgainBtn').addEventListener('click', () => { if (!isEnabled()) setEnabled(true); showStage('Idle'); });
     window.addEventListener('climby:lang-changed', updateToggleUI);
 
     // Излизането от раздела приключва сесията. Досега единственият начин да се
@@ -1310,6 +1313,13 @@ const Focus = (() => {
       }
     });
     window.addEventListener('climby:auth-changed', renderStreak);
+    // The session belongs to who started it: saved for them (on "Log out" they
+    // are still signed in here) and over, camera included, before the next one.
+    window.addEventListener('climby:account-left', () => {
+      if (sessionLive()) stopSession(true, true);
+      $('focusSummary').classList.add('hidden');
+      updateToggleUI();
+    });
     window.addEventListener('climby:pref-changed', e => { if (e.detail.key === 'streak' || e.detail.key === 'rest') renderStreak(); });
     // Спиране отвсякъде. Води и до раздела, защото там е обобщението — иначе
     // сесията свършва и нищо не казва колко е станала.

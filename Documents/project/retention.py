@@ -37,7 +37,7 @@ _last_started = 0.0
 def sweep(db, now: datetime | None = None) -> dict:
     """Delete what has outlived its use. Returns how many rows of each went."""
     from account import erase_user
-    from models import (CodeAttempt, FamilyInvite, LoginThrottle, MessageFlag, ScanHistory,
+    from models import (CodeAttempt, FamilyInvite, KeptReport, LoginThrottle, MessageFlag, ScanHistory,
                         SignInHandoff, User, VerificationCode)
     now = now or datetime.now(timezone.utc)
     gone = {}
@@ -73,6 +73,8 @@ def sweep(db, now: datetime | None = None) -> dict:
     ).delete(synchronize_session=False)
     gone["message_flags"] = db.query(MessageFlag).filter(
         MessageFlag.created_at < now - timedelta(days=FLAG_DAYS)).delete(synchronize_session=False)
+    gone["kept_reports"] = db.query(KeptReport).filter(
+        KeptReport.created_at < now - timedelta(days=FLAG_DAYS)).delete(synchronize_session=False)
 
     db.commit()
     return gone

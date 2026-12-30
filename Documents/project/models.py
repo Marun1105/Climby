@@ -347,7 +347,8 @@ class CodeAttempt(Base):
 
 class LoginThrottle(Base):
     """Wrong passwords in a row for one account, or for one typed name that has
-    no account (SEC-05). Kept in the database, so every worker and every
+    no account (SEC-05): one row for the account from everywhere, and one for it
+    from each network address, which is the one that makes a person wait. Kept in the database, so every worker and every
     restart sees the same count; the in-memory limit was per process.
 
     The key is a hash: of the account id when the name or email belongs to
@@ -579,6 +580,26 @@ class MessageFlag(Base):
     about_id = Column(String, ForeignKey("users.id"), nullable=False)      # who wrote the message that raised it
     reason = Column(String(20), nullable=False)        # a key of messages.WHY, or messages.STRIKE
     excerpt = Column(String, nullable=False)           # JSON: by, text, at, and held if it was not delivered
+    created_at = Column(DateTime(timezone=True), default=_now, index=True)
+
+
+class KeptReport(Base):
+    """What was reported or flagged about an account that has since been deleted.
+
+    Deleting the account used to delete the evidence with it. account.erase_user
+    copies it here first, without the name, username or photo; `about` is a random
+    id shared by the rows of one account. Nothing points at users, so the deletion
+    goes through. Gone after retention.FLAG_DAYS, or when the other person, whose
+    words are in it too, deletes their own account."""
+    __tablename__ = "kept_reports"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    about = Column(String(36), nullable=False, index=True)
+    other_id = Column(String, nullable=True, index=True)       # who reported them, or was written to
+    kind = Column(String(20), nullable=False)                  # report, flag or signal
+    reason = Column(String(40), nullable=True)
+    detail = Column(String, nullable=False)                    # JSON
+    happened_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=_now, index=True)
 
 

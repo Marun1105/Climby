@@ -386,6 +386,27 @@ def test_an_updated_app_gets_a_one_time_code_not_a_token(monkeypatch):
     assert client.post("/auth/google/exchange", json={"code": q["c"], "nonce": q["n"]}).status_code == 400
 
 
+def test_the_link_does_not_carry_what_opens_it(monkeypatch):
+    """v=3: the link holds a code and the hash of the app's nonce. Whoever
+    catches it has both and still cannot sign in."""
+    import urllib.parse as up
+    nonce = "0123456789abcdef0123456789abcdef"
+    def link():
+        monkeypatch.setattr(oauth, "verify_google_id_token", lambda raw: _claims(email="caught@example.com", sub="sub-caught"))
+        monkeypatch.setattr(oauth, "_exchange_code_for_id_token", lambda code: "pretend-id-token")
+        client.cookies.clear()
+        started = client.get("/auth/google/start", params={"app": oauth.nonce_hash(nonce), "v": "3"})
+        remembered = started.cookies["climby_oauth_state"]
+        client.cookies.set("climby_oauth_state", remembered)
+        res = client.get("/auth/google/callback", params={"code": "x", "state": remembered.split(".")[0]})
+        client.cookies.clear()
+        return dict(up.parse_qsl(up.urlparse(res.headers["location"]).query))
+    q = link()
+    assert q["n"] == oauth.nonce_hash(nonce) and nonce not in str(q)
+    assert client.post("/auth/google/exchange", json={"code": q["c"], "nonce": q["n"]}).status_code == 400
+    assert client.post("/auth/google/exchange", json={"code": link()["c"], "nonce": nonce}).status_code == 200
+
+
 def test_a_one_time_code_dies_after_sixty_seconds(monkeypatch):
     import urllib.parse as up
     from datetime import datetime, timedelta, timezone

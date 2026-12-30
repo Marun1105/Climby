@@ -487,3 +487,23 @@ def test_the_server_answers_for_a_favicon_instead_of_a_404():
     res = client.get("/favicon.ico")
     assert res.status_code == 200
     assert res.headers["content-type"].startswith("image/")
+
+
+def test_a_linked_phone_moves_to_the_account_whose_code_it_scans():
+    first, second = _login("Older"), _login("Younger")
+    _, phone = _pair(first)
+    started = client.post("/devices/pair", headers=second)
+    secret = _secret_from(started.json()["url"])
+    claimed = client.post(f"/devices/pair/{secret}/claim", json={"device_name": None}, headers=phone)
+    assert claimed.status_code == 200
+    assert client.get("/devices", headers=first).json() == [], "one phone, one link"
+    assert client.get("/devices/me", headers=phone).status_code == 401
+    now = {"Authorization": f"Device {claimed.json()['token']}"}
+    assert client.get("/devices/me", headers=now).json()["user_display_name"] == "Younger"
+
+
+def test_the_phone_page_asks_before_it_keeps_an_old_link():
+    with open(os.path.join(os.path.dirname(__file__), "phone_page.html"), encoding="utf-8") as f:
+        page = f.read()
+    assert "!token ? askToPair() : secret ? askToSwitch() : checkExisting()" in page
+    assert "/^\\/p\\//.test(location.pathname)" in page, "on /phone there is no secret to ask about"

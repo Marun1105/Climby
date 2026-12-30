@@ -47,6 +47,8 @@ const ServerText = (() => {
     'The date of birth is already set. To correct it, write to us from Settings › Help & contact.': 'Датата на раждане вече е въведена. За поправка ни пиши от Настройки › Помощ и връзка.',
     "Climby does not need a parent's yes at your age.": 'На твоята възраст Climby не иска разрешение от родител.',
     "You do not need a parent's yes for this at your age.": 'На твоята възраст за това не се иска разрешение от родител.',
+    "A parent switched this off. Only the same parent can allow it again, so use their email address.":
+      'Родител го е изключил. Само същият родител може да го разреши отново, затова въведи неговия имейл.',
     "Use your parent's email address, not your own.": 'Въведи имейла на родителя си, не своя.',
     'That is enough emails for today. Try again tomorrow.': 'За днес изпратихме достатъчно писма. Опитай утре.',
     'Only student accounts are asked for this.': 'Това се пита само ученически профили.',

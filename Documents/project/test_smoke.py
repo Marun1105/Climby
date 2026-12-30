@@ -297,7 +297,9 @@ def test_registration_needs_neither_phone_nor_username():
     db.close()
 
 
-def test_login_is_rate_limited():
+def test_login_is_rate_limited(monkeypatch):
+    import auth
+    monkeypatch.setattr(auth, "SIGN_INS_PER_15_MIN", 20)
     _register_and_login("brute@example.com", "testpass123")
     for _ in range(19):
         client.post("/auth/login", json={"email": "brute@example.com", "password": "wrong"})
@@ -337,7 +339,9 @@ def test_password_reset_flow_and_rate_limit(monkeypatch):
     assert again.status_code == 400
 
 
-def test_reset_password_is_rate_limited():
+def test_reset_password_is_rate_limited(monkeypatch):
+    import auth
+    monkeypatch.setattr(auth, "CODE_TRIES_PER_HOUR", 10)
     # 6-цифрен код + без лимит = акаунтът се взима с търпение и скрипт
     for _ in range(10):
         client.post("/auth/reset-password", json={

@@ -40,7 +40,7 @@ def test_history_older_than_twelve_months_goes():
 
 def test_a_sign_up_never_confirmed_goes_after_seven_days_with_everything_it_had():
     with SessionLocal() as db:
-        old = _user(db, "never@example.com", verified=False, age_days=8)
+        old = _user(db, "never-confirmed@example.com", verified=False, age_days=8)
         new = _user(db, "pending@example.com", verified=False, age_days=2)
         kept = _user(db, "real@example.com", verified=True, age_days=400)
         db.add(Task(user_id=old.id, text="orphan"))

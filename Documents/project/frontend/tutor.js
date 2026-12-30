@@ -475,7 +475,20 @@ const Tutor = (() => {
     await send(text, appendAnswerCard(), { bubble, mode });
   }
 
+  // Another student is next: nothing of this one's stays, on screen or waiting.
+  function forget() {
+    const waiting = inFlight;
+    resetThread();
+    if (waiting) waiting.controller.abort();
+    scannedImages = [];
+    $('question').value = '';
+    $('followQuestion').value = '';
+    $('qa').classList.add('hidden');
+    $('guestKeep').classList.add('hidden');
+  }
+
   function init() {
+    window.addEventListener('climby:account-left', forget);
     window.addEventListener('climby:scan-ready', e => revealQuestionBox(e.detail.dataUrls));
     $('askBtn').addEventListener('click', () => Net.guardClick($('askBtn'), ask));
     // Quick questions fill the box; the person can still edit before sending.

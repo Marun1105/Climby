@@ -3,6 +3,7 @@
 # The client secret lives only in the environment and never reaches the app. The
 # browser leg happens in the real browser, not an embedded webview: Google rejects
 # those outright, precisely so that an app cannot read its users' passwords.
+import base64
 import hashlib
 import logging
 import os
@@ -257,8 +258,11 @@ def google_start(request: Request, app: str = "", v: str = ""):
     # v=2: an app that swaps a one-time code for its token (SEC-17). Older
     # installed apps don't send it and still get the token in the link until
     # they update; dropping that path is a one-line change once they have.
-    if v == "2" and "." in remembered:
-        remembered += ".c"
+    # v=3: what the app sends here, and gets back in the link, is a hash of its
+    # nonce. The nonce itself is only ever posted to /exchange, so a program
+    # that catches the link holds nothing it can swap.
+    if v in ("2", "3") and "." in remembered:
+        remembered += ".c" if v == "2" else ".h"
     response.set_cookie(_STATE_COOKIE, remembered, httponly=True, secure=True,
                         samesite="lax", max_age=600)
     return response
@@ -306,7 +310,7 @@ def google_callback(request: Request, code: str = "", state: str = "",
     parts = remembered.split(".")
     issued = parts[0]
     app_nonce = parts[1] if len(parts) > 1 else ""
-    wants_code = len(parts) > 2 and parts[2] == "c"
+    form = parts[2] if len(parts) > 2 else ""
     if not issued or not state or not secrets.compare_digest(issued, state):
         # Either a stale tab or somebody else's callback. Both mean: do nothing.
         return _spent(_page("This sign-in link has expired. Please try again from Climby.", status=400))
@@ -317,11 +321,12 @@ def google_callback(request: Request, code: str = "", state: str = "",
     except IdentityRejected as rejected:
         return _spent(_page(rejected.message, status=400))
 
-    if wants_code and _SAFE_NONCE.match(app_nonce or ""):
+    if form in ("c", "h") and _SAFE_NONCE.match(app_nonce or ""):
         code = secrets.token_urlsafe(32)
         now = datetime.now(timezone.utc)
         db.query(SignInHandoff).filter(SignInHandoff.expires_at < now).delete(synchronize_session=False)
-        db.add(SignInHandoff(code_hash=_handoff_hash(code), user_id=user.id, nonce=app_nonce,
+        db.add(SignInHandoff(code_hash=_handoff_hash(code), user_id=user.id, 
+                             nonce=app_nonce if form == "h" else nonce_hash(app_nonce),
                              is_new=bool(is_new), expires_at=now + HANDOFF_TTL))
         db.commit()
         return _spent(RedirectResponse(f"climby://auth?c={code}&n={app_nonce}"))
@@ -340,6 +345,11 @@ HANDOFF_TTL = timedelta(seconds=60)
 
 def _handoff_hash(code: str) -> str:
     return hashlib.sha256(code.encode("utf-8")).hexdigest()
+
+
+def nonce_hash(nonce: str) -> str:
+    """As auth.js makes it: SHA-256 in base64url, without padding."""
+    return base64.urlsafe_b64encode(hashlib.sha256(nonce.encode("utf-8")).digest()).decode().rstrip("=")
 
 
 class HandoffExchange(BaseModel):
@@ -365,7 +375,7 @@ def google_exchange(body: HandoffExchange, request: Request, db: Session = Depen
     db.delete(row)
     db.commit()
     at = row.expires_at if row.expires_at.tzinfo else row.expires_at.replace(tzinfo=timezone.utc)
-    if at < datetime.now(timezone.utc) or not secrets.compare_digest(row.nonce, body.nonce):
+    if at < datetime.now(timezone.utc) or not secrets.compare_digest(row.nonce, nonce_hash(body.nonce)):
         raise HTTPException(400, expired)
     user = db.get(User, row.user_id)
     if user is None:
