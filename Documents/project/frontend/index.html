@@ -90,7 +90,7 @@
   <div id="welcomePanel" class="welcome hidden">
     <div class="welcome-copy">
       <h1 id="welcomeTitle" class="welcome-title" data-i18n="welcome.title">Homework that finally makes sense.</h1>
-      <p class="welcome-sub" data-i18n="welcome.sub">Photograph a problem. ClimbAI explains it step by step, until it clicks.</p>
+      <p class="welcome-sub" data-i18n="welcome.sub">Take a photo of a problem and go through it with ClimbAI.</p>
       <div id="welcomeMenu" class="welcome-menu">
         <button id="welcomeStart" class="pick is-main" type="button">
           <span class="pick-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="4"/><path d="M3 20c0-3.6 3-5.6 7-5.6 1.2 0 2.3.2 3.3.6M18 14v6M15 17h6"/></svg></span>
@@ -130,7 +130,7 @@
 
     <form novalidate id="loginForm" class="auth-form">
       <h2 class="auth-title" data-i18n="auth.loginTitle">Welcome back</h2>
-      <p class="auth-lede" data-i18n="auth.loginLede">Your homework and finished work are here, on any device.</p>
+      <p class="auth-lede" data-i18n="auth.loginLede">Log in to see your homework.</p>
       <div class="field">
         <span class="field-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span>
         <input id="loginEmail" type="text" placeholder=" " autocomplete="username" autocapitalize="none" spellcheck="false">
@@ -167,7 +167,7 @@
 
     <form novalidate id="registerForm" class="auth-form hidden">
       <h2 class="auth-title" data-i18n="auth.registerTitle">Create your account</h2>
-      <p class="auth-lede" data-i18n="auth.registerLede">Four fields now. The rest we ask after you sign in — and you can skip it.</p>
+      <p class="auth-lede" data-i18n="auth.registerLede">Four fields and you have an account.</p>
       <div class="field">
         <span class="field-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/><circle cx="12" cy="8" r="4"/><path d="M2 12h3"/></svg></span>
         <input id="registerUsername" type="text" placeholder=" " autocomplete="username" maxlength="20">
@@ -194,7 +194,7 @@
         <label for="registerPassword" data-i18n="auth.password">Password</label>
       </div>
       <!-- The rule is said before anyone types, not only after they get it wrong. -->
-      <p id="registerPwHint" class="field-hint" data-i18n="auth.pwHint">At least 8 characters. A longer phrase is stronger than symbols.</p>
+      <p id="registerPwHint" class="field-hint" data-i18n="auth.pwHint">At least 8 characters.</p>
       <div id="registerPwStrength" class="pw-strength hidden">
         <div class="pw-strength-track"><span id="registerPwBar" class="pw-strength-fill"></span></div>
         <span id="registerPwLabel" class="pw-strength-label"></span>
@@ -251,7 +251,7 @@
 
 
     <form novalidate id="forgotForm" class="auth-form hidden">
-      <div class="explainer" data-i18n="auth.forgotInfo">No worries — it happens to everyone. Enter your email or username and we'll send a code to the account's email.</div>
+      <div class="explainer" data-i18n="auth.forgotInfo">Enter your email or username and we'll email you a code.</div>
       <div class="field">
         <span class="field-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span>
         <input id="forgotEmail" type="text" placeholder=" " autocomplete="username" autocapitalize="none" spellcheck="false">
@@ -361,12 +361,12 @@
       <p id="accountSignOutAllMsg" class="settings-note hidden" role="status"></p>
     </div>
     <div class="settings-row" data-icon="download">
-      <span><span data-i18n="account.exportTitle">Your data</span><br><small class="settings-note" data-i18n="account.exportHint">Everything Climby keeps about you, as one file.</small></span>
+      <span><span data-i18n="account.exportTitle">Your data</span><br><small class="settings-note" data-i18n="account.exportHint">Download everything in your account as one file.</small></span>
       <button id="accountExportBtn" class="btn-secondary" type="button" data-i18n="account.exportBtn">Download</button>
     </div>
       <div class="settings-row settings-row-stack account-danger" data-icon="trash">
         <span data-i18n="account.deleteTitle">Delete account</span>
-        <p class="settings-note" data-i18n="account.deleteHint">Removes your account and everything in it — tasks, questions, sessions, links. Immediately, and for good.</p>
+        <p class="settings-note" data-i18n="account.deleteHint">Deletes your account and everything in it. This can't be undone.</p>
         <button id="accountDeleteBtn" class="btn-danger-outline" type="button" data-i18n="account.deleteBtn">Delete my account</button>
         <form id="accountDeleteForm" class="account-form hidden" novalidate>
           <input id="accountDeletePw" type="password" autocomplete="current-password" data-i18n-placeholder="account.deletePw" placeholder="Your password, to confirm">
@@ -378,7 +378,7 @@
     </section>
     <section class="settings-group appearance-group" id="setAppearance">
     <h3 class="settings-section" data-i18n="settings.secAppearance">Appearance</h3>
-    <p class="settings-note settings-description" data-i18n="settings.appearanceHint">Choose the language and look that feel right for you.</p>
+    <p class="settings-note settings-description" data-i18n="settings.appearanceHint">Language, theme and colours.</p>
     <!-- the live copy of the main screen; on a wide window it stays beside the
          options while they scroll -->
     <div class="theme-stage">
@@ -395,7 +395,7 @@
         <div class="tp-main">
           <div class="tp-mark"></div>
           <div class="tp-title" data-i18n="nav.tutor">ClimbAI</div>
-          <div class="tp-sub" data-i18n="page.tutorSubtitle">Photograph a problem and we work through it together — step by step, until it clicks.</div>
+          <div class="tp-sub" data-i18n="page.tutorSubtitle">Take a photo of a problem, or type your question.</div>
           <div class="tp-cards">
             <div class="tp-card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><b data-i18n="entry.cameraTitle">The camera here</b><span class="tp-line"></span></div>
             <div class="tp-card tp-card-ai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/></svg><b data-i18n="entry.phoneTitle">Your phone</b><span class="tp-line"></span></div>
@@ -441,7 +441,7 @@
     <div class="settings-row settings-row-stack" data-icon="drop">
       <span data-i18n="look.accent">Accent colour</span>
       <div id="accentSwatches" class="accent-swatches" role="group" data-i18n-aria="look.accent" aria-label="Accent colour"></div>
-      <p class="settings-note" data-i18n="look.accentNote">The colour of buttons, ticks and whatever is selected. Every theme has its own — change it here.</p>
+      <p class="settings-note" data-i18n="look.accentNote">Used for buttons, ticks and selected items.</p>
     </div>
     <div class="settings-row settings-row-stack" data-icon="spark">
       <span data-i18n="look.ai">ClimbAI colour</span>
@@ -503,7 +503,7 @@
       </div>
     </div>
     <div class="settings-row" data-icon="reset">
-      <span><span data-i18n="look.reset">Default look</span><br><small class="settings-note" data-i18n="look.resetNote">Resets colour, background, corners and font. Your theme stays.</small></span>
+      <span><span data-i18n="look.reset">Default look</span><br><small class="settings-note" data-i18n="look.resetNote">Resets colour, background, corners and font.</small></span>
       <button id="lookResetBtn" class="btn-secondary tour-replay" type="button" data-i18n="look.resetBtn">Reset</button>
     </div>
     <div class="settings-row" data-icon="textsize">
@@ -524,7 +524,7 @@
           <option value="easy" data-i18n="settings.readingEasy">More spacing</option>
         </select>
       </div>
-      <p class="settings-note" data-i18n="settings.readingNote">More space between letters and lines, and shorter lines — easier on the eyes, especially with dyslexia.</p>
+      <p class="settings-note" data-i18n="settings.readingNote">More space between letters and lines. Can help with dyslexia.</p>
     </div>
     <div class="settings-row" data-icon="flame">
       <span class="settings-label" data-i18n="settings.streak">Days in a row</span>
@@ -534,7 +534,7 @@
           <option value="off" data-i18n="settings.streakOff">Don't show</option>
         </select>
       </div>
-      <p class="settings-note" data-i18n="settings.streakNote">The days-in-a-row count is for you. If it stresses you, turn it off — your study days are still counted.</p>
+      <p class="settings-note" data-i18n="settings.streakNote">Shows how many days in a row you studied.</p>
     </div>
     <div class="settings-row" data-icon="sky">
       <span class="settings-label" data-i18n="settings.rest">Rest days</span>
@@ -544,7 +544,7 @@
           <option value="weekend" data-i18n="settings.restWeekend">Saturday and Sunday</option>
         </select>
       </div>
-      <p class="settings-note" data-i18n="settings.restNote">A rest day never breaks your run. If you study on one, it still counts.</p>
+      <p class="settings-note" data-i18n="settings.restNote">Rest days don't break your days in a row.</p>
     </div>
     </section>
     <section class="settings-group" id="setTutor">
@@ -557,7 +557,7 @@
           <option value="full" data-i18n="settings.tutorFull">Full solutions</option>
         </select>
       </div>
-      <p class="settings-note" data-i18n="settings.tutorNote">Hints teach more; full solutions are for the night before a test.</p>
+      <p class="settings-note" data-i18n="settings.tutorNote">Choose hints or full solutions.</p>
     </div>
     <div class="settings-row" data-icon="speaker">
       <span class="settings-label" data-i18n="settings.autoread">Read aloud</span>
@@ -584,23 +584,23 @@
       <div id="voicePicker" class="voice-picker"></div>
     </div>
     <div class="settings-row" data-icon="memory" id="setMemory">
-      <span><span data-i18n="memory.title">ClimbAI memory</span><br><small class="settings-note" data-i18n="memory.switchHint">ClimbAI remembers your grade, homework, focus time and recent questions, so it never starts from zero.</small></span>
+      <span><span data-i18n="memory.title">ClimbAI memory</span><br><small class="settings-note" data-i18n="memory.switchHint">Uses your grade, homework, focus time and recent questions in its answers.</small></span>
       <label class="switch"><input id="memoryOn" type="checkbox" role="switch" data-i18n-aria="memory.title" aria-label="ClimbAI memory"><span class="switch-track"></span></label>
     </div>
     <div class="settings-row settings-row-stack memory-know-row" data-icon="eye" id="memoryKnowRow">
-      <span><span data-i18n="memory.knowTitle">What ClimbAI knows about you</span><br><small class="settings-note" data-i18n="memory.knowHint">Word for word what it is told with each question — nothing more is kept or guessed.</small></span>
+      <span><span data-i18n="memory.knowTitle">What ClimbAI knows about you</span><br><small class="settings-note" data-i18n="memory.knowHint">This exact text goes with each question.</small></span>
       <div class="memory-know-actions">
         <button id="memoryShowBtn" class="btn-secondary" type="button" aria-expanded="false" aria-controls="memoryKnowText" data-i18n="memory.show">Show</button>
         <button id="memoryDownloadBtn" class="btn-secondary" type="button" data-i18n="memory.download">Download</button>
       </div>
       <pre id="memoryKnowText" class="memory-know-text hidden" tabindex="0"></pre>
     </div>
-    <p id="memoryLoginHint" class="settings-note memory-login-hint hidden" data-i18n="memory.loginHint">Sign in and ClimbAI remembers you. Chat works without it too.</p>
+    <p id="memoryLoginHint" class="settings-note memory-login-hint hidden" data-i18n="memory.loginHint">Sign in to turn memory on.</p>
     <p id="memoryStorageError" class="settings-note memory-storage-error hidden" role="alert" data-i18n="memory.storageError">Your memory choices could not be saved in this browser.</p>
     <div class="settings-row settings-row-stack memory-note-row" data-icon="note">
       <label class="memory-option">
         <input id="memoryPersonal" type="checkbox">
-        <span><strong data-i18n="memory.personal">Tell ClimbAI something about you</strong><small data-i18n="memory.personalHint">How you like things explained, what you find hard. Only what you write — ClimbAI never guesses.</small></span>
+        <span><strong data-i18n="memory.personal">Tell ClimbAI something about you</strong><small data-i18n="memory.personalHint">How you like things explained and what you find hard.</small></span>
       </label>
       <textarea id="memoryPersonalNote" class="memory-note-input hidden" maxlength="600" rows="3" data-i18n-placeholder="memory.personalPlaceholder" placeholder="For example: Please use visual examples when explaining fractions."></textarea>
     </div>
@@ -724,11 +724,11 @@
       <button id="tourReplayBtn" class="btn-secondary tour-replay" type="button" data-i18n="settings.tourBtn">Show again</button>
     </div>
     <div class="settings-row" data-icon="speaker">
-      <span><span data-i18n="holds.soundSetting">Sound effects</span><br><small class="settings-note" data-i18n="holds.soundHint">A clink for every point you earn, and a little fanfare for the big ones.</small></span>
+      <span><span data-i18n="holds.soundSetting">Sound effects</span><br><small class="settings-note" data-i18n="holds.soundHint">Plays a sound when you earn points.</small></span>
       <label class="switch"><input id="soundsOn" type="checkbox" role="switch" data-i18n-aria-label="holds.soundSetting" aria-label="Sound effects" checked><span class="switch-track"></span></label>
     </div>
     <div class="settings-row" data-icon="bell">
-      <span><span data-i18n="hw.setting">Homework reminders</span><br><small class="settings-note" data-i18n="hw.settingHint">Off until you turn it on. At most once an evening, between 18:30 and 20:30, only when something is due today or tomorrow.</small></span>
+      <span><span data-i18n="hw.setting">Homework reminders</span><br><small class="settings-note" data-i18n="hw.settingHint">One reminder between 18:30 and 20:30, when something is due today or tomorrow.</small></span>
       <label class="switch"><input id="hwRemindOn" type="checkbox" role="switch" data-i18n-aria-label="hw.setting" aria-label="Homework reminders"><span class="switch-track"></span></label>
     </div>
     <div class="settings-row" data-icon="book">
@@ -1011,7 +1011,7 @@
     <span class="home-ai-star climbai-mark climbai-mark--color" aria-hidden="true"></span>
     <span class="home-ai-text">
       <strong data-i18n="nav.tutor">ClimbAI</strong>
-      <span data-i18n="home.aiHint">Photograph a problem and we work through it together, step by step.</span>
+      <span data-i18n="home.aiHint">Take a photo of a problem or type a question.</span>
     </span>
     <svg class="home-ai-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
   </button>
@@ -1077,7 +1077,7 @@
 <main id="view-tutor" class="view hidden">
 <header class="page-header">
   <h1 data-i18n="nav.tutor">ClimbAI</h1>
-  <p class="page-subtitle" data-i18n="page.tutorSubtitle">Photograph a problem and we work through it together — step by step, until it clicks.</p>
+  <p class="page-subtitle" data-i18n="page.tutorSubtitle">Take a photo of a problem, or type your question.</p>
   <button class="help-toggle" type="button" data-help-view="tutor" aria-expanded="false" data-i18n-aria="help.aria" aria-label="How this screen works"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.3 2.4c-.6.2-.9.8-.9 1.4v.4"/><path d="M12 17h.01"/></svg></button>
 </header>
 
@@ -1085,7 +1085,7 @@
 <section class="ai-signin tutor-signin" aria-labelledby="tutorSigninTitle">
   <div class="tutor-signin-text">
     <h2 id="tutorSigninTitle" data-i18n="signin.title">Sign in to ask ClimbAI</h2>
-    <p data-i18n="welcome.sub">Photograph a problem. ClimbAI explains it step by step, until it clicks.</p>
+    <p data-i18n="welcome.sub">Take a photo of a problem and go through it with ClimbAI.</p>
     <div class="tutor-signin-actions">
       <button class="tutor-signin-main" type="button" data-ai-signin="register" data-i18n="signin.create">Create account</button>
       <button class="tutor-signin-second" type="button" data-ai-signin="login" data-i18n="auth.loginLink">Log in</button>
@@ -1114,7 +1114,7 @@
 <!-- Нарочно НЕ носи класа .stage: той е кутията на визьора, с аспект 3:4 за
      портретна снимка. Върху екран с избор това е просто голяма празна дупка. -->
 <div class="explainer help-note hidden" data-ai-only>
-  <strong data-i18n="tutor.how">How ClimbAI works:</strong> <span data-i18n="tutor.howShort">you photograph the problem and get the road to the answer, not just the answer — so you can solve the next one yourself.</span>
+  <strong data-i18n="tutor.how">How ClimbAI works:</strong> <span data-i18n="tutor.howShort">take a photo or type a question. You get the steps, so you can solve the next one yourself.</span>
   <span id="tutorHowMore" class="explainer-more" hidden><span data-i18n="tutor.howBody">The photo itself is never stored. What ClimbAI read off the page is written down, and for maths, physics and chemistry a worked solution it keeps to itself and steers by, so it does not have to read the page again for every question; Completed work keeps what you asked and what came back.</span></span>
   <button type="button" class="explainer-more-btn" aria-expanded="false" aria-controls="tutorHowMore" data-i18n="tutor.howMoreBtn">What we keep</button>
 </div>
@@ -1140,7 +1140,7 @@
         </svg>
       </span>
       <span class="entry-choice-title" data-i18n="entry.phoneTitle">Your phone</span>
-      <span class="entry-choice-hint" data-i18n="entry.phoneHint">The better camera. The photo arrives here by itself.</span>
+      <span class="entry-choice-hint" data-i18n="entry.phoneHint">Take the photo with your phone. It opens here.</span>
     </button>
 
     <button id="entryPaperBtn" class="entry-choice" type="button">
@@ -1151,7 +1151,7 @@
       <span class="entry-choice-hint" data-i18n="entry.paperHint">The grade-7 НВО maths papers from 2016 to 2026, already photographed.</span>
     </button>
   </div>
-  <p class="entry-paste-hint"><span class="entry-desk-only" data-i18n="entry.pasteHint">Or paste a picture (Ctrl+V), or drop one here.</span> <button id="entryChooseFile" type="button" class="entry-file-btn" data-i18n="entry.chooseFile">Choose a file</button></p>
+  <p class="entry-paste-hint"><span class="entry-desk-only" data-i18n="entry.pasteHint">You can also paste (Ctrl+V) or drop a picture here.</span> <button id="entryChooseFile" type="button" class="entry-file-btn" data-i18n="entry.chooseFile">Choose a file</button></p>
 
 <!-- Снимка от телефона: лаптопът рядко има камера, годна за страница от учебник,
      а телефонът в джоба винаги има. Свързва се веднъж и остава свързан. -->
@@ -1168,9 +1168,9 @@
       <span data-i18n="phone.connected">Phone connected</span>
       <strong id="phoneDeviceName"></strong>
     </p>
-    <p class="hint" data-i18n="phone.connectedHint">Take a photo on your phone and it shows up here by itself.</p>
+    <p class="hint" data-i18n="phone.connectedHint">Photos you take on your phone open here.</p>
     <button id="phoneRepairBtn" class="btn-link" type="button" data-i18n="phone.another">Show the QR code again</button>
-    <p class="hint phone-another-hint" data-i18n="phone.anotherHint">If you closed the page on your phone — or you're linking a different one.</p>
+    <p class="hint phone-another-hint" data-i18n="phone.anotherHint">Link another phone, or the same one again.</p>
   </div>
 
   <div id="phoneQr" class="phone-qr hidden">
@@ -1228,7 +1228,7 @@
     </button>
     <div>
       <h2 class="paper-title" data-i18n="papers.title">Past papers</h2>
-      <p class="paper-sub" data-i18n="papers.sub">The real exams from the Ministry. Pick a year and a page — then ask about a problem.</p>
+      <p class="paper-sub" data-i18n="papers.sub">Past exams from the Ministry. Pick a year and a page.</p>
     </div>
   </div>
   <div id="paperExams" class="paper-tabs" role="group" data-i18n-aria-label="papers.examsAria" aria-label="Exam"></div>
@@ -1270,7 +1270,7 @@
       </g>
     </svg>
   </figure>
-  <p class="howto-caption" data-i18n="entry.howtoCaption">Show your phone the code once. After that every photo lands here on its own.</p>
+  <p class="howto-caption" data-i18n="entry.howtoCaption">Scan the code with your phone. You only do this once.</p>
 </div>
 
 <!-- показва се вместо камерата на компютри без такава: качването е равностоен път, не грешка -->
@@ -1397,7 +1397,7 @@
   <div class="quick-replies" role="group" data-i18n-aria-label="scanner.quickLabel" aria-label="Quick questions">
     <button id="explainAgainBtn" type="button" class="quick-reply" data-i18n="scanner.explainAgain">Explain it differently</button>
     <button id="fullSolutionBtn" type="button" class="quick-reply hidden" data-i18n="scanner.fullSolution">Show the full solution</button>
-    <span id="solutionGate" class="solution-gate" data-i18n="scanner.solutionGate">Try one step and write what you got — then you can see the full solution. It sticks better that way.</span>
+    <span id="solutionGate" class="solution-gate" data-i18n="scanner.solutionGate">Write one step first. Then the full solution opens.</span>
   </div>
   <p class="ai-note" data-i18n="scanner.aiNote">ClimbAI is an AI and can be wrong — it can misread a photo or slip on a calculation. Check the steps that matter.</p>
   <textarea id="followQuestion" data-i18n-aria-label="scanner.followUpPlaceholder" aria-label="Reply, or ask more…" rows="2" data-i18n-placeholder="scanner.followUpPlaceholder" placeholder="Reply, or ask more…"></textarea>
@@ -1409,7 +1409,7 @@
 <main id="view-checklist" class="view hidden">
 <header class="page-header">
   <h1 data-i18n="nav.checklist">Homework</h1>
-  <p class="page-subtitle" data-i18n="page.checklistSubtitle">Today's homework: everything due, in one place, the most urgent on top.</p>
+  <p class="page-subtitle" data-i18n="page.checklistSubtitle">Sorted by due date.</p>
   <button class="help-toggle" type="button" data-help-view="checklist" aria-expanded="false" data-i18n-aria="help.aria" aria-label="How this screen works"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.3 2.4c-.6.2-.9.8-.9 1.4v.4"/><path d="M12 17h.01"/></svg></button>
 </header>
 
@@ -1426,7 +1426,7 @@
   <div id="checklistApp" class="hidden">
 
     <div class="explainer help-note hidden">
-      <strong data-i18n="checklist.how">How Homework works:</strong> <span data-i18n="checklist.howBody">add a task with a subject and deadline. The most urgent ones show up first. Check it off when you finish it.</span>
+      <strong data-i18n="checklist.how">How Homework works:</strong> <span data-i18n="checklist.howBody">add a task with a subject and a due date. Tick it when it's done.</span>
     </div>
 
     <!-- The left column on a wide screen: adding, and asking for a plan. Under
@@ -1468,7 +1468,7 @@
          its own chips off halfway across an empty screen. -->
     <div id="subjectBar" class="subject-bar hidden" role="group" data-i18n-aria-label="subjects.filterAria" aria-label="Filter by subject"></div>
     <ul id="taskList" class="task-list"></ul>
-    <div id="taskEmpty" class="empty-state"><span class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 6.5h11M9.5 12h11M9.5 17.5h11"/><path d="m3 6.5 1.4 1.4L7 5.4"/><path d="m3 12 1.4 1.4L7 10.9"/><path d="m3 17.5 1.4 1.4L7 16.4"/></svg></span><p class="empty-title" data-i18n="checklist.emptyDefault">No tasks yet — add your first one above.</p></div>
+    <div id="taskEmpty" class="empty-state"><span class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 6.5h11M9.5 12h11M9.5 17.5h11"/><path d="m3 6.5 1.4 1.4L7 5.4"/><path d="m3 12 1.4 1.4L7 10.9"/><path d="m3 17.5 1.4 1.4L7 16.4"/></svg></span><p class="empty-title" data-i18n="checklist.emptyDefault">No tasks yet. Add one above.</p></div>
 
 
   </div>
@@ -1530,7 +1530,7 @@
 <main id="view-history" class="view hidden">
 <header class="page-header">
   <h1 data-i18n="nav.history">Done &amp; dusted</h1>
-  <p class="page-subtitle" data-i18n="page.historySubtitle">Everything you have already finished. It is nice to look back.</p>
+  <p class="page-subtitle" data-i18n="page.historySubtitle">Finished homework and past questions.</p>
   <button class="help-toggle" type="button" data-help-view="history" aria-expanded="false" data-i18n-aria="help.aria" aria-label="How this screen works"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.3 2.4c-.6.2-.9.8-.9 1.4v.4"/><path d="M12 17h.01"/></svg></button>
 </header>
 
@@ -1546,7 +1546,7 @@
 
   <div id="historyApp" class="hidden">
     <div class="explainer help-note hidden">
-      <strong data-i18n="history.intro">Here's everything you've already finished.</strong> <span data-i18n="history.introBody">You can see when you added it, what the deadline was, and whether you made it on time.</span>
+      <strong data-i18n="history.intro">Homework you have finished.</strong> <span data-i18n="history.introBody">See when you added each task and if it was on time.</span>
     </div>
 
     <!-- The record in three numbers, above the list it summarises. Filled by
@@ -1568,7 +1568,7 @@
       <ul id="historyList" class="task-list"></ul>
       <div id="historyEmpty" class="empty-state">
         <span class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.4 2.4 4.6-5"/></svg></span>
-        <p class="empty-title" data-i18n="history.emptyDefault">You haven't completed anything yet — finish something in Homework and it will show up here.</p>
+        <p class="empty-title" data-i18n="history.emptyDefault">Nothing finished yet. Tasks you tick in Homework appear here.</p>
         <button class="empty-cta" type="button" data-goto-view="checklist" data-i18n="history.emptyCta">Go to Homework</button>
       </div>
     </div>
@@ -1595,13 +1595,13 @@
 <main id="view-focus" class="view hidden">
 <header class="page-header">
   <h1 data-i18n="nav.focus">Focus mode</h1>
-  <p class="page-subtitle" data-i18n="page.focusSubtitle">A quiet count of the time while you study. No picture ever leaves this device.</p>
+  <p class="page-subtitle" data-i18n="page.focusSubtitle">Time your studying. The camera is optional, and its picture stays on this device.</p>
   <button class="help-toggle" type="button" data-help-view="focus" aria-expanded="false" data-i18n-aria="help.aria" aria-label="How this screen works"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.3 2.4c-.6.2-.9.8-.9 1.4v.4"/><path d="M12 17h.01"/></svg></button>
 </header>
 
 
   <div class="explainer help-note hidden">
-    <strong data-i18n="focus.how">How Focus mode works:</strong> <span data-i18n="focus.howBody">quietly tracks how much time you spend at your desk while studying. Each session requires a brief face check on this device; if a clearly different face sits down, the session pauses, and it carries on by itself when you are back. Frames and the temporary template are never uploaded, and the template is erased when the session ends. This is not secure authentication.</span>
+    <strong data-i18n="focus.how">How Focus mode works:</strong> <span data-i18n="focus.howBody">times how long you study. With the camera on, it also checks if you are at your desk. It starts with a short face check and pauses if someone else sits down. The face check is erased when the session ends.</span>
   </div>
 
   <!-- Show session history beside the timer only when it is available and the
@@ -1626,16 +1626,16 @@
     <div class="focus-verify-notice">
       <span>
         <strong data-i18n="focus.verifyLabel">Face check — required whenever the camera is on</strong>
-        <small data-i18n="focus.verifyHint">A session with the camera starts with a short on-device face match. Its temporary template is erased at session end. This is not secure authentication. Without the camera there is no check.</small>
+        <small data-i18n="focus.verifyHint">Compares your face on this device only, and is erased when the session ends. Not needed without the camera.</small>
       </span>
     </div>
     <span class="focus-ring" aria-hidden="true"></span>
-    <p id="focusOff" class="hint" data-i18n="focus.offHint">Turn on the study timer when you want to track a study session. You can start with or without the camera. You can study without the timer too.</p>
+    <p id="focusOff" class="hint" data-i18n="focus.offHint">Start a session with or without the camera.</p>
     <div class="focus-safety" aria-label="Camera privacy" data-i18n-aria-label="focus.safetyAria">
       <p><span class="focus-safety-check" aria-hidden="true">✓</span><span data-i18n="focus.cameraLocal">Camera processing stays on this device.</span></p>
       <p><span class="focus-safety-check" aria-hidden="true">✓</span><span data-i18n="focus.cameraNotStored">Camera frames are not uploaded or saved.</span></p>
-      <p><span class="focus-safety-check" aria-hidden="true">✓</span><span data-i18n="focus.cameraPresence">The camera only counts whether someone is at the desk — not where you look, not mood, not attention.</span></p>
-      <p><span class="focus-safety-check" aria-hidden="true">✓</span><span data-i18n="focus.cameraOptional">The camera is optional: "Start without the camera" runs the same timer without it. If you are under 14, ask a parent before turning it on.</span></p>
+      <p><span class="focus-safety-check" aria-hidden="true">✓</span><span data-i18n="focus.cameraPresence">The camera only checks if someone is at the desk.</span></p>
+      <p><span class="focus-safety-check" aria-hidden="true">✓</span><span data-i18n="focus.cameraOptional">You can start without the camera. Under 14, ask a parent before turning it on.</span></p>
       <p class="focus-safety-caveat"><span class="focus-safety-warning" aria-hidden="true">!</span><span data-i18n="focus.cameraLimit">Face matching is a session check, not secure identity authentication or liveness detection.</span></p>
     </div>
   </div>
@@ -1698,7 +1698,7 @@
         </button>
       </div>
     </div>
-    <p id="focusStatus" class="focus-status" data-i18n="focus.runningStatus">Session running — work calmly, I'll do the counting for you.</p>
+    <p id="focusStatus" class="focus-status" data-i18n="focus.runningStatus">Session running.</p>
     <div id="focusVerifyPaused" class="focus-verify-paused hidden" role="alert" aria-live="assertive">
       <strong data-i18n="focus.verifyPausedTitle">Session paused: this doesn’t match the face that started it.</strong>
       <p id="focusVerifyMessage" data-i18n="focus.verifyPausedHint">Come back in front of the camera — the session carries on by itself once it sees you.</p>
@@ -1732,7 +1732,7 @@
 <main id="view-crew" class="view hidden">
   <header class="page-header">
     <h1 data-i18n="nav.crew">Friends</h1>
-    <p class="page-subtitle" data-i18n="page.crewSubtitle">Write to a friend, and see who is studying now.</p>
+    <p class="page-subtitle" data-i18n="page.crewSubtitle">Your friends and your messages.</p>
   </header>
   <div id="crewStage" class="crew-stage"></div>
 </main>
@@ -1815,7 +1815,7 @@
     <button id="chatMemoryManage" class="chat-memory-manage" type="button" data-i18n="memory.manage">Manage</button>
   </div>
   <div id="chatEmpty" class="chat-empty" data-ai-only>
-    <p data-i18n="chat.empty">Ask anything — a problem, a word, a rule. I answer step by step.</p>
+    <p data-i18n="chat.empty">Ask about a problem, a word or a rule.</p>
     <!-- A blank box with a blinking cursor is a blank page, and blank pages stop
          children. Three questions to press instead of compose. -->
     <div class="chat-starters" role="group" data-i18n-aria="chat.startersAria" aria-label="Example questions">
